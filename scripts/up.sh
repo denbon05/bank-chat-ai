@@ -1,12 +1,12 @@
 #!/bin/sh
-# Start the local model and the five services in one tmux session, a pane each, and attach to it.
+# Start the two model servers and the five services in one tmux session, a pane each, and attach to it.
 # Each pane runs your shell and types the service's make target into it, so
 # Ctrl-C stops the service and leaves the shell: Up and Enter start it again.
 # If the session is already running, this only attaches to it.
 set -eu
 
 session=bank
-services="llm stand api actions pdp guardrail"
+services="llm embeddings stand api actions pdp guardrail"
 
 if ! tmux has-session -t "$session" 2>/dev/null; then
     # A tmux server that is already running doesn't see this shell's
@@ -26,7 +26,7 @@ if ! tmux has-session -t "$session" 2>/dev/null; then
     height=$(tput lines 2>/dev/null || echo 50)
     panes=$(tmux new-session -d -P -F '#{pane_id}' -s "$session" \
         -n services -x "$width" -y "$height" -c "$PWD" "$@")
-    for _ in 2 3 4 5 6; do
+    for _ in 2 3 4 5 6 7; do
         panes="$panes $(tmux split-window -P -F '#{pane_id}' -t "$session" -c "$PWD")"
         # Keep the panes even, or the next split has no room.
         tmux select-layout -t "$session" tiled

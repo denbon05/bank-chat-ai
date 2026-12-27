@@ -7,9 +7,10 @@ help:
 	@echo "make infra      - postgres+pgvector (docker compose)"
 	@echo "make migrate    - применить db/*.sql"
 	@echo "make seed       - демо-данные + база знаний в Postgres"
-	@echo "make up         - база, локальная модель и пять сервисов в tmux (сессия bank)"
+	@echo "make up         - база, локальная модель, эмбеддинги и пять сервисов в tmux (сессия bank)"
 	@echo "make down       - остановить их; база остаётся"
 	@echo "make llm        - локальная модель на llama.cpp (:8081)"
+	@echo "make embeddings - модель эмбеддингов для поиска по базе знаний (:8082)"
 	@echo "make bench      - скорость локальной модели (CLOUD=1 — облачной), LABEL=имя файла в runs/bench"
 	@echo "make stand      - стенд готового: issuer + read-MCP + моки банка + веб-чат (:8100)"
 	@echo "make api        - backend + оркестратор (BACKEND_PORT)         [агенты]"
@@ -77,6 +78,13 @@ llm:
 	exported=$$(export -p); . ./.env; eval "$$exported"; exec llama-server -m "$$LLM_LOCAL_MODEL_PATH" --alias "$$LLM_LOCAL_MODEL" \
 		-c $${LLM_LOCAL_CTX:-16384} -ngl 99 -fa on --parallel 1 --jinja \
 		--host 127.0.0.1 --port 8081 --reasoning off
+
+# The file is fixed, not a setting: a question's vector is comparable only with
+# article vectors of the same model, and kb/vectors.json holds this one's.
+# -ub is the longest text in tokens: the model reads 2048, the default is 512.
+embeddings:
+	llama-server -m models/embeddinggemma-300m-qat-Q4_0.gguf --alias embeddinggemma-300m-qat \
+		--embedding -ub 2048 --host 127.0.0.1 --port 8082
 
 LABEL ?= run
 CLIENTS ?= 1

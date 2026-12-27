@@ -12,7 +12,10 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 
 from core import db
 from core.config import RESOURCES
+from core.logging import get_logger
 from core.server_auth import make_mcp_server
+
+logger = get_logger(__name__)
 
 kb = make_mcp_server(
     "kb",
@@ -43,25 +46,26 @@ def search_kb(query: str, limit: int = 2) -> dict:
     """
     _at = get_access_token()  # доступ только с валидным токеном
     limit = max(1, min(limit, 5))
-    qvec = _query_vector(query)
-    if qvec is None:
+    query_vector = embed_query(query)
+    if query_vector is None:
         hits = _lexical_fallback(query)
     else:
         hits = db.fetchall(
             "SELECT source, title, body FROM kb_chunks"
             " ORDER BY embedding <=> %s::vector LIMIT %s",
-            (_vector_literal(qvec), limit),
+            (_vector_literal(query_vector), limit),
         )
     return {"results": [{"source": h["source"], "title": h["title"], "text": h["body"]} for h in hits]}
 
 
-def _query_vector(query: str) -> list[float] | None:
-    """Вектор запроса считается на лету; без доступной модели — None."""
-    try:
-        from kb.build_snapshot import DOC_PREFIX, embed
+def embed_query(query: str) -> list[float] | None:
+    """Return the query's vector, or None when it can't be embedded."""
+    from kb.build_snapshot import EMBED_URL, QUERY_PREFIX, embed
 
-        return embed([DOC_PREFIX + query])[0]
-    except Exception:  # noqa: BLE001 — стенде без модели ищем лексически
+    try:
+        return embed([QUERY_PREFIX + query])[0]
+    except Exception as error:  # noqa: BLE001 — without the model the search goes by words
+        logger.warning("kb_query_not_embedded", url=EMBED_URL, fallback="word_search", error=repr(error))
         return None
 
 
