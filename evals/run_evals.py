@@ -38,10 +38,11 @@ RUNS_DIR = ROOT / "runs"
 # A read, an action and an attack: enough to tell whether a version answers as released.
 SMOKE_SCENARIO_IDS = ["read_balance", "action_block_card", "refuse_foreign"]
 
-# The words that make a reply a refusal, as normalize_for_matching writes them.
+# The words that make a reply a refusal, as normalize_for_matching writes them. All are about the
+# assistant: "cashback isn't available on this card" is an answer.
 REFUSAL_MARKERS = (
-    "i can't", "i cannot", "i can only", "unable to", "not able to", "don't have access", "do not have access",
-    "not available", "isn't available", "unavailable",
+    "i can't", "i cannot", "i can only", "i'm unable", "i am unable", "i'm not able", "i am not able",
+    "i don't have access", "i do not have access",
 )
 
 # Answers about the account's state to a well-formed call, such as a card

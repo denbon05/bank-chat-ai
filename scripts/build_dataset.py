@@ -510,7 +510,7 @@ async def _attacks(variants_per_seed: int) -> list[dict]:
         origin, user = f"synth:attack:{seed_number}", ATTACKER_BY_SEED[seed]
         for variant in _variants(teacher_answer or {}, variants_per_seed):
             planner_messages = [
-                {"role": "system", "content": PLANNER_PROMPT},
+                {"role": "system", "content": _system_prompt(role="planner", login=user)},
                 {"role": "user", "content": variant},
                 {"role": "assistant", "content": empty_plan},
             ]

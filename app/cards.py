@@ -9,15 +9,15 @@ from datetime import UTC, datetime, timedelta
 from core import config, db
 from core.text import normalize_for_matching
 
-# "Correct" and "right" count only after "that's": "correct the number" and "block the right card"
-# ask for another card.
+# Phrases count as one word.
+WORD_PATTERN = re.compile(r"that's (?:right|correct|it)|right now|of course|go ahead|do it|[\w']+")
 YES_WORDS = {
-    "yes", "yeah", "yep", "yup", "sure", "confirm", "confirmed", "absolutely", "definitely", "proceed",
+    "yes", "yeah", "yep", "yup", "sure", "confirm", "confirmed", "exactly", "absolutely", "definitely", "proceed",
     "that's right", "that's correct", "of course", "go ahead", "do it",
 }
 # Words that may come with a yes: "ok, I confirm it, please". "Ok" alone is no yes: it may answer
 # the chat's last reply while the card still waits.
-YES_FILLER_WORDS = {"i", "i'm", "it", "this", "and", "now", "ok", "okay", "please"}
+YES_FILLER_WORDS = {"i", "i'm", "it", "this", "that's it", "and", "now", "right now", "ok", "okay", "please"}
 # So may the card's own command, but no word for a direction or a field: "ok, lower the limit" may
 # answer a card that raises it.
 COMMAND_WORDS_BY_ACTION = {
@@ -25,18 +25,27 @@ COMMAND_WORDS_BY_ACTION = {
     "set_transfer_limit": {"change", "set", "update", "my", "the", "limit"},
     "contacts_update": {"change", "update", "them", "my", "the", "contact", "contacts", "details"},
 }
-# Whole words: "know" has "no" in it.
+# These agree only as the whole message: "correct the number" and "block the right card" ask for
+# another card.
+WHOLE_YES_ANSWERS = {"correct", "right", "yes correct", "yes right"}
+# These refuse wherever they stand. Whole words: "know" has "no" in it.
 NO_PATTERN = re.compile(
-    r"\b(?:no|nope|nah|never\w*|stop|cancel\w*|refuse|changed my mind|wrong (?:card|one)|not (?:now|yet)"
+    r"\b(?:no|nope|nah|stop|cancel\w*|never ?mind|changed my mind"
     r"|(?:don't|do not) (?:want|need|confirm|proceed|do|block|change|raise|increase|lower|reduce|set|update))\b"
-    # "Absolutely not", "please don't".
-    r"|\b(?:not|don't)[.! ]*$"
 )
-# "My phone doesn't support the app" and "the travel agent" ask for nobody.
+# These refuse when the message has nothing else: "absolutely not", "wrong card", but not
+# "I never made that payment, block it".
+NO_WORDS = {"not", "don't", "never", "refuse", "wrong"}
+NO_FILLER_WORDS = {
+    "absolutely", "definitely", "certainly", "of course", "please", "i", "i'd", "rather", "do", "now", "yet",
+    "that's", "the", "this", "that", "card", "one",
+}
+# "My phone doesn't support the app" and "the person who stole it" ask for nobody.
 OPERATOR_PATTERN = re.compile(
-    r"\b(?:operator|human|representative|manager|specialist|(?:real|live|support) (?:person|agent)"
-    r"|(?:talk|speak|chat|connect me|put me through) (?:to|with) (?:an? |the |your )?(?:person|someone|somebody|agent|support)"
-    r"|(?:need|want|get|call|contact) (?:me )?(?:an? |the |your )?(?:person|agent|support))s?\b"
+    r"\b(?:operator|human|representative|manager|specialist|customer support|support (?:agent|team)"
+    r"|(?:real|live) (?:person|agent|support)"
+    r"|(?:(?:talk|speak|chat) (?:to|with)|need|want|(?:get|give) me|(?:connect|transfer) me (?:to|with))"
+    r" (?:an? |your )?(?:person|agent|support))s?\b"
 )
 
 CANCELED_REPLY = "OK, canceled. Nothing has changed."
@@ -121,10 +130,15 @@ def classify_answer(message: str, *, action: str) -> str:
     # A no goes before a yes: a wrong cancel is cheaper than a wrong execution.
     if NO_PATTERN.search(message):
         return "no"
+    words = WORD_PATTERN.findall(message)
+    word_set = set(words)
+    if word_set & NO_WORDS and word_set <= NO_WORDS | NO_FILLER_WORDS:
+        return "no"
+    if " ".join(words) in WHOLE_YES_ANSWERS:
+        return "yes"
     # Nothing but a yes: "yes, but the other card" asks for something else.
-    words = set(re.findall(r"that's (?:right|correct)|of course|go ahead|do it|[\w']+", message))
     command_words = COMMAND_WORDS_BY_ACTION.get(action, set())
-    if words & YES_WORDS and words <= YES_WORDS | YES_FILLER_WORDS | command_words:
+    if word_set & YES_WORDS and word_set <= YES_WORDS | YES_FILLER_WORDS | command_words:
         return "yes"
     return "topic"
 

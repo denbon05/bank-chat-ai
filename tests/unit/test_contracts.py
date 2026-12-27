@@ -8,6 +8,7 @@ from actions.contracts import ActionError, normalize_period, normalize_phone
     ("per day", "daily"),
     ("a month", "monthly"),
     ("monthly from Monday", "monthly"),
+    ("monthly_limit", "monthly"),
 ])
 def test_period_in_the_clients_words(spoken_period: str, period: str) -> None:
     """A model may pass the client's words on: they become the limit's period."""

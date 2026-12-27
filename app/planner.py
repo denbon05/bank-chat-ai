@@ -177,8 +177,8 @@ Your plan didn't pass the check:
 {problems}
 Answer again with the whole plan, fixed. Write the tasks in English."""
 
-# A call of a tool: a name with its arguments in brackets right after it, unlike "taxis (October)".
-TOOL_CALL = re.compile(r"[A-Za-z_]\w*\(.*\)", re.DOTALL)
+# A call of a tool. Their names have an underscore, unlike "Taxis (October)".
+TOOL_CALL = re.compile(r"[a-z]+_\w+ ?\(.*\)", re.DOTALL)
 
 
 def describe_plan_problems(plan: Plan) -> str:

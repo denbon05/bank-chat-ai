@@ -49,9 +49,10 @@ PERIOD_PATTERNS = {"daily": re.compile(r"\b(?:daily|day)\b"), "monthly": re.comp
 
 def normalize_period(raw: str) -> str:
     """Return daily or monthly for a period in the client's words, such as "per day" or "a month"."""
-    lowered = (raw or "").strip().lower()
+    # A model may write "monthly_limit", and an underscore is a letter for \b.
+    words = (raw or "").lower().replace("_", " ")
     for period, pattern in PERIOD_PATTERNS.items():
-        if pattern.search(lowered):
+        if pattern.search(words):
             return period
     raise ActionError(
         "unknown_period",
