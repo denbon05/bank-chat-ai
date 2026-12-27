@@ -55,7 +55,8 @@ class Pep:
                 )
             r.raise_for_status()
             self._opened = True
-        except httpx.HTTPError:
+        except httpx.HTTPError as error:
+            logger.warning("pdp_session_open_failed", error=repr(error))
             self._opened = False
 
     async def _ask(self, path: str, action: str, card) -> Decision:

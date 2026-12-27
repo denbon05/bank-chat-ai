@@ -97,16 +97,13 @@ class PolicyService:
         self._sessions: dict[str, Session] = {}
 
     def open_session(self, session_id: str, subject: dict) -> Session:
-        """Return the session, opening it if it isn't open yet.
-
-        Opening it again with the same subject keeps its cards and policy
-        history. Raises SubjectMismatchError for another subject: a session
-        id is never rebound to someone else.
-        """
+        """Return the subject's session, opening it if it isn't open yet."""
         session = self._sessions.get(session_id)
         if session is not None:
+            # A session id is never rebound to someone else.
             if session.subject != subject:
                 raise SubjectMismatchError(session_id)
+            # A new session would lose the prepared cards and the policy history.
             return session
         session = Session(
             session_id=session_id,
