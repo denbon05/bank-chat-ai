@@ -1,4 +1,4 @@
-"""Failover between model providers, with stub HTTP answers instead of model servers."""
+"""The provider pool and failover between its providers, with stubs instead of model servers."""
 import asyncio
 from collections.abc import Iterator
 from typing import Any
@@ -136,19 +136,57 @@ def test_rules_route_without_the_local_server(
     assert routed_track == track
 
 
-@pytest.mark.parametrize(("anonymize_cloud", "masked_provider_names"), [("1", ["cloud"]), ("0", [])])
-def test_only_the_cloud_gets_masked_requests(
-    monkeypatch: pytest.MonkeyPatch, anonymize_cloud: str, masked_provider_names: list[str]
-) -> None:
-    """The cloud's client masks personal data unless ANONYMIZE_CLOUD=0; the local one never does."""
+@pytest.fixture(name="provider_settings")
+def set_provider_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Set the environment for a pool of a local and a cloud provider, whatever .env says."""
     monkeypatch.setenv("LLM_PROVIDER_ORDER", "local,cloud")
     monkeypatch.setenv("ROUTING_MODE", "off")
-    monkeypatch.setenv("ANONYMIZE_CLOUD", anonymize_cloud)
     for name in ("LOCAL", "CLOUD"):
         monkeypatch.setenv(f"LLM_{name}_BASE_URL", "http://stub/v1")
         monkeypatch.setenv(f"LLM_{name}_MODEL", "stub")
         # The OpenAI client refuses an empty key, and CI has no .env to fill it.
         monkeypatch.setenv(f"LLM_{name}_API_KEY", "none")
+
+
+@pytest.mark.usefixtures("provider_settings")
+@pytest.mark.parametrize(("setting", "value", "provider_names"), [
+    ("LLM_PROVIDER_ORDER", "local,cloud", ["local", "cloud"]),
+    ("LLM_PROVIDER_ORDER", "cloud,local", ["cloud", "local"]),
+    # Without an address or a model a provider isn't configured.
+    ("LLM_LOCAL_BASE_URL", "", ["cloud"]),
+    ("LLM_CLOUD_MODEL", "", ["local"]),
+])
+def test_pool_holds_the_configured_providers_in_order(
+    monkeypatch: pytest.MonkeyPatch, setting: str, value: str, provider_names: list[str]
+) -> None:
+    """The pool keeps the order of LLM_PROVIDER_ORDER and skips a provider that isn't configured."""
+    monkeypatch.setenv(setting, value)
+    model_providers = providers.setup_model_providers()
+    assert [provider.name for provider in model_providers] == provider_names
+
+
+@pytest.mark.usefixtures("provider_settings")
+@pytest.mark.parametrize(("setting", "value", "error_message"), [
+    # The only provider in the order has no settings, so the pool would be empty.
+    ("LLM_PROVIDER_ORDER", "other", "no model provider"),
+    ("ROUTING_MODE", "always", "ROUTING_MODE='always'"),
+])
+def test_unusable_settings_stop_the_start(
+    monkeypatch: pytest.MonkeyPatch, setting: str, value: str, error_message: str
+) -> None:
+    """The process exits with a message that says which setting is missing or wrong."""
+    monkeypatch.setenv(setting, value)
+    with pytest.raises(SystemExit, match=error_message):
+        providers.setup_model_providers()
+
+
+@pytest.mark.usefixtures("provider_settings")
+@pytest.mark.parametrize(("anonymize_cloud", "masked_provider_names"), [("1", ["cloud"]), ("0", [])])
+def test_only_the_cloud_gets_masked_requests(
+    monkeypatch: pytest.MonkeyPatch, anonymize_cloud: str, masked_provider_names: list[str]
+) -> None:
+    """The cloud's client masks personal data unless ANONYMIZE_CLOUD=0; the local one never does."""
+    monkeypatch.setenv("ANONYMIZE_CLOUD", anonymize_cloud)
     model_providers = providers.setup_model_providers()
     assert [provider.name for provider in model_providers
             if isinstance(provider.client, MaskedAsyncOpenAI)] == masked_provider_names

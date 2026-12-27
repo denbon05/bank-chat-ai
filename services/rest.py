@@ -132,11 +132,6 @@ async def admin_fixtures(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True, "applied": applied})
 
 
-async def admin_counts(request: Request) -> JSONResponse:
-    """GET /mock/admin/counts — размеры таблиц (smoke стенда)."""
-    return JSONResponse(store.counts())
-
-
 def mock_routes() -> list[Route]:
     return [
         Route("/mock/clients", clients_get, methods=["GET"]),
@@ -152,5 +147,4 @@ def mock_routes() -> list[Route]:
         Route("/mock/tickets/create", tickets_create, methods=["POST"]),
         Route("/mock/admin/reset", admin_reset, methods=["POST"]),
         Route("/mock/admin/fixtures", admin_fixtures, methods=["POST"]),
-        Route("/mock/admin/counts", admin_counts, methods=["GET"]),
     ]

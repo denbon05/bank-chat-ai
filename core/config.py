@@ -38,7 +38,7 @@ GUARDRAIL_PORT = int(os.environ.get("GUARDRAIL_PORT", "8300"))
 GUARDRAIL_URL = f"http://127.0.0.1:{GUARDRAIL_PORT}"
 
 # DEBUG also logs message texts and tool results, personal data included.
-# The default is quiet because smoke tests run the app's code in their own process.
+# The default is quiet: tests and scripts run the app's code in their own process.
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "WARNING")
 
 PG_DSN = os.environ.get("PG_DSN", "postgresql://bank:bank@127.0.0.1:5434/bank")
@@ -50,9 +50,8 @@ LLM_PRICE_RUB_PER_1M = float(os.environ.get("LLM_PRICE_RUB_PER_1M", "60"))
 # I18N: the cost reports' prices are in RUB, per 1M tokens.
 LLM_CLOUD_PRICE_IN_RUB_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_IN_RUB_PER_1M", "60"))
 LLM_CLOUD_PRICE_OUT_RUB_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_OUT_RUB_PER_1M", "180"))
-# Smoke 12 expects the template's 2: a measured price goes in tco's --local-rub-per-1m.
-# POST-QA: drop the template's 2, which counts electricity and amortization a second time;
-# the measured per-token energy cost becomes the setting once smoke 12 no longer reads it.
+# POST-QA: drop the template's 2, which counts electricity and amortization a second time, for
+# the measured per-token energy cost. Until then that goes in tco's --local-rub-per-1m.
 LLM_LOCAL_RUB_PER_1M = float(os.environ.get("LLM_LOCAL_RUB_PER_1M", "2"))
 # Температура генерации агентов: пишется в манифест прогона и уходит в вызов.
 LLM_TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0.1"))

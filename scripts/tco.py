@@ -49,7 +49,7 @@ def resolve_dialog_size(*, tokens_per_call: float, calls_per_dialog: float,
     """Tokens per call and calls per dialog: the flags, with llm_calls's averages for a flag left at 0."""
     if from_llm_calls:
         return _avg_from_llm_calls()
-    # Smoke 12 passes both and may run where no database is up.
+    # With both flags the report needs no database.
     if tokens_per_call and calls_per_dialog:
         return tokens_per_call, calls_per_dialog
     average_tokens_per_call, average_calls_per_dialog = _avg_from_llm_calls()
@@ -98,7 +98,6 @@ def find_break_even_dialogs(*, tokens_per_dialog: float, local_fixed_monthly: fl
 def format_cost_report(*, cost_by_setup: dict[str, dict[str, float]], break_even_dialogs: float | None,
                        dialogs_per_month: float, tokens_per_call: float, calls_per_dialog: float) -> str:
     """The markdown table of the three setups and the break-even line."""
-    # Monthly sums in whole rubles without a thousands separator: smoke 12 looks for 3940 as a substring.
     # I18N: the currency is RUB.
     lines = [
         (f"{dialogs_per_month:.0f} dialogs a month, {tokens_per_call:.0f} tokens per call, "

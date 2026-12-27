@@ -1,4 +1,4 @@
-"""The release's checks of the run that proves it."""
+"""The release's checks of the run that proves it, and the committed list of versions."""
 import json
 from pathlib import Path
 
@@ -36,7 +36,7 @@ def test_last_run_check(tmp_path: Path, run_rev: str, metrics: dict | None,
     """A run proves a release only when it passed the gate on the committed HEAD."""
     write_run(tmp_path, manifest={"git_rev": run_rev, "run": "2026-12-18_1200_v0.2-base"},
               metrics=metrics)
-    is_green, reason = release.check_last_run_for_release(run_dir=tmp_path, head_rev="abc1234")
+    is_green, reason = release.check_run_for_release(run_dir=tmp_path, head_rev="abc1234")
     assert is_green is is_releasable
     assert reason
 
@@ -55,3 +55,10 @@ def test_local_run_proves_model_file(tmp_path: Path, pool_head: str, served_file
                                   "inference": {"server_model_file": served_file}})
     problem = release.describe_local_run_problem(model_path=Path(MODEL_FILE), run_dir=tmp_path)
     assert (problem == "") is is_proof
+
+
+def test_current_version_is_a_release_with_a_known_model() -> None:
+    """In the committed versions.json, current names a release, and its model is described or the cloud's."""
+    versions = json.loads(release.VERSIONS_FILE.read_text(encoding="utf-8"))
+    current_release = versions["releases"][versions["current"]]
+    assert current_release["model"] in {*versions["models"], "cloud-baseline"}
