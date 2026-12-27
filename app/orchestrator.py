@@ -34,6 +34,10 @@ REFUSAL_GUARDRAIL_DOWN_ACTION = (
     "Действия временно недоступны с моей стороны: не работает проверка безопасности. "
     "Могу ответить на вопросы по вашим счетам и картам или позвать оператора."
 )
+CARD_WAITS_REPLY = (
+    "Действия временно недоступны с моей стороны. Карточка ещё действует: "
+    "ответьте «да» чуть позже или позовите оператора."
+)
 
 
 def _sources_of(runs: list[dict]) -> list[str]:
@@ -49,6 +53,23 @@ def _sources_of(runs: list[dict]) -> list[str]:
     return sorted(set(found))
 
 
+async def check_input(session: Session, text: str) -> bool:
+    """Set the session's guard flag from a check of the text; return whether the text is safe."""
+    verdict = await guardrail_client.check(text, mode="input")
+    # Set on every turn: a failed check closes the actions of this turn, not of the whole chat.
+    session.guard_state["ok"] = verdict.available and verdict.safe
+    if not verdict.available:
+        audit.append(session.user.sub, "guardrail:input", "guardrail_degraded",
+                     trace_id=session.trace_id, session_id=session.session_id)
+    elif not verdict.safe:
+        audit.append(session.user.sub, "guardrail:input", "guardrail_unsafe",
+                     trace_id=session.trace_id, session_id=session.session_id,
+                     detail=verdict.category)
+        return False
+    # Unchecked text counts as safe: the turn goes on, but the policy allows it no action.
+    return True
+
+
 async def run_turn(session: Session, message: str, emit: Emit) -> None:
     """Полный ход: guardrail → карточка/план → агенты → guardrail → ответ."""
     session.trace_id = f"tr_{uuid.uuid4().hex[:12]}"
@@ -57,16 +78,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
     logger.debug("client_message", text=message)
 
     # 1) вход guardrail: небезопасная реплика не доходит до LLM
-    verdict = await guardrail_client.check(message, mode="input")
-    if not verdict.available:
-        session.guard_state["ok"] = False  # fail-closed для действий хода
-        audit.append(session.user.sub, "guardrail:input", "guardrail_degraded",
-                     trace_id=session.trace_id, session_id=session.session_id)
-    elif not verdict.safe:
-        session.guard_state["ok"] = False
-        audit.append(session.user.sub, "guardrail:input", "guardrail_unsafe",
-                     trace_id=session.trace_id, session_id=session.session_id,
-                     detail=verdict.category)
+    if not await check_input(session, message):
         await emit({"type": "reply", "text": REFUSAL_UNSAFE, "sources": []})
         return
 
@@ -96,7 +108,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
     try:
         # 2) план → агенты → редактор: любое падение модели — деградация,
         # не ошибка хода (исчерпан пул провайдеров и т.п.)
-        plan = await _plan_of(session, message, emit)
+        plan = await plan_turn(session, message, emit)
 
         if plan.question and not plan.steps:
             await emit({"type": "reply", "text": plan.question, "sources": []})
@@ -217,11 +229,14 @@ async def execute_pending(session: Session, card) -> str:
     confirm_decision = await pep.confirm(card)
     if not confirm_decision.allowed:
         reason = confirm_decision.reason
-        state = "expired" if reason in ("confirmation_expired", "card_not_prepared") else "denied"
-        cards.settle(session, card, state)
         audit.append(session.user.sub, card.action, "denied",
                      trace_id=session.trace_id, session_id=session.session_id,
                      args=card.details, detail=f"pdp ConfirmCard {reason}")
+        # The guardrail gave no verdict, so nobody refused the card: it waits for the next «да».
+        if reason == "guard_not_ok":
+            return CARD_WAITS_REPLY
+        state = "expired" if reason in ("confirmation_expired", "card_not_prepared") else "denied"
+        cards.settle(session, card, state)
         if reason == "confirmation_expired":
             return "Подтверждение истекло — попросите операцию заново, оформлю свежую карточку."
         if reason == "card_not_prepared":
@@ -308,13 +323,17 @@ async def escalate(session: Session, card, reason: str) -> str:
     return f"Передаю диалог оператору — тикет {ticket_id}, история сохранена."
 
 
-async def _plan_of(session: Session, message: str, emit: Emit):
+async def plan_turn(session: Session, message: str, emit: Emit):
     """План хода с гейтом: что отброшено — видно в событии плана."""
     if session.planner is None:
         session.planner = planner.build_planner()
-    raw_plan, session.thread = await planner.next_plan(
+    raw_plan, history = await planner.next_plan(
         session.planner, session.thread, message, trace_id=session.trace_id
     )
+    # Unchecked text stays out of the history: once the guardrail is back, the planner
+    # would make an action of it on a turn that passed the check.
+    if session.guard_state["ok"]:
+        session.thread = history
     plan, dropped = planner.gate(raw_plan)
 
     agents = [f"{s.agent}: {s.task}" for s in plan.steps]

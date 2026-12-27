@@ -1,48 +1,25 @@
-"""The execution of a confirmed card with a real database: the idempotency key and the audit."""
+"""The client's "yes" to a card with a real database: the card's state, the key and the audit."""
 import asyncio
 
-from app import cards, orchestrator
-from app.pep import Decision, Pep
-from app.permissions import Allowlist
-from app.sessions import Session
-from core import config, db
-from core.mcpclient import McpPool
-from core.tokens import Tokens
+import pytest
+
+from app import cards, guardrail_client, main, orchestrator, sessions
+from app.pep import Decision
+from core import db
+from tests.integration.stubs import StubMcpPool, StubPep, build_session
 
 
-class StubMcpPool(McpPool):
-    """An action server that blocks a card on every call and remembers the calls."""
-
-    def __init__(self, tokens: Tokens) -> None:
-        super().__init__(tokens)
-        self.called_tool_names: list[str] = []
-
-    async def call(self, resource_key: str, tool_name: str, args: dict | None = None) -> dict:
-        """Return what the action server answers after it blocked the card."""
-        self.called_tool_names.append(tool_name)
-        return {"outcome": "executed", "before": "active", "after": "blocked"}
-
-
-class StubPep(Pep):
-    """Allows the client's "yes" and the execution without asking the PDP."""
-
-    async def confirm(self, card: cards.Card) -> Decision:
-        """Allow the "yes"."""
-        return Decision(allowed=True)
-
-    async def execute(self, card: cards.Card) -> Decision:
-        """Allow the execution."""
-        return Decision(allowed=True)
+def read_card_state(pending_id: str) -> str:
+    """Return the card's state in the database."""
+    row = db.fetchone("select state from pending_cards where pending_id = %s", (pending_id,))
+    assert row is not None
+    return row["state"]
 
 
 def test_card_executed_twice_reaches_the_action_server_once() -> None:
     """The card's key suppresses the second execution, and the audit has a row for both."""
-    anna = config.USERS["anna"]
-    tokens = Tokens(anna.login)
-    mcp_pool = StubMcpPool(tokens)
-    session = Session(login=anna.login, user=anna, tokens=tokens, pool=mcp_pool,
-                      allowlist=Allowlist(sub=anna.sub, role=anna.role),
-                      pep=StubPep(session_id="", claims={}))
+    mcp_pool = StubMcpPool()
+    session = build_session(mcp_pool=mcp_pool)
     card = cards.create(session, action="block_card", details={"mask": "4417"}, view={})
 
     first_reply = asyncio.run(orchestrator.execute_pending(session, card))
@@ -61,3 +38,37 @@ def test_card_executed_twice_reaches_the_action_server_once() -> None:
         {"outcome": "executed", "idempotency_key": idempotency_key},
         {"outcome": "duplicate_suppressed", "idempotency_key": idempotency_key},
     ]
+
+
+@pytest.mark.parametrize(("reason", "state"), [
+    ("guard_not_ok", "pending"),
+    # A restarted PDP has forgotten the card, so it would wait forever.
+    ("pdp_unavailable", "denied"),
+    ("confirmation_expired", "expired"),
+])
+def test_only_a_missing_text_check_leaves_the_card_open(reason: str, state: str) -> None:
+    """A "yes" the policy refused closes the card, unless the guardrail was down."""
+    session = build_session(pep=StubPep(Decision(allowed=False, reason=reason)))
+    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={})
+    asyncio.run(orchestrator.execute_pending(session, card))
+    assert read_card_state(card.pending_id) == state
+
+
+def test_press_does_not_execute_a_card_cancelled_meanwhile(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The card is read after the press is checked: the client may cancel it during the check."""
+    mcp_pool = StubMcpPool()
+    session = build_session(mcp_pool=mcp_pool)
+    monkeypatch.setitem(sessions.SESSIONS, session.session_id, session)
+    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={})
+
+    async def cancel_during_the_check(text: str, mode: str) -> guardrail_client.Verdict:
+        """Cancel the card, as a "no" typed in the meantime does, and call the press safe."""
+        cards.settle(session, card, "rejected")
+        return guardrail_client.Verdict(safe=True)
+
+    monkeypatch.setattr(guardrail_client, "check", cancel_during_the_check)
+    press = {"session_id": session.session_id, "answer": "yes"}
+    answer = asyncio.run(main.decide_card(card.pending_id, press))
+
+    assert answer["outcome"] == "no_card"
+    assert mcp_pool.called_tool_names == []
