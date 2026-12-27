@@ -1,7 +1,7 @@
 # Bank chat on a local model
 
-[![hexlet-check](https://github.com/denbon05/llm-developer-project-455/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/denbon05/llm-developer-project-455/actions)
-[![ci](https://github.com/denbon05/llm-developer-project-455/actions/workflows/ci.yml/badge.svg)](https://github.com/denbon05/llm-developer-project-455/actions/workflows/ci.yml)
+[![hexlet-check](https://github.com/denbon05/bank-chat-ai/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/denbon05/bank-chat-ai/actions)
+[![ci](https://github.com/denbon05/bank-chat-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/denbon05/bank-chat-ai/actions/workflows/ci.yml)
 
 A bank's support chat answers clients about their accounts, cards and operations, and prepares actions such as blocking a card for the client to confirm. It runs on a local model (Gemma 4 E4B on llama.cpp) with a cloud model (Gemini) as a fallback. Eval scenarios with a gate measure the model layer against the cloud baseline.
 
@@ -26,8 +26,8 @@ Clients write in Russian, so the chat answers in Russian.
 ## Setup
 
 ```bash
-git clone https://github.com/denbon05/llm-developer-project-455.git
-cd llm-developer-project-455
+git clone https://github.com/denbon05/bank-chat-ai.git
+cd bank-chat-ai
 make install                    # uv sync and requirements.txt
 cp .env.example .env
 make infra migrate seed         # Postgres in Docker, schema, demo data
