@@ -81,9 +81,10 @@ llm:
 
 # The file is fixed, not a setting: a question's vector is comparable only with
 # article vectors of the same model, and kb/vectors.json holds this one's.
+# -ub is the longest text in tokens: the model reads 2048, the default is 512.
 embeddings:
 	llama-server -m models/embeddinggemma-300m-qat-Q4_0.gguf --alias embeddinggemma-300m-qat \
-		--embedding --host 127.0.0.1 --port 8082
+		--embedding -ub 2048 --host 127.0.0.1 --port 8082
 
 LABEL ?= run
 CLIENTS ?= 1

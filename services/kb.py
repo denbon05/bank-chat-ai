@@ -59,13 +59,13 @@ def search_kb(query: str, limit: int = 2) -> dict:
 
 
 def embed_query(query: str) -> list[float] | None:
-    """Return the query's vector, or None when the embedding server doesn't answer."""
-    try:
-        from kb.build_snapshot import QUERY_PREFIX, embed
+    """Return the query's vector, or None when it can't be embedded."""
+    from kb.build_snapshot import EMBED_URL, QUERY_PREFIX, embed
 
+    try:
         return embed([QUERY_PREFIX + query])[0]
     except Exception as error:  # noqa: BLE001 — without the model the search goes by words
-        logger.warning("kb_query_not_embedded", fallback="word_search", error=repr(error))
+        logger.warning("kb_query_not_embedded", url=EMBED_URL, fallback="word_search", error=repr(error))
         return None
 
 

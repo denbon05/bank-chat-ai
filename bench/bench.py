@@ -178,9 +178,10 @@ def _run_probe(cmd: list[str], parse) -> float | None:
 def probe_memory() -> dict:
     """RAM серверов инференса из psutil; VRAM из GPU-утилиты, если есть."""
     ram_gb = 0.0
-    for proc in psutil.process_iter(["name", "memory_info"]):
+    for proc in psutil.process_iter(["name", "cmdline", "memory_info"]):
         try:
-            if proc.info["name"] in SERVER_PROC_NAMES:
+            # The embedding server is a llama-server too, but not the one measured.
+            if proc.info["name"] in SERVER_PROC_NAMES and "--embedding" not in (proc.info["cmdline"] or []):
                 ram_gb += proc.info["memory_info"].rss / (1024 ** 3)
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
