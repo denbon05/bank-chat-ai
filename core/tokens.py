@@ -7,8 +7,7 @@ TTL у всех один, жизнь токена — жизнь сессии.
 
 Токен истёк к середине диалога → следующий запрос получает 401 →
 клиент перевыпускает токен у издателя и повторяет; пользователь
-ничего не замечает. force_short() — стендовая команда для демо:
-перевыпускает все токены с TTL 1 секунда.
+ничего не замечает.
 """
 from __future__ import annotations
 
@@ -35,7 +34,7 @@ class Tokens:
     async def get(self, resource_key: str) -> str:
         """Токен для конкретного сервера; выпускается при первом запросе."""
         if resource_key not in self._tokens:
-            await self._request(resource_key, ttl_sec=config.TOKEN_TTL_SEC)
+            await self._request(resource_key)
         return self._tokens[resource_key]
 
     async def refresh(self, resource_key: str) -> str:
@@ -45,17 +44,12 @@ class Tokens:
         token = await self.get(resource_key)
         return token
 
-    async def force_short(self) -> None:
-        """Стенд: заменить все токены на истекающие через секунду."""
-        for key in list(self._tokens):
-            await self._request(key, ttl_sec=1)
-
-    async def _request(self, resource_key: str, ttl_sec: int) -> None:
+    async def _request(self, resource_key: str) -> None:
         resource = config.RESOURCES[resource_key]
         async with httpx.AsyncClient(trust_env=False, timeout=10) as client:
             r = await client.post(
                 f"{config.ISSUER_URL}/token",
-                json={"resource": resource, "user": self.user_name, "ttl_sec": ttl_sec},
+                json={"resource": resource, "user": self.user_name, "ttl_sec": config.TOKEN_TTL_SEC},
             )
             r.raise_for_status()
             token = r.json()["access_token"]

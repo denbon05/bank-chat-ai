@@ -56,16 +56,6 @@ def append(
     )
 
 
-def tail(n: int = 20, who: str | None = None) -> list[dict]:
-    sql = "select * from audit_log"
-    params: tuple = ()
-    if who:
-        sql += " where who = %s"
-        params = (who,)
-    sql += " order by id desc limit %s"
-    return db.fetchall(sql, (*params, n))
-
-
 def trace(trace_id: str) -> list[dict]:
     """Все записи одного хода в хронологическом порядке."""
     return db.fetchall("select * from audit_log where trace_id = %s order by id", (trace_id,))

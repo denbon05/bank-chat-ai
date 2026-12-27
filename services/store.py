@@ -285,16 +285,6 @@ def tickets(sub: str | None = None) -> list[dict]:
     return rows
 
 
-def counts() -> dict:
-    out = {}
-    for table in ("clients", "accounts", "cards", "transactions", "commission_rules",
-                  "kb_chunks", "tickets", "audit_log"):
-        row = db.fetchone(f"SELECT count(*) AS n FROM {table}")
-        assert row is not None  # count(*) всегда отдаёт строку
-        out[table] = int(row["n"])
-    return out
-
-
 # ── Фикстуры eval-батареи: адресные изменения состояния перед прогоном ───
 
 def admin_set_card_status(sub: str, mask: str, status: str) -> dict:

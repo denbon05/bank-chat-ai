@@ -152,11 +152,6 @@ class Pseudonymizer:
         return text
 
 
-def mask_text(text: str) -> str:
-    """Return the text with personal data masked, client names read from the database."""
-    return Pseudonymizer(store.clients_all_names()).mask_text(text)
-
-
 class MaskedAsyncOpenAI:
     """An AsyncOpenAI client whose chat completions send placeholders and answer with values."""
 

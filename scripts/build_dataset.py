@@ -182,12 +182,6 @@ def dedup(records: list[dict]) -> tuple[list[dict], int]:
     return unique_records, len(records) - len(unique_records)
 
 
-def heldout_violations(records: list[dict], scenarios: list[dict]) -> list[str]:
-    """Ids of the records that repeat a golden message."""
-    golden_word_sets = extract_golden_message_words(scenarios)
-    return [record["id"] for record in records if has_golden_message(record, golden_word_sets)]
-
-
 # ── Разбор захвата → записи chat-формата ──────────────────────────────────
 
 def _content_str(content) -> str:
