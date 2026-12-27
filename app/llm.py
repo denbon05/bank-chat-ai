@@ -1,4 +1,4 @@
-"""Builds the agents and runs them; each run leaves a row in llm_calls."""
+"""Builds the agents and runs them; each finished run leaves a row in llm_calls."""
 from __future__ import annotations
 
 import json

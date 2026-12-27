@@ -99,7 +99,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
 
     card_before = cards.active(session)
     try:
-        # Whatever fails here, the client gets a reply and a ticket, not an error.
+        # Whatever fails here, the client gets a reply and, if the tickets work, a ticket.
         plan = await plan_turn(session, message, emit)
 
         if plan.question and not plan.steps:

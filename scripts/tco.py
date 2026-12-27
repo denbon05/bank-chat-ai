@@ -115,7 +115,7 @@ def main() -> None:
                         help="rent of a GPU server, RUB a month")
     parser.add_argument("--power-w", type=float, default=450, help="power the local machine draws, W")
     parser.add_argument("--kwh-price", type=float, default=6.0, help="price of electricity, RUB per kWh")
-    parser.add_argument("--amort-years", type=float, default=3, help="years the hardware pays off in")
+    parser.add_argument("--amort-years", type=float, default=3, help="years the hardware's price is spread over")
     parser.add_argument("--dialogs-per-month", type=float, default=50000)
     parser.add_argument("--tokens-per-call", type=float, default=0,
                         help="input and output tokens of a call; 0 takes the average of llm_calls")

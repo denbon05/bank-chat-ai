@@ -145,7 +145,7 @@ def _vram_json_gb(out: str) -> float | None:
     return walk(data)
 
 
-# One tool per GPU vendor (NVIDIA, AMD): the first that answers is this machine's.
+# NVIDIA's tool, then AMD's two: the first that answers is this machine's.
 VRAM_PROBES = [
     (["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
      lambda out: int(out.strip().splitlines()[0]) / 1024),
@@ -298,7 +298,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--clients", type=int, default=1, help="clients that ask at the same time")
     parser.add_argument("--turns", type=int, default=2, help="requests of each client")
-    parser.add_argument("--warmup", type=int, default=1, help="requests sent before the measuring; 0 for none")
+    parser.add_argument("--warmup", type=int, default=1, help="send one request before the measuring; 0 turns it off")
     parser.add_argument("--label", default="run", help="name of the result file in runs/bench")
     parser.add_argument("--cloud", action="store_true",
                         help="measure the cloud provider, LLM_CLOUD_*, instead of the local one")

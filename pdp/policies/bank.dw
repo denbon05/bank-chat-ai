@@ -4,8 +4,8 @@
 
 // ── 1. Prepare: a client with the action's own scope ──────────────────────
 // guard_ok is the guardrail's verdict on this turn: without it nothing is
-// prepared. The client is known from the token, so an input that names one is
-// denied.
+// prepared. The client comes from the token as input.sub, so an input that also
+// has user_id, client_id or sub_argument is denied.
 @id("permit_prepare_client")
 permit (
     principal,
@@ -26,8 +26,9 @@ when {
 };
 
 // ── 2. ConfirmCard: a "yes" only to a card that was prepared ──────────────
-// In a running service the 1h window never closes: dogwood-py gives live events
-// no timestamps. pdp/service.py checks the card's age.
+// A denied Prepare matches too, and in a running service the 1h window never
+// closes: dogwood-py gives live events no timestamps. So pdp/service.py checks
+// that the card was allowed, and its age.
 @id("permit_confirm_after_prepare")
 permit (
     principal,
@@ -79,7 +80,7 @@ when temporal {
 // All actions share the limit: a series of changes is a sign of a hijacked
 // session. It counts requests, the current one included, not responses, so that
 // calls sent at the same time can't slip through. Every session has its own
-// history, so 24h covers all of it.
+// history, and its live events have no timestamps, so the window covers all of it.
 @id("forbid_write_limit")
 forbid (
     principal,

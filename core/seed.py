@@ -1,4 +1,4 @@
-"""Loads the demo data into Postgres, replacing what is there."""
+"""Loads the demo data into Postgres in place of the old data; the logs stay."""
 from __future__ import annotations
 
 import json

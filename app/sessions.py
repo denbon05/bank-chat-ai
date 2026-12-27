@@ -20,7 +20,7 @@ class Session:
     allowlist: permissions.Allowlist
     claims: dict = field(default_factory=dict)   # of the session's token
     thread: list = field(default_factory=list)   # the planner's history
-    trace_id: str = ""                           # the current turn's id in every journal
+    trace_id: str = ""                           # the current turn's id in audit_log, llm_calls and tool_calls
     planner: object | None = None                # built on the first turn
     pending_card: object | None = None           # the card that waits for an answer
     pep: Pep | None = None                       # made when first needed
@@ -34,7 +34,7 @@ SESSIONS: dict[str, Session] = {}
 async def open_session(login: str) -> Session:
     user = config.USERS.get(login)
     if user is None:
-        raise KeyError(f"неизвестный пользователь: {login}")
+        raise KeyError(f"unknown user: {login}")
 
     tokens = Tokens(login)
     claims = await tokens.claims("accounts")

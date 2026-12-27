@@ -216,7 +216,7 @@ def main() -> None:
         print(f"released {args.version}: tagged and made current")
     else:
         print(f"versions.json is written, but the commit failed: {commit.stderr.strip()[:120]}")
-        print(f"set the tag yourself: git tag {args.version}")
+        print(f"commit versions.json and {run} yourself, then tag that commit: git tag {args.version}")
     raise SystemExit(0)
 
 

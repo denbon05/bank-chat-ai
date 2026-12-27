@@ -345,7 +345,7 @@ async def collect_records() -> list[dict]:
                 if not stack_client.reply_text(events):
                     print(f"  ⚠ {conversation['origin']}: no reply to «{message[:50]}»")
                 if turn_records and find_turn_providers(trace_id) - {teacher}:
-                    print(f"  ⚠ {conversation['origin']}: not only {teacher} answered the turn, "
+                    print(f"  ⚠ {conversation['origin']}: another provider than {teacher} answered in the turn, "
                           "its records are dropped")
                     continue
                 for record in turn_records:
@@ -354,7 +354,7 @@ async def collect_records() -> list[dict]:
                 records.extend(turn_records)
             print(f"[{len(records):3}] {conversation['origin']}")
     if not records:
-        print("nothing collected: the api runs without capture, restart it with "
+        print("nothing collected: if no warning above says why, the api runs without capture; restart it with "
               "LLM_CAPTURE_DIR=data/finetune/capture make api")
     return records
 
@@ -736,7 +736,7 @@ def _print_stats(stats: dict) -> None:
     print(f"  agent whose answers they teach: {format_counts(stats['by_agent'])}")
     if stats["classes_missing"]:
         print(f"  ⚠ no records of these classes: {', '.join(stats['classes_missing'])}. "
-              f"Add synthetic ones with a larger --variants")
+              f"Add client messages of these classes to {SEEDS_PATH.relative_to(ROOT)} and collect again")
 
 
 async def main_async(args: argparse.Namespace) -> int:

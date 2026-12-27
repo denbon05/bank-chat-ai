@@ -147,8 +147,8 @@ def build_workers(session: Session, agent_ids: tuple[str, ...] = READ_DEFAULT) -
         tools = wrap_tools(session, spec["tools"])
         prompt = PROMPTS[agent_id]
         if agent_id == "actions" and "prepare_block_card" not in {t.name for t in tools}:
-            # The usual prompt orders the model to call the prepare tools, and this
-            # user has none.
+            # The usual prompt orders the model to call the prepare tools. The demo's
+            # users have all of them or none, so one tool tells which.
             prompt = ACTIONS_NO_WRITE_PROMPT
         workers[agent_id] = llm.build_agent(
             f"{spec['title']} ({session.login})", prompt, tools=tools,

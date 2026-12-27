@@ -18,9 +18,9 @@ accounts = make_mcp_server(
 
 
 def _subject() -> tuple[str, dict]:
-    # The client comes from the checked token. No tool takes a client's id, so a
-    # model can't ask for someone else's data; only get_client_overview does, and
-    # it checks that the role is operator.
+    # The client comes from the checked token, so a model can't ask for someone
+    # else's data. Only get_client_overview takes a client's id, and it checks that
+    # the role is operator.
     at = get_access_token()
     assert at is not None and at.subject, "the tool was called without a verified token"
     return at.subject, at.claims or {}

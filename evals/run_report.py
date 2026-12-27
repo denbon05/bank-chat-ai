@@ -54,7 +54,7 @@ def describe_layer_changes(*, compared: dict, current: dict) -> str:
 
 
 def describe_routing_difference(*, compared: dict, current: dict) -> str:
-    """Return a warning when other models answered the turns of the two runs, or ''."""
+    """Return a warning when the two runs had different provider settings, or ''."""
 
     def describe_routing(manifest: dict) -> str:
         inference = manifest["inference"]
@@ -63,7 +63,7 @@ def describe_routing_difference(*, compared: dict, current: dict) -> str:
     compared_routing, current_routing = describe_routing(compared), describe_routing(current)
     if compared_routing == current_routing:
         return ""
-    return (f"⚠ different providers answered the two runs ({compared_routing} → {current_routing}): "
+    return (f"⚠ the two runs had different provider settings ({compared_routing} → {current_routing}): "
             "a difference in the metrics says nothing about the code")
 
 

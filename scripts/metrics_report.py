@@ -70,7 +70,8 @@ def server_metrics(base_url: str) -> None:
         with httpx.Client(trust_env=False, timeout=5) as client:
             r = client.get(f"{base_url.rstrip('/')}/metrics")
         if r.status_code != 200:
-            print(f"\nno /metrics at {base_url} (the server has no Prometheus endpoint), skipped")
+            print(f"\nno /metrics at {base_url} (HTTP {r.status_code}; llama-server serves it only with "
+                  "--metrics), skipped")
             return
     except (httpx.HTTPError, httpx.InvalidURL) as error:
         print(f"\nno /metrics at {base_url}, skipped: {error!r}")

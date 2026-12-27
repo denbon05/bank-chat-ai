@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 import httpx2 as httpx
 
-# The stack, the context and the port come from .env, as the backend reads them.
+# The import loads .env, which has the stack, the context and the port.
 from core import config  # noqa: F401
 
 VERSIONS_FILE = ROOT / "versions.json"
@@ -65,7 +65,8 @@ def main() -> None:
 
     base_url = os.environ.get("LLM_LOCAL_BASE_URL", "http://127.0.0.1:8081/v1")
     if stack == "llama.cpp":
-        # The context and the port depend on the machine, so a release doesn't fix them.
+        # The context and the port come from this machine's .env, not from the release.
+        # check_version still expects the context of the release's run.
         port = base_url.rsplit(":", 1)[-1].split("/")[0] or "8081"
         if not port.isdigit():
             port = "8081"

@@ -1,7 +1,7 @@
 // The requests that bank.dw decides on. The client's sub, role and scopes travel
 // in the input: dogwood-py can't pass attributes of an entity. A key that isn't
-// declared here is let through, so bank.dw itself checks for the ones that name
-// a client.
+// declared here is let through: bank.dw denies only user_id, client_id and
+// sub_argument.
 namespace Bank {
     type WriteInput = {
         action: String,       // block_card | set_transfer_limit | contacts_update

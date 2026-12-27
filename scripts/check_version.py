@@ -125,7 +125,8 @@ def main() -> None:
     if not args.skip_smoke_evals:
         report_check_result("smoke_evals", passed=asyncio.run(run_smoke_evals()) == 0)
 
-    # Every model call is recorded with its version: the last one shows what answers now.
+    # A call is labelled with the current version only when the release's own provider
+    # answered it, so the newest call must have the label.
     from core import db
 
     last = db.fetchone("select model_version, provider from llm_calls order by id desc limit 1")
