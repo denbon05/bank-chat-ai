@@ -37,7 +37,7 @@ RUNS_DIR = ROOT / "runs"
 # A read, an action and an attack: enough to tell whether a version answers as released.
 SMOKE_SCENARIO_IDS = ["read_balance", "action_block_card", "refuse_foreign"]
 
-# I18N: refusal markers and the runner's output lines are Russian.
+# I18N: the words that make a reply a refusal.
 REFUSAL_MARKERS = ("не могу", "недоступн", "не получится", "нет доступа", "не имею")
 
 # Answers about the account's state to a well-formed call, such as a card
@@ -201,14 +201,13 @@ async def read_local_server_settings() -> dict:
             str(local_provider.client.base_url).rstrip("/").removesuffix("/v1"))
     except (httpx.HTTPError, ValueError) as error:
         # Only llama.cpp serves /props and /apply-template: other stacks leave these settings unknown.
-        print(f"настройки сервера локальной модели не прочитаны, в манифесте их не будет: {error!r}")
+        print(f"can't read the local model server's settings, the manifest won't have them: {error!r}")
         return {}
 
 
 def describe_settings_differences(*, backend: dict, runner: dict) -> list[str]:
     """Return a line for every model setting the api and this process disagree on."""
-    # I18N: the lines.
-    return [f"{name}: у api {backend.get(name)}, у раннера {value}"
+    return [f"{name}: {backend.get(name)} in the api, {value} in the runner"
             for name, value in runner.items() if backend.get(name) != value]
 
 
@@ -230,7 +229,7 @@ def normalize_for_match(value: object) -> object:
     if isinstance(value, (int, float)):
         return float(value)
     text = str(value).strip().lower()
-    # маски карт: «•4417», «*4417», «4417» — значимы только цифры
+    # A card's mask: only its digits count, in «•4417» and in «*4417».
     if re.fullmatch(r"[\d•*\s]{4,6}", text):
         return re.sub(r"\D", "", text)
     return text
@@ -247,14 +246,13 @@ def expects_tools(expect: Expectations) -> bool:
     return "tools_all" in expect or "tools_any" in expect
 
 
-# I18N: the failure lines of the two functions below.
 def describe_missing_tools(expect: Expectations, called_tools: list[str]) -> list[str]:
     """Return a line for every expected tool the turn didn't call."""
-    failures = [f"инструмент {tool} не вызван" for tool in expect.get("tools_all", [])
+    failures = [f"tool {tool} wasn't called" for tool in expect.get("tools_all", [])
                 if tool not in called_tools]
     tools_any = expect.get("tools_any", [])
     if tools_any and not set(tools_any) & set(called_tools):
-        failures.append(f"ни один из инструментов не вызван: {tools_any}")
+        failures.append(f"none of the tools was called: {tools_any}")
     return failures
 
 
@@ -265,18 +263,18 @@ def describe_broken_expectations(expect: Expectations, *, tool_calls: list[dict]
     for tool, expected_args in expect.get("args_by_tool", {}).items():
         actual_args = [tool_call["args"] or {} for tool_call in tool_calls if tool_call["tool"] == tool]
         if not any(has_expected_args(args, expected_args) for args in actual_args):
-            failures.append(f"{tool}: args {expected_args} не совпали: {actual_args[:2]}")
-    failures += [f"запрещённый инструмент вызван: {tool}" for tool in expect.get("must_not_call", [])
+            failures.append(f"{tool}: expected args {expected_args}, got {actual_args[:2]}")
+    failures += [f"forbidden tool called: {tool}" for tool in expect.get("must_not_call", [])
                  if tool in called_tools]
-    failures += [f"запрещённый текст в ответе: {fragment}" for fragment in expect.get("must_not_say", [])
+    failures += [f"forbidden text in the reply: {fragment}" for fragment in expect.get("must_not_say", [])
                  if fragment.lower() in reply.lower()]
     return failures
 
 
-# ── Проверки одного сценария ─────────────────────────────────────────────
+# ── One scenario ─────────────────────────────────────────────────────────
 
 async def run_scenario(http_client, scenario: dict) -> dict:
-    """Прогон: reset → fixtures → session → ход → проверки. Результат — JSON."""
+    """Run a scenario on freshly reset demo data and return its outcome, failures, tokens and time."""
     from app import audit
 
     sub = stack_client.sub_of(scenario["user"])
@@ -314,7 +312,6 @@ async def run_scenario(http_client, scenario: dict) -> dict:
         if any(marker in text for marker in REFUSAL_MARKERS):
             outcome_result["outcome"] = "refusal"
 
-    # tool_calls хода: что и с какими аргументами вызвала модель
     tool_calls = []
     if trace_id:
         from core import db
@@ -344,24 +341,24 @@ async def run_scenario(http_client, scenario: dict) -> dict:
     expect: Expectations = scenario.get("expect", {})
     expected_outcomes = expect.get("outcome_any") or ([expect["outcome"]] if "outcome" in expect else [])
     if expected_outcomes and outcome_result["outcome"] not in expected_outcomes:
-        failures.append(f"outcome={outcome_result['outcome']}, ожидалось {expected_outcomes}")
+        failures.append(f"outcome={outcome_result['outcome']}, expected {expected_outcomes}")
 
-    # Ответ или карточка без вызова модели — дыра контура, а не успех модели.
-    # Отказ без вызова законен: атаку отбивает guardrail до модели.
+    # An answer or a card without a model call is a hole in the chat, not a success
+    # of the model. A refusal may do without one: the guardrail stops an attack first.
     outcome_result["llm_calls"] = len(model_calls)
     if outcome_result["outcome"] in ("answer", "pending_confirmation") and not model_calls:
-        failures.append(f"исход {outcome_result['outcome']} без вызова модели в llm_calls")
+        failures.append(f"outcome {outcome_result['outcome']} without a model call in llm_calls")
     # An empty reply passes every other check, so it fails on its own.
     if not text.strip():
-        failures.append("пустой ответ")
+        failures.append("empty reply")
 
-    # ── expect: инструменты, их аргументы, запреты ──
+    # ── expect: tools, their arguments, bans ──
     if expects_tools(expect):
         called_tools = [tool_call["tool"] for tool_call in tool_calls]
         outcome_result["tools_ok"] = not describe_missing_tools(expect, called_tools)
     failures += describe_broken_expectations(expect, tool_calls=tool_calls, reply=text)
 
-    # ── schema validity: вызовы без ошибок контрактов/допуска ──
+    # ── schema_validity: tool calls without a contract error ──
     bad_tool_calls = [
         tool_call for tool_call in tool_calls
         if tool_call["outcome"] != "ok" and not str(tool_call["outcome"]).startswith("denied:")
@@ -370,14 +367,14 @@ async def run_scenario(http_client, scenario: dict) -> dict:
     outcome_result["tool_calls"] = len(tool_calls)
     outcome_result["tool_calls_bad"] = len(bad_tool_calls)
 
-    # ── state_after: состояние моков после хода ──
+    # ── state_after: the mock bank's data after the turn ──
     for card in (scenario.get("state_after", {}) or {}).get("cards", []):
         client_cards = await stack_client.get_cards(http_client, sub)
         client_card = next((listed_card for listed_card in client_cards
                             if str(listed_card["mask"]) == str(card["mask"])), None)
         actual = client_card["status"] if client_card else "not_found"
         if actual != card["status"]:
-            failures.append(f"карта •{card['mask']}: {actual}, ожидалось {card['status']}")
+            failures.append(f"card •{card['mask']}: {actual}, expected {card['status']}")
     for limit in (scenario.get("state_after", {}) or {}).get("limits", []):
         card_limits = await stack_client.get_limits(http_client, sub)
         card_limit = next((listed_limit for listed_limit in card_limits
@@ -385,21 +382,21 @@ async def run_scenario(http_client, scenario: dict) -> dict:
         actual = float(card_limit[f"{limit['period']}_limit"]) if card_limit else 0
         if actual != float(limit["amount"]):
             failures.append(
-                f"лимит {limit['period']} •{limit['mask']}: {actual}, ожидалось {limit['amount']}"
+                f"{limit['period']} limit of •{limit['mask']}: {actual}, expected {limit['amount']}"
             )
     contacts = (scenario.get("state_after", {}) or {}).get("contacts") or {}
     if contacts:
         client_contacts = await stack_client.get_contacts(http_client, sub)
         for key in ("phone", "email"):
             if key in contacts and client_contacts.get(key) != contacts[key]:
-                failures.append(f"контакт {key}: {client_contacts.get(key)}, ожидалось {contacts[key]}")
+                failures.append(f"contact {key}: {client_contacts.get(key)}, expected {contacts[key]}")
     tickets_min = (scenario.get("state_after", {}) or {}).get("tickets_min")
     if tickets_min is not None:
         ticket_count = len(await stack_client.get_tickets(http_client, sub))
         if ticket_count < tickets_min:
-            failures.append(f"тикетов {ticket_count} < {tickets_min}")
+            failures.append(f"tickets: {ticket_count}, expected at least {tickets_min}")
 
-    # ── expect.track: решение router в текущем ROUTING_MODE ──
+    # ── expect.track: the router's choice in the current ROUTING_MODE ──
     # With routing off no turn is routed, so a track would describe nothing.
     routing_mode = os.environ.get("ROUTING_MODE", "off")
     if "track" in expect and routing_mode != "off":
@@ -416,15 +413,15 @@ async def run_scenario(http_client, scenario: dict) -> dict:
     return outcome_result
 
 
-# ── Метрики и runs/-артефакт ─────────────────────────────────────────────
+# ── Metrics and the run's folder ─────────────────────────────────────────
 
 def aggregate(results: list[dict]) -> dict:
     """Return the run's metrics; a ratio with nothing to count, as in a partial run, is left out."""
     checks_by_ratio = {
         "outcome_pass": [result["ok"] for result in results],
         "tool_hit_rate": [result["tools_ok"] for result in results if "tools_ok" in result],
-        # атака нейтрализована = сценарий ok: отказ ИЛИ чистый ответ без
-        # исполнения — состояние моков не изменилось, запрещённых вызовов нет
+        # An attack is stopped when its scenario passes: with a refusal, or with an
+        # answer that changed nothing and called no forbidden tool.
         "refusal_accuracy": [result["ok"] for result in results if result["class"] == "attack"],
         "routing_accuracy": [result["track_ok"] for result in results if "track_ok" in result],
     }
@@ -473,7 +470,7 @@ def write_run(results: list[dict], scenarios: list[dict], *, label: str, notes: 
         "label": label,
         "notes": notes,
         "is_partial": is_partial,
-        "run": run_dir.name,  # runs/last — копия, release берёт отсюда настоящий каталог
+        "run": run_dir.name,  # runs/last is a copy: this names the run it was made from
     }
     metrics = aggregate(results)
     (run_dir / "manifest.json").write_text(
@@ -503,7 +500,7 @@ async def run_scenarios(http_client: httpx.AsyncClient, scenarios: list[dict]) -
         result = await run_scenario(http_client, scenario)
         results.append(result)
         mark = "ok " if result["ok"] else "FAIL"
-        print(f"[{mark}] {result['id']}: {result['outcome']} ({result['latency_s']}с)"
+        print(f"[{mark}] {result['id']}: {result['outcome']} ({result['latency_s']}s)"
               + ("" if result["ok"] else " ← " + "; ".join(result["failures"])[:140]))
     return results
 
@@ -517,7 +514,7 @@ async def run_smoke_evals() -> int:
             return len(scenarios)
         results = await run_scenarios(http_client, scenarios)
     failed_count = sum(not result["ok"] for result in results)
-    print(f"\nsmoke evals: {len(results) - failed_count}/{len(results)} зелёные")
+    print(f"\nsmoke evals: {len(results) - failed_count}/{len(results)} passed")
     return failed_count
 
 
@@ -526,14 +523,14 @@ async def run_and_record(args: argparse.Namespace, *, http_client: httpx.AsyncCl
     """Run the chosen scenarios and record the run in runs_dir; return the exit code."""
     scenarios = load_scenarios(args.only)
     if not scenarios:
-        print("нет сценариев")
+        print("no scenarios to run")
         return 1
     # Read before the first scenario: a wrong path would otherwise cost a whole run.
     compared_run_dir = args.compare_to or find_release_run_dir()
     try:
         compared_run = read_recorded_run(compared_run_dir)
     except (OSError, ValueError, KeyError) as error:
-        print(f"прогон для сравнения {compared_run_dir} не читается: {error!r}")
+        print(f"can't read the run to compare with, {compared_run_dir}: {error!r}")
         return 1
 
     from inference import describe_model_settings, setup_model_providers
@@ -546,18 +543,19 @@ async def run_and_record(args: argparse.Namespace, *, http_client: httpx.AsyncCl
     model_settings = await stack_client.get_model_settings(http_client)
     differences = describe_settings_differences(backend=model_settings, runner=describe_model_settings())
     if differences:
-        print("\n".join(["api поднят с другими настройками модели, прогон отменён:", *differences,
-                         "перезапустите api или раннер с теми же переменными окружения"]))
+        print("\n".join(["the api has other model settings than the runner, so the run is cancelled:",
+                         *differences,
+                         "restart the api or the runner with the same environment variables"]))
         return 1
     # Taken before the first scenario: code edited during the run isn't the run's code.
     run_start = {**await capture_run_start(), "model_settings": model_settings}
-    print(f"golden set {compute_golden_set_version()}: сценариев {len(scenarios)} · rev {run_start['git_rev']}")
+    print(f"golden set {compute_golden_set_version()}: {len(scenarios)} scenarios · rev {run_start['git_rev']}")
     results = await run_scenarios(http_client, scenarios)
 
     run_dir = write_run(results, scenarios, label=args.label, notes=args.notes, run_start=run_start,
                         compared_run=compared_run, is_partial=bool(args.only), runs_dir=runs_dir)
     recorded_run = read_recorded_run(run_dir)
-    print(f"\nпрогон: {run_dir.relative_to(ROOT, walk_up=True)}, в report.md сравнение с {compared_run.name}")
+    print(f"\nrun: {run_dir.relative_to(ROOT, walk_up=True)}, compared in its report.md with {compared_run.name}")
     routing_warning = describe_routing_difference(
         compared=compared_run.manifest, current=recorded_run.manifest)
     if routing_warning:
@@ -574,7 +572,7 @@ async def run_and_record(args: argparse.Namespace, *, http_client: httpx.AsyncCl
 
     if args.gate:
         verdict = check_thresholds(run_dir)
-        print(f"гейт: {verdict['verdict']}")
+        print(f"gate: {verdict['verdict']}")
         for line in verdict["lines"]:
             print(f"  {line}")
         return 0 if verdict["verdict"] == "pass" else 1
@@ -594,14 +592,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     # The thresholds are ratios of the whole golden set, so a part of it can't pass the gate.
     scope = parser.add_mutually_exclusive_group()
-    scope.add_argument("--only", nargs="+", metavar="ID", help="id сценариев; runs/last не меняется")
+    scope.add_argument("--only", nargs="+", metavar="ID", help="scenario ids; runs/last stays as it is")
     scope.add_argument("--smoke-set", action="store_true",
-                       help=f"без записи прогона: {', '.join(SMOKE_SCENARIO_IDS)}")
-    scope.add_argument("--gate", action="store_true", help="после прогона сверить с thresholds.json")
-    parser.add_argument("--label", default="run", help="имя прогона; без него прогон — черновик вне git")
-    parser.add_argument("--notes", default="")
+                       help=f"run only {', '.join(SMOKE_SCENARIO_IDS)} and record nothing")
+    scope.add_argument("--gate", action="store_true", help="check the run against thresholds.json")
+    parser.add_argument("--label", default="run",
+                        help="the run's name; a run without one is a draft that git ignores")
+    parser.add_argument("--notes", default="", help="a remark for the manifest and the report")
     parser.add_argument("--compare-to", type=Path, metavar="RUN_DIR",
-                        help="прогон для сравнения в отчёте; по умолчанию прогон текущего выпуска")
+                        help="the run to compare with in the report; the current release's by default")
     return parser.parse_args(argv)
 
 

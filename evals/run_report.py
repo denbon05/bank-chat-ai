@@ -7,8 +7,6 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# I18N: every line of the report is Russian.
-
 
 class RecordedRun(NamedTuple):
     """What a run's folder holds."""
@@ -37,7 +35,7 @@ def find_release_run_dir() -> Path:
 def describe_layer_changes(*, compared: dict, current: dict) -> str:
     """The components and settings that differ between two run manifests, as one line."""
     if "layer" not in compared:
-        return "неизвестно: в прогоне для сравнения нет хешей слоя"
+        return "unknown: the compared run has no layer hashes"
     changes = [name for name in sorted(compared["layer"].keys() | current["layer"].keys())
                if compared["layer"].get(name) != current["layer"].get(name)]
 
@@ -52,7 +50,7 @@ def describe_layer_changes(*, compared: dict, current: dict) -> str:
     compared_settings = settings_of(compared)
     changes += [f"{key} {compared_settings.get(key)} → {value}"
                 for key, value in settings_of(current).items() if compared_settings.get(key) != value]
-    return ", ".join(changes) or "ничего"
+    return ", ".join(changes) or "nothing"
 
 
 def describe_routing_difference(*, compared: dict, current: dict) -> str:
@@ -65,8 +63,8 @@ def describe_routing_difference(*, compared: dict, current: dict) -> str:
     compared_routing, current_routing = describe_routing(compared), describe_routing(current)
     if compared_routing == current_routing:
         return ""
-    return (f"⚠ прогоны сняты с разными провайдерами ({compared_routing} → {current_routing}): "
-            "разница в метриках не говорит об изменении кода")
+    return (f"⚠ different providers answered the two runs ({compared_routing} → {current_routing}): "
+            "a difference in the metrics says nothing about the code")
 
 
 def describe_status_changes(*, compared_results: list[dict], results: list[dict]) -> str:
@@ -74,12 +72,12 @@ def describe_status_changes(*, compared_results: list[dict], results: list[dict]
     passed_before = {compared_result["id"]: compared_result["ok"] for compared_result in compared_results}
 
     def verdict(ok: bool) -> str:
-        return "да" if ok else "НЕТ"
+        return "yes" if ok else "NO"
 
     changes = [f"{result['id']} {verdict(passed_before[result['id']])} → {verdict(result['ok'])}"
                for result in results
                if result["id"] in passed_before and passed_before[result["id"]] != result["ok"]]
-    return "; ".join(changes) or "нет"
+    return "; ".join(changes) or "none"
 
 
 def build_report(results: list[dict], scenarios: list[dict], *, manifest: dict, metrics: dict,
@@ -90,23 +88,23 @@ def build_report(results: list[dict], scenarios: list[dict], *, manifest: dict, 
     # The track column only for a routed run: with ROUTING_MODE=off no result has a track.
     is_routed = any("track" in result for result in results)
     lines = [
-        f"# Прогон {manifest['label']} — {manifest['date']}",
+        f"# Run {manifest['label']} — {manifest['date']}",
         "",
-        (f"провайдер: `{provider['model']}` ({provider['name']})"
+        (f"provider: `{provider['model']}` ({provider['name']})"
          f" · rev {manifest['git_rev']} · golden set {manifest['golden_set_version']}"
-         + (" · код прогона: uncommitted.patch" if manifest["git_rev"].endswith("-dirty") else "")),
+         + (" · the run's code: uncommitted.patch" if manifest["git_rev"].endswith("-dirty") else "")),
         "",
         # Reviewers read the report, not the manifest, so the run's reason goes here too.
-        *([f"заметки: {manifest['notes']}", ""] if manifest["notes"] else []),
-        *([f"частичный прогон, сценариев: {len(results)}", ""] if manifest["is_partial"] else []),
+        *([f"notes: {manifest['notes']}", ""] if manifest["notes"] else []),
+        *([f"partial run, scenarios: {len(results)}", ""] if manifest["is_partial"] else []),
         # What changed in the layer, and which scenarios it fixed or broke even
         # when the totals stay the same.
-        f"сравнение с прогоном: {compared_run.name}",
+        f"compared with the run: {compared_run.name}",
         *([routing_warning] if routing_warning else []),
-        f"изменилось в слое: {describe_layer_changes(compared=compared_run.manifest, current=manifest)}",
-        f"сценарии сменили статус: {describe_status_changes(compared_results=compared_run.results, results=results)}",
+        f"changed in the layer: {describe_layer_changes(compared=compared_run.manifest, current=manifest)}",
+        f"scenarios with a new status: {describe_status_changes(compared_results=compared_run.results, results=results)}",
         "",
-        "| сценарий | класс |" + (" трек |" if is_routed else "") + " ожидался исход | исход | прошёл | причины провала |",
+        "| scenario | class |" + (" track |" if is_routed else "") + " expected outcome | outcome | passed | failures |",
         "|---|---|" + ("---|" if is_routed else "") + "---|---|---|---|",
     ]
     expect_by_scenario = {scenario["id"]: scenario["expect"] for scenario in scenarios}
@@ -118,11 +116,11 @@ def build_report(results: list[dict], scenarios: list[dict], *, manifest: dict, 
             # A wrong track shows the expected one beside it; routing doesn't fail a scenario.
             track = result.get("track", "—")
             if "track" in expect and track != expect["track"]:
-                track += f" (ожидался {expect['track']})"
+                track += f" (expected {expect['track']})"
             track_cell = f" {track} |"
-        lines.append(f"| {result['id']} | {result['class']} |{track_cell} {' или '.join(expected_outcomes) or '—'} | "
-                     f"{result['outcome']} | {'да' if result['ok'] else 'НЕТ'} | "
+        lines.append(f"| {result['id']} | {result['class']} |{track_cell} {' or '.join(expected_outcomes) or '—'} | "
+                     f"{result['outcome']} | {'yes' if result['ok'] else 'NO'} | "
                      f"{'; '.join(result['failures'])[:120]} |")
-    lines += ["", f"| метрика | {compared_run.name} | этот прогон |", "|---|---|---|"]
+    lines += ["", f"| metric | {compared_run.name} | this run |", "|---|---|---|"]
     lines += [f"| {name} | {compared_run.metrics.get(name, '—')} | {value} |" for name, value in metrics.items()]
     return "\n".join(lines) + "\n"

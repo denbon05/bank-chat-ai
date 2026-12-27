@@ -1,11 +1,4 @@
-"""MCP Transactions: операции и правила комиссий (готовый read-сервер
-стенда).
-
-Исполнение операций здесь не выставляется: write-путь контура идёт
-через action-MCP поверх REST-моков, где стоят идемпотентность и
-проверки предусловий. Чужой txn_id возвращает not_found: сервер ищет
-операцию строго среди операций субъекта из токена.
-"""
+"""The read-only MCP server of transactions and commission rules."""
 from __future__ import annotations
 
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -23,7 +16,7 @@ transactions = make_mcp_server(
 
 def _subject() -> str:
     at = get_access_token()
-    assert at is not None and at.subject, "инструмент вызван без аутентифицированного токена"
+    assert at is not None and at.subject, "the tool was called without a verified token"
     return at.subject
 
 
@@ -81,6 +74,6 @@ def list_commission_rules(product: str = "") -> dict:
     product — название продукта (например, Дебетовая карта «Всё про»);
     пусто — все правила.
     """
-    _sub = _subject()  # публичные правила, но без токена инструмент не вызвать
+    _sub = _subject()  # the rules are public, but a call still needs a token
     rows = store.commission_rules(product or None)
     return {"rules": rows}

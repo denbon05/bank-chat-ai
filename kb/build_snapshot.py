@@ -1,18 +1,4 @@
-"""Снапшот векторов базы знаний: считается заранее, студенту не нужен.
-
-    python -m kb.build_snapshot     # data/kb/*.md + сервер эмбеддингов → kb/vectors.json
-
-Эмбеддинги считаются один раз при сборке эталона и складываются в
-kb/vectors.json. `make seed` грузит статьи вместе с векторами в
-kb_chunks — сервер эмбеддингов студенту не требуется. Пересчёт нужен,
-только если вы меняете статьи базы знаний: поднимите любой
-OpenAI-совместимый сервер эмбеддингов и задайте EMBED_* в .env
-(см. .env.example).
-
-Размерность векторов зашита в схеме БД — vector(768): модель с другой
-размерностью потребует правки схемы и пересборки базы, в рамках проекта
-этого делать не нужно.
-"""
+"""Embeds texts on the embedding server and writes the articles with their vectors to kb/vectors.json."""
 from __future__ import annotations
 
 import json
@@ -28,12 +14,13 @@ load_dotenv(ROOT / ".env")
 KB_DIR = ROOT / "data" / "kb"
 OUT_FILE = Path(__file__).resolve().parent / "vectors.json"
 
-# Сервер эмбеддингов из .env; значения по умолчанию — конфигурация,
-# которой собран приложенный kb/vectors.json.
+# The search asks this server for the vector of every question, so the model must
+# be the one whose vectors are in OUT_FILE. Another one needs vectors of 768
+# numbers, like the database column, its own prefixes and a new snapshot.
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "embeddinggemma-300m-qat")
 EMBED_URL = os.environ.get("EMBED_URL", "http://127.0.0.1:8082/v1/embeddings")
 
-# Префиксы — контракт модели эмбеддингов: разные для запроса и документа.
+# EmbeddingGemma expects one prefix before a question and another before an article.
 QUERY_PREFIX = os.environ.get("EMBED_QUERY_PREFIX", "task: search result | query: ")
 DOC_PREFIX = os.environ.get("EMBED_DOC_PREFIX", "title: none | text: ")
 
@@ -70,7 +57,7 @@ def main() -> None:
         ),
         encoding="utf-8",
     )
-    print(f"ok: {len(articles)} статей, dim={dim} → {OUT_FILE.name}")
+    print(f"ok: {len(articles)} articles, dim={dim} → {OUT_FILE.name}")
 
 
 if __name__ == "__main__":

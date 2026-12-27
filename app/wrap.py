@@ -1,20 +1,4 @@
-"""Обёртки MCP-инструментов для агентов: вызов с JWT + учёт трейса.
-
-Два приёма, которые здесь живут:
-
-  машинно-читаемая ошибка  MCPError от action-MCP (код + data с подсказками
-                           available/matches/current) превращается в JSON
-                           tool-результат — модель исправляет свой вызов,
-                           а не роняет сессию;
-  хук prepare              успешный prepare_* создаёт карточку подтверждения,
-                           допущенную политикой (app.cards + PEP): модель
-                           видит «карточка готова, спроси подтверждение»,
-                           но исполнить сама не может.
-
-Барьеры прав: wrap_tools фильтрует набор по allowlist (барьер 1), admit
-проверяет операцию в момент вызова (барьер 2). Каждый tool-вызов модели
-пишется в tool_calls, каждый отказ — в аудит.
-"""
+"""The MCP servers' tools as tools of an agent, with permissions, a journal and confirmation cards."""
 from __future__ import annotations
 
 import json
@@ -31,7 +15,7 @@ logger = get_logger(__name__)
 
 
 def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
-    """Обёртка одного MCP-инструмента для агента этой сессии."""
+    """Return the MCP tool as a tool for this session's agents."""
 
     async def invoke(ctx: RunContextWrapper, input_json: str) -> str:
         import time
@@ -39,7 +23,7 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
         t0 = time.perf_counter()
 
         def log_call(args: dict, outcome: str) -> None:
-            """Каждый tool-вызов модели — в tool_calls (трейс контура)."""
+            """Record the call in tool_calls."""
             from core import db
 
             db.execute(
@@ -61,7 +45,7 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
                 {"error": "bad_arguments", "detail": "аргументы — не JSON; повтори вызов по схеме"},
                 ensure_ascii=False,
             )
-        # барьер 2: допуск операции в момент вызова, до ухода на сервер
+        # Barrier 2: a refused call never reaches the server.
         decision = permissions.admit(session.allowlist, name, args)
         if not decision.allowed:
             log_call(args, f"denied:{decision.reason[:40]}")
@@ -78,13 +62,14 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
         try:
             result = await session.pool.call(session.pool.resource_of(name), name, args)
         except MCPError as e:
+            # The model gets the code and the hints, and can correct its call.
             data = e.data if isinstance(e.data, dict) else {}
             log_call(args, str(getattr(e, "message", "tool_error"))[:40])
             return json.dumps(
                 {"error": getattr(e, "message", "tool_failed")[:60], **data},
                 ensure_ascii=False,
             )
-        except Exception as e:  # noqa: BLE001 — сбой сервера становится данными для модели
+        except Exception as e:  # noqa: BLE001 — the model gets the failure and can report it
             log_call(args, "tool_failed")
             return json.dumps(
                 {"error": "tool_failed", "detail": str(e)[:160]},
@@ -105,11 +90,7 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
 
 
 async def _maybe_create_card(session: Session, name: str, result: dict) -> dict:
-    """Успешный prepare_* → карточка подтверждения, допущенная политикой.
-
-    Карточку создаёт код, но существовать она может только с Allow от
-    PDP: Deny — карточки нет, модель получает отказ с причиной.
-    """
+    """Turn a successful prepare_* result into a confirmation card, if the policy allows it."""
     if not name.startswith("prepare_") or not (isinstance(result, dict) and result.get("ok")):
         return result
     card = cards.create(session, result["action"], result["details"], result["view"])
@@ -136,7 +117,7 @@ async def _maybe_create_card(session: Session, name: str, result: dict) -> dict:
 
 
 def wrap_tools(session: Session, names: list[str]) -> list[FunctionTool]:
-    """Барьер 1: собрать обёртки только для инструментов allowlist сессии."""
+    """Barrier 1: return those of the named tools that the session may use, ready for an agent."""
     known = set(session.pool.tool_names())
     visible = set(permissions.visible_tools(session.allowlist, sorted(known)))
     return [wrap_mcp_tool(session, n) for n in names if n in visible]

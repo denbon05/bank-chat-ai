@@ -1,27 +1,14 @@
-"""Контракты действий: нормализация, таксономия ошибок.
-
-Действие — это интерфейс, а не функция: вход нормализуется (карту можно
-назвать как угодно — «4417», «•4417», «карту на 4417»; сумму — «200 000»
-или «200 тыс»), предусловия проверяются до похода в бизнес-систему,
-ошибка возвращается машинно-читаемым кодом с подсказками — модель
-исправляет свой вызов, а не роняет сессию.
-
-Три класса исходов:
-  ошибка валидации    — код + подсказки (available/matches): модель
-                        исправляет аргументы и повторяет вызов;
-  бизнес-правило      — честный отказ (card_already_blocked, same_limit,
-                        same_contacts): повторять бессмысленно;
-  инфраструктура      — не возвращается модели вообще: транспортный сбой
-                        прячет оркестратор за одним повтором.
-"""
+"""Turns an action's arguments, however they are written, into exact values or an error with hints."""
 from __future__ import annotations
 
 import re
 
 
 class ActionError(Exception):
-    """Отказ действия: код + человеческое сообщение + подсказки модели."""
+    """A refused action: a code, a message and hints for the model."""
 
+    # `available` and `matches` help the model correct its call. When the state is
+    # the reason (card_already_blocked, same_limit), there is nothing to correct.
     def __init__(self, code: str, message: str = "", **hints) -> None:
         self.code = code
         self.message = message or code
@@ -35,11 +22,9 @@ class ActionError(Exception):
 
 
 def normalize_mask(raw: str, cards: list[dict]) -> dict:
-    """Найти карту клиента по маске как попало → запись карты.
-
-    Ошибка unknown_card несёт available: модель предложит пользователю
-    выбрать из своих карт, вместо того чтобы выдумывать маску.
-    """
+    """Return the client's card with this mask, however the mask is written."""
+    # Both errors list the client's cards, so that the model asks the client to
+    # choose and doesn't invent a mask.
     digits = re.sub(r"\D", "", str(raw or ""))
     if len(digits) != 4:
         raise ActionError(
@@ -58,6 +43,7 @@ def normalize_mask(raw: str, cards: list[dict]) -> dict:
     )
 
 
+# I18N: the words of a period.
 PERIOD_WORDS = {
     "daily": ("день", "дневной", "днев", "сутки", "сут", "daily", "в день", "за день"),
     "monthly": ("месяц", "месячный", "месячн", "мес", "monthly", "в месяц", "за месяц"),
@@ -65,7 +51,7 @@ PERIOD_WORDS = {
 
 
 def normalize_period(raw: str) -> str:
-    """«дневной», «в день», «daily» → daily; «месячный», «в месяц» → monthly."""
+    """Return daily or monthly for a period in the client's words, such as «в день» or «месячный»."""
     lowered = (raw or "").strip().lower()
     for period, words in PERIOD_WORDS.items():
         if any(word in lowered for word in words):
@@ -78,12 +64,7 @@ def normalize_period(raw: str) -> str:
 
 
 def normalize_amount(raw: int | str | None) -> int:
-    """Сумма как попало → целые рубли: «200 000» → 200000, «200 тыс» → 200000.
-
-    Модель по схеме передаёт число; строка принимается на всякий случай:
-    пользователи говорят «двести тысяч», и модель иногда перетаскивает
-    формулировку в аргументы целиком.
-    """
+    """Return the amount in whole rubles: «200 000» and «200 тыс» are both 200000."""
     if raw is None:
         raise ActionError("bad_amount", "не передана сумма", matches="200000")
     if isinstance(raw, bool):
@@ -93,6 +74,7 @@ def normalize_amount(raw: int | str | None) -> int:
     else:
         text = str(raw).strip().lower().replace(",", ".")
         multiplier = 1
+        # I18N: the words for a million and a thousand.
         if "млн" in text:
             multiplier, text = 1_000_000, text.replace("млн", "")
         elif "тыс" in text or "т.р" in text or "т.р." in text:

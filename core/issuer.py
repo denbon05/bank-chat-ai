@@ -1,15 +1,4 @@
-"""Demo-issuer: издатель JWT для контура.
-
-Выдаёт токены, подписанные закрытым ключом (RS256), и публикует открытые
-ключи (JWKS) — всё, что проверяющим нужно для самостоятельной проверки
-подписи. Ключ можно сменить, не трогая потребителей: они перечитают JWKS.
-
-Ограничение демо (проговариваем честно): полный OAuth 2.1 flow — consent,
-браузерные редиректы, PKCE — продуктовая аутентификация, здесь её нет.
-Backend — доверенный клиент: он просит токен для конкретного пользователя
-и конкретного MCP-сервера (параметр resource, RFC 8707). Проверяющая
-сторона — MCP-серверы — устроена как в проде.
-"""
+"""The demo token issuer: signs access tokens and publishes the key that verifies them."""
 from __future__ import annotations
 
 import time
@@ -40,7 +29,7 @@ _PUBLIC_JWK.update({"kid": KID, "alg": "RS256", "use": "sig"})
 
 
 def issue_token(*, resource: str, sub: str, role: str, scopes: list[str], ttl_sec: int) -> tuple[str, int]:
-    """Токен под конкретный адресат: aud = resource (RFC 8707)."""
+    """Return a signed token for one MCP server and the time it expires."""
     now = int(time.time())
     claims = {
         "iss": ISSUER_URL,
@@ -56,11 +45,9 @@ def issue_token(*, resource: str, sub: str, role: str, scopes: list[str], ttl_se
 
 
 async def token_endpoint(request: Request) -> JSONResponse:
-    """POST /token — доверенный backend просит токен для пользователя.
-
-    Тело: {"resource": "...", "user": "anna", "ttl_sec": 3600}.
-    Пользователи и их роли — в таблице users (стенд, без паролей).
-    """
+    """Issue a token for a demo user and one MCP server."""
+    # A full OAuth 2.1 flow has a login and a consent page. Here the caller is
+    # trusted to name the user.
     body = await request.json()
     user_name = body.get("user", "")
     resource = body.get("resource", "")
@@ -81,7 +68,7 @@ async def token_endpoint(request: Request) -> JSONResponse:
 
 
 async def jwks_endpoint(request: Request) -> JSONResponse:
-    """GET /jwks.json — публикация открытых ключей издателя."""
+    """Return the issuer's public keys as a JSON Web Key Set (JWKS)."""
     return JSONResponse({"keys": [_PUBLIC_JWK]})
 
 

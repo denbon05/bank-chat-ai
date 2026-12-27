@@ -1,10 +1,4 @@
-"""Postgres контура: соединение и миграции.
-
-    python -m core.db migrate     # применить db/*.sql по порядку
-
-Для учебного стенда — короткоживущие соединения на операцию: просто и
-достаточно; в проде здесь был бы пул.
-"""
+"""Postgres: connections, queries and migrations."""
 from __future__ import annotations
 
 import sys
@@ -18,11 +12,13 @@ DB_DIR = ROOT / "db"
 
 
 def connect() -> psycopg.Connection:
+    # Every query opens its own connection. That is enough for a demo; a busy
+    # service would keep a pool of open connections.
     return psycopg.connect(PG_DSN)
 
 
 def migrate() -> list[str]:
-    """Применить db/*.sql по порядку; идемпотентно (create if not exists)."""
+    """Apply db/*.sql in order and return the file names; safe to repeat."""
     applied = []
     with connect() as conn, conn.cursor() as cur:
         for sql_file in sorted(DB_DIR.glob("*.sql")):
@@ -34,7 +30,7 @@ def migrate() -> list[str]:
 
 
 def _plain(row: tuple) -> tuple:
-    """numeric → float: значения уходят в JSON-ответы и tool-результаты."""
+    """Return the row with every Decimal as a float: JSON has no Decimal."""
     from decimal import Decimal
 
     return tuple(float(x) if isinstance(x, Decimal) else x for x in row)

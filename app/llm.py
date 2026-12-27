@@ -1,14 +1,4 @@
-"""Сборка агентов на модели из inference-пула + учёт LLM-вызовов сессии.
-
-output_type подключается нестрогой схемой (AgentOutputSchema со
-strict_json_schema=False): строгий режим JSON-схем слишком требователен
-к локальным и небольшим моделям.
-
-Кто обслужил вызов — решает inference (inference.run): фактический
-провайдер и версия модельного слоя пишутся в llm_calls рядом с моделью
-и токенами. Отсюда начинаются контроль рантайма и экономика: «та ли
-версия отвечает» и «сколько стоит сценарий» считаются по этим строкам.
-"""
+"""Builds the agents and runs them; each run leaves a row in llm_calls."""
 from __future__ import annotations
 
 import json
@@ -26,7 +16,8 @@ logger = get_logger(__name__)
 
 
 def build_agent(name: str, instructions: str, tools: list | None = None, output_type=None):
-    """Агент на модели из пула inference; output_type — pydantic-схема или None."""
+    """Return an agent; with output_type its answer is parsed into that pydantic model."""
+    # Not a strict schema: that mode asks too much of small and local models.
     schema = AgentOutputSchema(output_type, strict_json_schema=False) if output_type else None
     return Agent(
         name=name,
@@ -51,12 +42,8 @@ def _slug(text: str) -> str:
 
 
 def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -> None:
-    """Дамп вызова в LLM_CAPTURE_DIR для датасета дообучения (шаг дистилляции).
-
-    llm_calls хранит счётчики, но не тексты: захват закрывает эту дыру на
-    время сборки датасета. Ручка выключена по умолчанию и всегда безопасна
-    для хода — любая ошибка записи молча пропускается.
-    """
+    """Write a run with its texts to LLM_CAPTURE_DIR, if that is set."""
+    # llm_calls keeps only counters, and a fine-tuning dataset needs the texts.
     out = os.environ.get("LLM_CAPTURE_DIR", "")
     if not out:
         return
@@ -83,18 +70,12 @@ def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -
         name = f"{_CAPTURE_SEQ:04d}_{trace_id or 'notrace'}_{_slug(agent_label)}.json"
         (capture_dir / name).write_text(
             json.dumps(payload, ensure_ascii=False, default=str), encoding="utf-8")
-    except Exception:  # noqa: BLE001, S110 — захват не может уронить ход
+    except Exception:  # noqa: BLE001, S110 — a failed capture must not break the turn
         pass
 
 
 async def run_logged(agent, task, *, trace_id: str = ""):
-    """Вызов агента через inference с записью в llm_calls → result.
-
-    Провайдера выбирает inference (пул + sticky по trace_id); каждый
-    вызов пишется в llm_calls (провайдер, версия, модель, токены,
-    латентность) — фундамент стоимости сценария и разбора инцидентов.
-    Через неё идут и доменные агенты, и планировщик.
-    """
+    """Run an agent, record its provider, tokens and latency in llm_calls, and return the SDK's result."""
     import time
 
     from core import db
@@ -129,10 +110,7 @@ async def run_logged(agent, task, *, trace_id: str = ""):
 
 
 async def run_agent(agent, task: str, *, trace_id: str = "") -> dict:
-    """Один запуск агента: доклад + его tool-вызовы для трейса.
-
-    Возвращает {"report", "tools": [{"tool", "args", "result"}], "seconds"}.
-    """
+    """Run an agent and return its report, its tool calls with their results, and the seconds it took."""
     import time
 
     t0 = time.perf_counter()

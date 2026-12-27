@@ -1,12 +1,4 @@
-"""Сид демо-данных в Postgres: пользователи, клиенты, счета, карты,
-лимиты, операции, комиссии, обращения, база знаний (статьи + векторы
-из снапшота).
-
-    python -m core.seed
-
-Пересоздаёт доменные таблицы целиком (идемпотентно): удобно и для
-первого запуска, и для `make seed` в любой момент.
-"""
+"""Loads the demo data into Postgres, replacing what is there."""
 from __future__ import annotations
 
 import json
@@ -28,8 +20,8 @@ def seed() -> dict:
     demo = yaml.safe_load(DEMO_FILE.read_text(encoding="utf-8"))
 
     with db.connect() as conn, conn.cursor() as cur:
-        # домен банка: чистая перезаливка; контурные таблицы сессий,
-        # карточек и идемпотентности тоже сбрасываются — reset = исходное демо
+        # Sessions, confirmation cards and idempotency keys go too: they refer to
+        # the data that is replaced.
         for table in (
             "transactions", "card_limits", "cards", "accounts",
             "commission_rules", "tickets", "clients", "kb_chunks",
@@ -38,7 +30,7 @@ def seed() -> dict:
         ):
             cur.execute(f"delete from {table}")
 
-        # все пользователи контура (включая оператора без клиентской записи)
+        # The operator is a user too, but has no row in clients.
         for user in _users():
             cur.execute(
                 "insert into users(login, sub, name, role, scopes)"
@@ -100,7 +92,7 @@ def seed() -> dict:
                 (tk["id"], tk["sub"], tk["subject"], tk["note"], tk["status"]),
             )
 
-        # база знаний: статьи + векторы из снапшота
+        # The texts come from the snapshot too: an edited article needs a new snapshot first.
         articles = json.loads(SNAPSHOT_FILE.read_text(encoding="utf-8"))
         for a in articles:
             cur.execute(

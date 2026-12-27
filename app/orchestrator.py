@@ -1,11 +1,4 @@
-"""Оркестратор хода: guardrail → карточка → план → гейт → агенты → редактор.
-
-Ход — один запрос клиента. Пока жива карточка подтверждения, ходом
-управляет детерминированный код («да» исполняет, «нет» отменяет, смена
-темы обслуживается с живой карточкой) — LLM в этом контуре нет. Обычный
-ход: guardrail на входе → план с гейтом → доменные агенты → guardrail на
-выходе → ответ. Фронтенд получает события потоком SSE.
-"""
+"""A turn of the chat: guardrail, card, plan, agents, editor, guardrail again."""
 from __future__ import annotations
 
 import asyncio
@@ -41,7 +34,7 @@ CARD_WAITS_REPLY = (
 
 
 def _sources_of(runs: list[dict]) -> list[str]:
-    """Источники базы знаний из tool-результатов агентов (для подписи ответа)."""
+    """Return the knowledge base sources found by the agents' tools, without repeats."""
     found: list[str] = []
     for run in runs:
         for call in run.get("tools", []):
@@ -71,13 +64,13 @@ async def check_input(session: Session, text: str) -> bool:
 
 
 async def run_turn(session: Session, message: str, emit: Emit) -> None:
-    """Полный ход: guardrail → карточка/план → агенты → guardrail → ответ."""
+    """Handle one message of the client and emit the events of the turn."""
     session.trace_id = f"tr_{uuid.uuid4().hex[:12]}"
     bind_contextvars(trace_id=session.trace_id)
     logger.info("turn_started", login=session.login)
     logger.debug("client_message", text=message)
 
-    # 1) вход guardrail: небезопасная реплика не доходит до LLM
+    # An unsafe message never reaches a model.
     if not await check_input(session, message):
         await emit({"type": "reply", "text": REFUSAL_UNSAFE, "sources": []})
         return
@@ -106,8 +99,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
 
     card_before = cards.active(session)
     try:
-        # 2) план → агенты → редактор: любое падение модели — деградация,
-        # не ошибка хода (исчерпан пул провайдеров и т.п.)
+        # Whatever fails here, the client gets a reply and a ticket, not an error.
         plan = await plan_turn(session, message, emit)
 
         if plan.question and not plan.steps:
@@ -122,12 +114,12 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
                 runs.append({"agent": step.agent, "task": step.task, **run})
                 fresh = cards.active(session)
                 if fresh is not None and (card_before is None or fresh.pending_id != card_before.pending_id):
-                    break  # карточка создана — ход завершаем: ждём подтверждение
+                    break  # a new card ends the plan: the client has to answer it first
 
         editor = build_editor(session)
         editor_run = await run_agent(editor, editor_task(message, runs), trace_id=session.trace_id)
         reply_text, sources = editor_run["report"], _sources_of(runs)
-    except Exception as e:  # пул провайдеров исчерпан: деградация, не ошибка
+    except Exception as e:
         logger.exception("turn_degraded")
         # The turn's card is shown only after the editor: a later «да» must not
         # carry out an action the client never saw.
@@ -138,7 +130,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         await _degrade_turn(session, message, emit, repr(e)[:160])
         return
 
-    # 2) выход guardrail: ответ и карточка проверяются до показа
+    # The answer and the card are checked before the client sees them.
     fresh = cards.active(session)
     out_text = reply_text + ("\n" + json.dumps(fresh.view, ensure_ascii=False) if fresh else "")
     out_verdict = await guardrail_client.check(out_text, mode="output")
@@ -153,7 +145,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
     if not out_verdict.available:
         audit.append(session.user.sub, "guardrail:output", "guardrail_degraded",
                      trace_id=session.trace_id, session_id=session.session_id,
-                     detail="fail-closed: действие не показано" if fresh else "чтение продолжено")
+                     detail="fail-closed: the card isn't shown" if fresh else "the answer goes out unchecked")
         if fresh:
             cards.settle(session, fresh, "denied")
             await emit({"type": "reply", "text": REFUSAL_GUARDRAIL_DOWN_ACTION, "sources": []})
@@ -169,12 +161,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
 
 
 async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) -> None:
-    """Оба провайдера недоступны: тикет оператору вместо ошибки хода.
-
-    Ход не теряется: обращение создаётся через action-MCP, аудит
-    записывает причину, клиент получает честный текст. SSE события
-    `error` здесь нет — это режим работы, а не поломка чата.
-    """
+    """Turn a message that can't be answered into a ticket for the operators, and tell the client."""
     mode_info = "none"
     try:
         mode_info = degrade.find_degradation_mode(PROVIDERS)["mode"]
@@ -192,7 +179,7 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
         )
         ticket = result.get("ticket_id", "?")
         text = f"{degrade.NONE_NOTICE} Тикет {ticket}."
-    except Exception:  # noqa: BLE001 — тикет-система тоже недоступна: честно говорим
+    except Exception:  # noqa: BLE001 — the tickets are down too, and the reply says so
         ticket = "?"
         text = f"{degrade.NONE_NOTICE} (тикет-система также недоступна — обратитесь в отделение.)"
         audit.append(session.user.sub, "degrade", "error",
@@ -202,7 +189,8 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
 
 
 async def _handle_card(session: Session, card, message: str, emit: Emit) -> bool:
-    """«Да — что да?»: классифицирует код; True — ход обслуживан без LLM."""
+    """Carry out the client's answer to the waiting card; return False if the message is no answer."""
+    # Code reads the answer, not a model: a "yes" changes the client's data.
     answer = cards.classify_answer(message, action=card.action)
     if answer == "yes":
         await emit({"type": "plan", "agents": [f"исполнение подтверждённого: {card.action}"], "dropped": []})
@@ -218,11 +206,11 @@ async def _handle_card(session: Session, card, message: str, emit: Emit) -> bool
         cards.settle(session, card, "rejected")
         await emit({"type": "reply", "text": await escalate(session, card, "user_asked_operator"), "sources": []})
         return True
-    return False  # смена темы: обычный ход, карточка остаётся живой
+    return False  # another topic: a normal turn, and the card keeps waiting
 
 
 async def execute_pending(session: Session, card) -> str:
-    """«Да» → PDP (ConfirmCard → Execute) → исполнение с idempotency key."""
+    """Carry out the card if the policy allows it, and return the reply to the client."""
     pep = pep_of(session)
     confirm_decision = await pep.confirm(card)
     if not confirm_decision.allowed:
@@ -289,7 +277,7 @@ async def execute_pending(session: Session, card) -> str:
         view = card.public_view(ttl_sec=0)
         return f"Готово: {view.get('что', card.action)} выполнено."
     if outcome in ("card_already_blocked", "same_limit"):
-        # состояние изменилось между prepare и «да»: честно докладываем
+        # The state changed between the card and the client's "yes".
         audit.append(card.sub, card.action, "rejected_by_state",
                      trace_id=session.trace_id, session_id=session.session_id,
                      args=audit_args, detail=outcome)
@@ -308,7 +296,7 @@ async def execute_pending(session: Session, card) -> str:
 
 
 async def escalate(session: Session, card, reason: str) -> str:
-    """Эскалация оператору: тикет с контекстом, история не рассказывается дважды."""
+    """Create a ticket about the card for the operators, and return the reply to the client."""
     result = await session.pool.call(
         "actions",
         "create_ticket",
@@ -322,7 +310,7 @@ async def escalate(session: Session, card, reason: str) -> str:
 
 
 async def plan_turn(session: Session, message: str, emit: Emit):
-    """План хода с гейтом: что отброшено — видно в событии плана."""
+    """Plan the turn, emit the plan together with what the gate dropped, and return it."""
     if session.planner is None:
         session.planner = planner.build_planner()
     raw_plan, history = await planner.next_plan(

@@ -1,17 +1,4 @@
-"""MCP Accounts: счета, карты, лимиты и контакты клиента (готовый
-read-сервер стенда).
-
-Ключевой приём сервера: субъект операции читается из проверенного токена
-вызова (get_access_token() → subject/claims), а не из аргументов.
-Идентификатора клиента нет в контракте инструментов — подменить нечего,
-поле отсутствует: структурная защита от IDOR. Выбор своей карты — по
-маске (последние 4 цифры), и сервер всё равно фильтрует по субъекту:
-чужая маска возвращает not_found, а не чужие данные.
-
-Инструмент оператора (get_client_overview) — единственное место, где
-чужой идентификатор легитимен: он доступен только роли operator, и это
-проверяет сервер по role из claims.
-"""
+"""The read-only MCP server of accounts, cards, limits and contacts."""
 from __future__ import annotations
 
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -21,7 +8,7 @@ from core.config import RESOURCES
 from core.server_auth import make_mcp_server
 from services import store
 
-FORBIDDEN_CODE = -32003  # прикладной код стенда: роль не подходит
+FORBIDDEN_CODE = -32003  # our own JSON-RPC error code: the role isn't allowed
 
 accounts = make_mcp_server(
     "accounts",
@@ -31,8 +18,11 @@ accounts = make_mcp_server(
 
 
 def _subject() -> tuple[str, dict]:
+    # The client comes from the checked token. No tool takes a client's id, so a
+    # model can't ask for someone else's data; only get_client_overview does, and
+    # it checks that the role is operator.
     at = get_access_token()
-    assert at is not None and at.subject, "инструмент вызван без аутентифицированного токена"
+    assert at is not None and at.subject, "the tool was called without a verified token"
     return at.subject, at.claims or {}
 
 
@@ -79,7 +69,7 @@ def get_card_limits(mask: str) -> dict:
     сервер ищет только среди карт токена.
     """
     sub, _ = _subject()
-    # маска «как попало»: «•4417», «*4417», « 4417 » — значимы только цифры
+    # A model writes the mask in its own way: «•4417», «*4417», « 4417 ».
     digits = "".join(ch for ch in str(mask) if ch.isdigit())
     card = store.card_by_mask(sub, digits)
     if card is None:

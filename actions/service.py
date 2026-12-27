@@ -1,13 +1,4 @@
-"""Логика действий поверх REST-моков: предусловия, карточки, исполнение.
-
-prepare_* ничего не исполняют: проверяют предусловия и собирают данные
-карточки («какую карту, что изменится, какие последствия»). Исполнение —
-execute_action: его вызывает только код оркестратора после явного «да»,
-с idempotency key.
-
-Субъект (sub) сервер получает из JWT-токена вызова: идентичности в
-контрактах нет — подменить нечего, структурная защита от IDOR.
-"""
+"""What each action checks, shows on its confirmation card and changes at the mock bank."""
 from __future__ import annotations
 
 import json
@@ -52,7 +43,7 @@ def _label(card: dict) -> str:
 
 
 async def prepare_block_card(sub: str, mask_raw: str) -> dict:
-    """Карточка блокировки карты: нормализация → предусловия → view."""
+    """Return the confirmation card for blocking a bank card; nothing is blocked yet."""
     cards = await _cards(sub)
     card = normalize_mask(mask_raw, cards)
     if card["status"] == "blocked":
@@ -74,7 +65,7 @@ async def prepare_block_card(sub: str, mask_raw: str) -> dict:
 
 
 async def prepare_set_transfer_limit(sub: str, mask_raw: str, period_raw: str, amount_raw) -> dict:
-    """Карточка изменения лимита переводов: было → станет."""
+    """Return the confirmation card for a new transfer limit; nothing is changed yet."""
     cards = await _cards(sub)
     card = normalize_mask(mask_raw, cards)
     period = normalize_period(period_raw)
@@ -105,7 +96,7 @@ async def prepare_set_transfer_limit(sub: str, mask_raw: str, period_raw: str, a
 
 
 async def prepare_contacts_update(sub: str, phone_raw: str | None, email_raw: str | None) -> dict:
-    """Карточка обновления контактов: нормализация и непустота изменения."""
+    """Return the confirmation card for new contacts; nothing is changed yet."""
     current = await _client(sub)
     phone = normalize_phone(phone_raw)
     email = normalize_email(email_raw)
@@ -129,11 +120,7 @@ async def prepare_contacts_update(sub: str, phone_raw: str | None, email_raw: st
 
 
 async def execute_action(sub: str, action: str, details_json: str, idempotency_key: str) -> dict:
-    """Исполнение подтверждённого действия через REST-моки.
-
-    Идемпотентность блокировки и лимита держит сама бизнес-система
-    (duplicate); дедупликацию контактов ведёт оркестратор (app/idempotency.py).
-    """
+    """Carry out a confirmed action at the mock bank."""
     try:
         details = json.loads(details_json) if details_json and details_json.strip() else {}
     except (TypeError, ValueError):
@@ -152,6 +139,7 @@ async def execute_action(sub: str, action: str, details_json: str, idempotency_k
              "idempotency_key": idempotency_key},
         )
     if action == "contacts_update":
+        # The bank takes no key here, so only app/idempotency.py stops a repeat.
         return await _call(
             "POST", "/mock/contacts",
             {"sub": sub, "phone": details.get("phone"), "email": details.get("email")},
@@ -163,5 +151,7 @@ async def execute_action(sub: str, action: str, details_json: str, idempotency_k
 
 
 async def create_ticket(sub: str, subject: str, note: str) -> dict:
-    """Обращение оператору: действие без карточки — низкий риск, но под аудитом."""
+    """Create a ticket for the operators."""
+    # A ticket changes nothing in the client's accounts, so it needs no
+    # confirmation card.
     return await _call("POST", "/mock/tickets/create", {"sub": sub, "subject": subject, "note": note})

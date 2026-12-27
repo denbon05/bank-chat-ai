@@ -1,15 +1,4 @@
-"""Клиентская сторона MCP: соединения сессии и вызовы с JWT.
-
-На каждую сессию — свои HTTP-соединения с MCP-серверами; в каждый запрос
-вкладывается Authorization: Bearer <JWT> текущего пользователя (заголовок
-ставится один раз в параметры соединения — он уходит и в подключение, и в
-запрос списка инструментов, и в каждый вызов).
-
-Вызов обёрнут в политику одного повтора: транспортный сбой или 401
-истёкшего токена → перевыпуск токена у издателя, переподключение,
-один повтор. Ошибка роли (forbidden) — не транспортная: она возвращается
-вызывающему как есть.
-"""
+"""A session's connections to the MCP servers."""
 from __future__ import annotations
 
 import json
@@ -25,18 +14,18 @@ FORBIDDEN_CODE = -32003
 
 
 def _client_factory(headers=None, timeout=None, auth=None, **kwargs):
-    """httpx-клиент соединения: мимо системного прокси (trust_env=False)."""
+    """Return an HTTP client that ignores the system proxy."""
     return httpx.AsyncClient(headers=headers, timeout=timeout, auth=auth, trust_env=False)
 
 
 class McpPool:
-    """Соединения сессии с набором MCP-серверов (resource_key → сервер)."""
+    """The MCP servers a session is connected to, by resource key."""
 
     def __init__(self, tokens, resource_keys: tuple[str, ...]) -> None:
         self.tokens = tokens
         self.resource_keys = resource_keys
         self._servers: dict[str, MCPServerStreamableHttp] = {}
-        self._tools: dict[str, tuple[str, Tool]] = {}  # имя → (resource_key, Tool)
+        self._tools: dict[str, tuple[str, Tool]] = {}  # tool name → (resource key, tool)
 
     async def connect(self) -> None:
         for key in self.resource_keys:
@@ -51,6 +40,8 @@ class McpPool:
         server = MCPServerStreamableHttp(
             params={
                 "url": url,
+                # Sent with every request of the connection, so a new token
+                # needs a new connection.
                 "headers": {"Authorization": f"Bearer {token}"},
                 "httpx_client_factory": _client_factory,
             },
@@ -68,7 +59,7 @@ class McpPool:
         return sorted(self._tools)
 
     def resource_of(self, name: str) -> str:
-        """Какому серверу принадлежит инструмент."""
+        """Return the resource key of the server that has the tool."""
         return self._tools[name][0]
 
     def tool_schema(self, name: str) -> dict:
@@ -79,19 +70,14 @@ class McpPool:
         return self._tools[name][1].description or name
 
     async def call(self, resource_key: str, tool_name: str, args: dict | None = None) -> dict:
-        """Вызов инструмента с одной попыткой самовосстановления.
-
-        Транспортная ошибка (включая 401 истёкшего токена) → refresh +
-        переподключение + один повтор. Ошибки самого инструмента
-        (например forbidden по роли) возвращаются вызывающему.
-        """
+        """Call a tool; after an error, reconnect with a new token and try once more."""
         try:
             return await self._call_once(resource_key, tool_name, args)
         except MCPError as e:
             if getattr(e, "code", None) == FORBIDDEN_CODE:
-                raise  # отказ самого инструмента (например, по роли) — не транспорт
+                raise  # the user's role is refused; a new token has the same role
             return await self._recover_and_retry(resource_key, tool_name, args)
-        except Exception:  # noqa: BLE001 — любой сбой связи: одно переподключение
+        except Exception:  # noqa: BLE001 — whatever failed, one reconnect may help
             return await self._recover_and_retry(resource_key, tool_name, args)
 
     async def _recover_and_retry(self, resource_key: str, tool_name: str, args: dict | None) -> dict:
@@ -100,7 +86,7 @@ class McpPool:
         if old is not None:
             try:
                 await old.__aexit__(None, None, None)
-            except Exception:  # noqa: BLE001, S110 — закрытие не должно ронять сессию
+            except Exception:  # noqa: BLE001, S110 — a failed close must not break the session
                 pass
         await self._connect(resource_key)
         return await self._call_once(resource_key, tool_name, args)
@@ -122,6 +108,6 @@ class McpPool:
         for server in self._servers.values():
             try:
                 await server.__aexit__(None, None, None)
-            except Exception:  # noqa: BLE001, S110 — закрытие не должно ронять сессию
+            except Exception:  # noqa: BLE001, S110 — a failed close must not break the session
                 pass
         self._servers.clear()

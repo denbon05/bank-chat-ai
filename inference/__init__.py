@@ -1,19 +1,4 @@
-"""Модельный слой: всё, что решает, КАК и ГДЕ исполняется вызов модели.
-
-Оркестратор не знает про провайдеров: он строит агентов и запускает их,
-а выбор «кто обслужит этот ход» делает inference:
-
-    inference.run(agent, run_input, trace_id=...)
-        → (результат Runner, фактический провайдер)
-
-Пакет собирается по шагам проекта:
-
-  providers  — пул провайдеров из .env (облако + локаль), failover
-  guided     — структурированный выход для локальной модели
-  router     — классификатор трека на малой модели (sticky по trace_id)
-  anonymizer — маскирование PII перед облачным провайдером
-  degrade    — контролируемая деградация при отказе провайдеров
-"""
+"""The model layer: which provider answers a request, and how."""
 from inference.providers import (
     PROVIDERS,
     Provider,

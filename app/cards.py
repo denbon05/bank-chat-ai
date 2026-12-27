@@ -1,13 +1,4 @@
-"""Карточки подтверждений: состояние оркестратора, не текст промпта.
-
-Готовый каркас контрактов: prepare-инструмент возвращает карточку, обёртка
-кладёт её в pending_cards (Postgres) и сессию; «да» следующего хода
-обслуживается кодом, а не LLM. TTL держит база: истёкшая карточка
-принять «да» не может.
-
-На шаге прав решения о карточке переезжают в политику Dogwood
-(Prepare → ConfirmCard → Execute), каркас остаётся, добавляется PEP.
-"""
+"""Confirmation cards and the client's answers to them."""
 from __future__ import annotations
 
 import re
@@ -61,7 +52,7 @@ class Card:
 
 
 def create(session, action: str, details: dict, view: dict) -> Card:
-    """Новая карточка на сессию: прежняя активная сбрасывается в replaced."""
+    """Save a new card for the session; the one that still waits becomes replaced."""
     with db.connect() as conn, conn.cursor() as cur:
         cur.execute(
             "update pending_cards set state = 'replaced'"
@@ -85,7 +76,9 @@ def create(session, action: str, details: dict, view: dict) -> Card:
 
 
 def active(session) -> Card | None:
-    """Живая карточка сессии (созданная этим или предыдущим ходом)."""
+    """Return the card that waits for the client's answer, or None."""
+    # It may be too old by now: the policy service checks that when the client
+    # says "yes".
     if session.pending_card is not None:
         return session.pending_card
     row = db.fetchone(
@@ -106,7 +99,7 @@ def active(session) -> Card | None:
 
 
 def settle(session, card: Card, state: str) -> None:
-    """Закрыть карточку исходом: confirmed / rejected / expired / denied / replaced."""
+    """Close the card as confirmed, rejected, expired or denied."""
     db.execute("update pending_cards set state = %s where pending_id = %s", (state, card.pending_id))
     if session.pending_card is card or session.pending_card is None:
         session.pending_card = None

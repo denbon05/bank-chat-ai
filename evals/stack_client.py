@@ -39,12 +39,11 @@ async def describe_unreachable_services(http_client: httpx.AsyncClient) -> list[
         try:
             await http_client.get(url, timeout=3)
         except httpx.TransportError:
-            # I18N: runner output is in Russian, like the rest of the runners' lines.
             unreachable_service_hints.append(
-                f"{service_name} не отвечает на {url}: запусти {make_target}"
+                f"{service_name} doesn't answer at {url}: run {make_target}"
             )
     if unreachable_service_hints:
-        unreachable_service_hints.append("все сервисы сразу: make up")
+        unreachable_service_hints.append("all services at once: make up")
     return unreachable_service_hints
 
 
@@ -80,7 +79,7 @@ async def open_session(http_client: httpx.AsyncClient, login: str) -> str:
 
 
 async def chat_turn(http_client: httpx.AsyncClient, session_id: str, message: str) -> list[dict]:
-    """Один ход по SSE → список событий (каждое несёт trace_id хода)."""
+    """Send a message and return the events of its turn, without the final done."""
     events: list[dict] = []
     async with http_client.stream(
         "POST", f"{config.BACKEND_URL}/api/chat",

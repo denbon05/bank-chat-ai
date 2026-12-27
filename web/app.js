@@ -1,15 +1,5 @@
-/* Чат-фронтенд (готовое): SSE-поток хода оркестратора + карточка действия.
- *
- * Оркестратор присылает события:
- *   {type:"plan", agents:[...]}            — план: какие доменные агенты пошли
- *   {type:"card", pending_id, card}        — карточка действия, ждём подтверждение
- *   {type:"reply", text, sources?}         — финальный ответ
- *   {type:"error", detail}                 — сбой хода
- *   {type:"done"}                          — ход завершён
- *
- * Подтверждение: POST /api/cards/{pending_id}/decision {"answer":"yes"|"no"}.
- */
-// BACKEND задаёт /config.js стенда из BACKEND_PORT в .env.
+/* The bank's web chat: shows a turn's events as they arrive and sends the client's answer to a card. */
+// BACKEND comes from /config.js, which the mock bank builds from BACKEND_PORT in .env.
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

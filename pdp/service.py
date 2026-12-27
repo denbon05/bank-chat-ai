@@ -1,38 +1,4 @@
-"""Policy-сервис (PDP): решения о правах выдаёт Dogwood-политика.
-
-    uvicorn pdp.service:app --host 127.0.0.1 --port 9100
-
-Архитектура PEP/PDP: оркестратор — точка принуждения (enforcement
-point): перед каждым шагом write-пути спрашивает сервис; сам решений
-не принимает. Сервис — точка решения (decision point): держит
-per-session authorizer dogwood-py и отвечает по политикам из
-policies/bank.dw.
-
-Путь «да — что да?» в политиках:
-  Prepare     → разрешён клиенту с scope действия (cards:write /
-                limits:write / contacts:write; идентичность — не
-                аргумент); Allow фиксируется в журнале карточек
-  ConfirmCard → разрешён, только если та же карточка (pending_id)
-                недавно готовилась — formerly Prepare; событие «да»
-                пишется в историю политики и открывает путь к Execute
-  Execute     → разрешён, только если было подтверждение той же
-                карточки — formerly ConfirmCard; forbid-лимит: не более
-                двух операций изменения данных за сессию
-
-Субъектные факты (sub/role/scopes) сервису передаёт PEP — они взяты из
-JWT, который backend уже получил у издателя (доверенный клиент).
-
-Честные оговорки:
-  - dogwood-py — неофициальный экспериментальный PyO3-порт reference
-    интерпретатора; прод-аналог паттерна — AgentCore Policy;
-  - живые события не несут таймстемпов (все ts=0) — окна formerly в live
-    не закрываются, поэтому TTL карточки (prepare → «да») дополнительно
-    проверяет сервис по wall clock;
-  - вердикт биндинга — строка Allow/Deny без причины: reason у Deny
-    синтезирует сервис из собственного журнала сессии.
-
-Журнал решений — таблица policy_events в Postgres.
-"""
+"""The policy decision point (PDP): allows or denies each step of a card: prepare, confirm, execute."""
 from __future__ import annotations
 
 import time
@@ -40,6 +6,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import uvicorn
+
+# An unofficial, experimental port of the Dogwood policy language. In production
+# AWS's AgentCore Policy does the same job.
 from dogwood import native
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -53,7 +22,7 @@ POLICY_FILE = ROOT / "policies" / "bank.dw"
 SCHEMA_FILE = ROOT / "policies" / "schema.cedarschema"
 
 CARD_TTL_SEC = config.CARD_TTL_SEC
-WRITE_LIMIT = 2  # для синтеза reason; само число считает политика
+WRITE_LIMIT = 2  # only names the reason for a denial; the limit itself is in bank.dw
 IDENTITY_KEYS = ("user_id", "client_id", "account", "subscriber", "msisdn")
 WRITE_SCOPES = ("cards:write", "limits:write", "contacts:write")
 
@@ -65,7 +34,7 @@ def _audit(session_id: str, sub: str, action: str, decision: str, reason: str) -
             " values (%s, %s, %s, %s, %s)",
             (session_id, sub, action, decision, reason),
         )
-    except Exception:  # noqa: BLE001, S110 — журнал решений не должен валить сервис
+    except Exception:  # noqa: BLE001, S110 — a failed journal entry must not stop a decision
         pass
 
 
@@ -84,14 +53,14 @@ class SubjectMismatchError(Exception):
 
 
 class PolicyService:
-    """Per-session authorizer'ы + сервисные проверки, которых нет в политике."""
+    """The open sessions, each with its own policy history."""
 
     def __init__(self) -> None:
         self._policy = POLICY_FILE.read_text(encoding="utf-8")
         self._schema = SCHEMA_FILE.read_text(encoding="utf-8")
         report = native.validate_policy(self._policy, self._schema)
         if not report.get("passed"):
-            raise SystemExit(f"политики не прошли валидацию: {report['errors']}")
+            raise SystemExit(f"bank.dw doesn't pass validation: {report['errors']}")
         self._sessions: dict[str, Session] = {}
 
     def open_session(self, session_id: str, subject: dict) -> Session:
@@ -114,7 +83,7 @@ class PolicyService:
     def _session(self, session_id: str) -> Session:
         s = self._sessions.get(session_id)
         if s is None:
-            raise KeyError(f"нет сессии {session_id} — PEP не открывал сессию")
+            raise KeyError(f"no session {session_id}: open it with /session first")
         return s
 
     def _authorize(self, s: Session, action: str, payload: dict) -> dict:
@@ -127,7 +96,7 @@ class PolicyService:
         return {"decision": decision, "reason": reason}
 
     def prepare(self, session_id: str, payload: dict) -> dict:
-        """Prepare: решение политики; Allow фиксирует карточку в журнале."""
+        """Return the policy's decision on a new card and remember an allowed one."""
         s = self._session(session_id)
         result = self._authorize(s, "Prepare", payload)
         if result["decision"] == "Allow":
@@ -137,20 +106,16 @@ class PolicyService:
         return result
 
     def confirm(self, session_id: str, payload: dict) -> dict:
-        """«Да» по карточке: сервисные факты → политика → событие в историю.
-
-        Событие запроса пишется в историю политики даже при Deny — поэтому
-        PDP не предлагает политике «да» без живой карточки: подтверждение
-        без подготовленной карточки — не факт, и фантома в истории быть
-        не должно. Живые события не несут таймстемпов, окно formerly
-        Prepare в live не закрывается — время жизни карточки проверяет
-        сервис.
-        """
+        """Return the decision on the client's "yes" to a card."""
         s = self._session(session_id)
         pending_id = payload.get("pending_id") or ""
+        # The policy remembers every request, a denied one too. It must not see a
+        # "yes" without a live card: that alone would permit Execute later.
         card = s.cards.get(pending_id)
         if card is None:
             refusal_reason = "card_not_prepared"
+        # The policy can't tell a card's age: its live events carry no timestamps,
+        # so its time window never closes.
         elif time.monotonic() - card["ts"] > CARD_TTL_SEC:
             refusal_reason = "confirmation_expired"
         else:
@@ -165,13 +130,13 @@ class PolicyService:
         return {"decision": "Deny", "reason": refusal_reason}
 
     def execute(self, session_id: str, payload: dict) -> dict:
-        """Execute: решение политики (окно ConfirmCard + лимит — forbid)."""
+        """Count the request and return the policy's decision on executing the card."""
         s = self._session(session_id)
         s.execute_requests += 1
         return self._authorize(s, "Execute", payload)
 
     def _explain(self, s: Session, action: str, payload: dict) -> str:
-        """Reason у Deny: биндинг отдаёт только строку, причину называет сервис."""
+        """Name the reason for a denial: the policy answers only Allow or Deny."""
         if any(k in payload for k in IDENTITY_KEYS):
             return "identity_in_args"
         if not payload.get("guard_ok", False):
@@ -257,5 +222,6 @@ def build_app() -> Starlette:
 
 
 if __name__ == "__main__":
-    # один worker: authorizer однопоточный (unsendable), журнал сессии живёт в процессе
+    # One worker: the sessions live in this process, and an authorizer works only
+    # in the thread that made it.
     uvicorn.run(build_app(), host="127.0.0.1", port=config.PDP_PORT, log_level="warning")

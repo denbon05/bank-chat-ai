@@ -1,15 +1,4 @@
-"""Проверка токенов на MCP-сервере: сервер не доверяет вызывающему.
-
-Каждый MCP-сервер контура — OAuth 2.1 resource server: входящий Bearer
-проверяется самим сервером — подпись по открытому ключу издателя (JWKS),
-издатель (iss) и адресат (aud) должны быть своими, срок (exp) — живым.
-Неверная подпись, чужой издатель, токен не для этого сервера, истёкший
-срок — 401, вызов не обслуживается.
-
-Кэш открытых ключей (JwkCache) забирает ключи из публикации издателя и
-обновляет их при незнакомом kid — так смена ключа издателем не требует
-перезапуска потребителей. Запрос идёт мимо системного прокси.
-"""
+"""The token check that each MCP server makes itself, trusting no caller."""
 from __future__ import annotations
 
 import httpx2 as httpx
@@ -22,7 +11,7 @@ from core.config import ISSUER_URL
 
 
 class JwkCache:
-    """Открытые ключи издателя: забрать, закэшировать, обновить при смене."""
+    """The issuer's public keys, fetched again when a token names an unknown one."""
 
     def __init__(self, jwks_url: str) -> None:
         self.jwks_url = jwks_url
@@ -37,36 +26,27 @@ class JwkCache:
     async def get(self, kid: str | None) -> dict:
         if not self._keys or (kid and kid not in self._keys):
             await self._fetch()
-        if kid is None and len(self._keys) == 1:  # токен без kid, ключ один
+        if kid is None and len(self._keys) == 1:  # no key id, but only one key to try
             return next(iter(self._keys.values()))
-        return self._keys.get(kid, {}) if kid else {}  # {} → подпись не проверить → 401
+        return self._keys.get(kid, {}) if kid else {}  # {} means no key to verify with: a 401
 
 
 class JwtVerifier(TokenVerifier):
-    """TokenVerifier для MCP-сервера: aud и iss — только свои.
-
-    Возвращает AccessToken, в котором claims токена доезжают до кода
-    инструмента (get_access_token()) — субъект читается из проверенного
-    токена вызова, а не из аргументов.
-    """
+    """Accepts only the issuer's tokens that were made for this server."""
 
     def __init__(self, resource: str) -> None:
         self.resource = resource
         self.jwks = JwkCache(f"{ISSUER_URL}/jwks.json")
 
     async def verify_bearer(self, token: str) -> dict | None:
-        """Проверка одного Bearer-токена → claims или None.
-
-        Четыре проверки: подпись по ключу из JWKS, издатель, адресат, срок.
-        Любая не сошлась — None (SDK ответит 401 с resource_metadata).
-        """
+        """Return the token's claims, or None if its signature, issuer, audience or expiry is wrong."""
         try:
             header = jwt.get_unverified_header(token)
             key = await self.jwks.get(header.get("kid"))
             if not key:
                 return None
             public_key = RSAAlgorithm.from_jwk(key)
-            if not isinstance(public_key, RSAPublicKey):  # в JWKS только публичные ключи
+            if not isinstance(public_key, RSAPublicKey):  # the issuer publishes only public keys
                 return None
             claims = jwt.decode(
                 token,
@@ -76,7 +56,7 @@ class JwtVerifier(TokenVerifier):
                 issuer=ISSUER_URL,
             )
         except (jwt.PyJWTError, httpx.HTTPError):
-            # кривой токен или недоступна публикация ключей — вызов не обслуживается
+            # A bad token and an issuer that doesn't answer both end in a 401.
             return None
         return claims
 
@@ -96,17 +76,13 @@ class JwtVerifier(TokenVerifier):
 
 
 def make_mcp_server(name: str, *, resource: str, instructions: str = ""):
-    """MCPServer с включённой авторизацией: resource server по спецификации.
-
-    SDK по этим настройкам сам ставит middleware: проверка Bearer в каждом
-    запросе, привязка токена к адресату (validate_token_resource), 401 с
-    WWW-Authenticate resource_metadata, метаданные защищённого ресурса
-    (RFC 9728).
-    """
+    """Return an MCP server that refuses every request without a valid token made for it."""
     from mcp.server import MCPServer
     from mcp.server.auth.settings import AuthSettings
     from pydantic import AnyHttpUrl
 
+    # The SDK does the refusing: its 401 links to a document that names the token
+    # issuer (RFC 9728).
     server = MCPServer(
         name=name,
         instructions=instructions or None,

@@ -1,14 +1,4 @@
-"""Backend + оркестратор: HTTP-граница чата.
-
-    uvicorn app.main:app --host 127.0.0.1 --port 8000
-
-  POST /api/session                      {"user": "anna"} → открыть сессию
-  POST /api/chat                         {"session_id", "message"} → SSE-поток хода
-  POST /api/cards/{pending_id}/decision  подтверждение карточки (с контрактов)
-  GET  /api/settings                     какие модели отвечают и как выбирается модель хода
-
-События SSE хода: plan / card / reply / error / done.
-"""
+"""The chat's HTTP API: sessions, turns and answers to confirmation cards."""
 from __future__ import annotations
 
 import asyncio
@@ -29,15 +19,17 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    providers = setup_model_providers()  # пул провайдеров из .env (порядок LLM_PROVIDER_ORDER)
-    config.MODEL_NAME = providers[0].model  # модель по умолчанию для сборки агентов
+    providers = setup_model_providers()
+    # Only a default the agents are built with: inference picks the provider, and
+    # so the model, for every request.
+    config.MODEL_NAME = providers[0].model
     yield
 
 
 app = FastAPI(title="bank-chat-ai", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # demo: чат-фронтенд живёт на отдельном порту стенда
+    allow_origins=["*"],  # a demo: the web chat is served from another port
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -72,7 +64,7 @@ async def create_session(body: dict) -> dict:
 
 @app.post("/api/cards/{pending_id}/decision")
 async def decide_card(pending_id: str, body: dict) -> dict:
-    """Кнопка карточки: «да» исполняет, «нет» отменяет (детерминированный код)."""
+    """Carry out the waiting card on "yes", cancel it on "no"."""
     from app import cards
 
     session = sessions.get(body.get("session_id", ""))
@@ -95,6 +87,7 @@ async def decide_card(pending_id: str, body: dict) -> dict:
 
 @app.post("/api/chat")
 async def chat(request: Request) -> StreamingResponse:
+    """Run a turn and stream its events: plan, card, reply or error, then done."""
     body = await request.json()
     session = sessions.get(body.get("session_id", ""))
     if session is None:
@@ -106,8 +99,8 @@ async def chat(request: Request) -> StreamingResponse:
     queue: asyncio.Queue = asyncio.Queue()
 
     async def emit(event: dict) -> None:
-        # trace_id хода в каждом событии: eval-раннер связывает ожидания
-        # сценария с tool_calls/audit конкретного прогона
+        # Every event names its turn, so that the turn's rows in tool_calls and
+        # audit_log can be found.
         event["trace_id"] = session.trace_id
         logger.debug("event_sent", **event)
         await queue.put(event)
@@ -115,7 +108,7 @@ async def chat(request: Request) -> StreamingResponse:
     async def run() -> None:
         try:
             await orchestrator.run_turn(session, message, emit)
-        except Exception as e:  # сбой хода уходит событием, не падает поток
+        except Exception as e:  # the client gets an event, not a broken stream
             logger.exception("turn_failed")
             await emit({"type": "error", "detail": str(e)[:200]})
         finally:

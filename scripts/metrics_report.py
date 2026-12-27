@@ -1,14 +1,4 @@
-"""Отчёт по рантайму: llm_calls за период — латентность, токены, стоимость.
-
-    python -m scripts.metrics_report                  # за последние сутки
-    python -m scripts.metrics_report --hours 168      # за неделю
-    python -m scripts.metrics_report --server http://127.0.0.1:8081
-                                      # + живые счётчики llama-server
-
-Стоимость: облако — цены из .env (LLM_CLOUD_PRICE_IN/OUT), локаль —
-оценка владения (LLM_LOCAL_RUB_PER_1M, электричество+амортизация).
-Это отчёт по факту: числа берутся из llm_calls, не из модели.
-"""
+"""Prints the latency, the tokens and the cost of the recent model calls, per model."""
 from __future__ import annotations
 
 import argparse
@@ -75,15 +65,15 @@ def report(hours: int, *, local_rub_per_1m: float) -> None:
 
 
 def server_metrics(base_url: str) -> None:
-    """Живые счётчики llama-server (/metrics, prometheus-текст); иначе skip."""
+    """Print the token counters of a running llama-server, if it serves /metrics."""
     try:
         with httpx.Client(trust_env=False, timeout=5) as client:
             r = client.get(f"{base_url.rstrip('/')}/metrics")
         if r.status_code != 200:
-            print(f"\n/metrics недоступен на {base_url} (стек без prometheus-эндпоинта) — skip")
+            print(f"\nno /metrics at {base_url} (the server has no Prometheus endpoint), skipped")
             return
     except (httpx.HTTPError, httpx.InvalidURL) as error:
-        print(f"\n/metrics недоступен на {base_url} — skip: {error!r}")
+        print(f"\nno /metrics at {base_url}, skipped: {error!r}")
         return
     interesting = {}
     for line in r.text.splitlines():
@@ -91,15 +81,16 @@ def server_metrics(base_url: str) -> None:
                     "llamacpp:prompt_tokens_seconds_total", "llamacpp:prediction_seconds_total"):
             if line.startswith(key):
                 interesting[key.split(":")[1].replace("_total", " total")] = line.split()[-1]
-    print(f"\nживые счётчики llama-server ({base_url}):")
+    print(f"\nlive counters of llama-server ({base_url}):")
     for key, value in interesting.items():
         print(f"  {key}: {value}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--hours", type=int, default=24)
-    parser.add_argument("--server", default="", help="http://127.0.0.1:8081 — добавить /metrics")
+    parser.add_argument("--hours", type=int, default=24, help="how far to look back; a day by default")
+    parser.add_argument("--server", default="",
+                        help="add the live counters of a llama-server, such as http://127.0.0.1:8081")
     parser.add_argument("--local-rub-per-1m", type=float, default=config.LLM_LOCAL_RUB_PER_1M,
                         help="local cost per 1M tokens, RUB")
     args = parser.parse_args()

@@ -1,8 +1,4 @@
-"""Редактор: собирает финальный ответ клиенту из докладов агентов.
-
-Единственный агент, чей текст уходит пользователю: доклады агентов —
-его факты, источники базы знаний обязательны, выдумывать нельзя.
-"""
+"""The editor: the agent that writes the answer to the client from the other agents' reports."""
 from __future__ import annotations
 
 from app import llm
