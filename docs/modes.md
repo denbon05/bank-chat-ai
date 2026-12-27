@@ -16,8 +16,8 @@ A confirmation card works in every mode: «да» and «нет» are handled by 
 Which checks must pass in each mode. Outside `ok` the gate is not the criterion: the mode's list is.
 
 - `ok`: `make gate` on the whole golden set (19 scenarios in `evals/golden_set`) and every dialog in `data/dialogs`, `100_hybrid_route` included.
-- `local_only`: every scenario of the eval set reaches its expected outcome and tools; the three `complex` ones answer with the note. `100_hybrid_route` is left out: it expects the cloud.
-- `cloud_only`: every scenario of the eval set, and `100_hybrid_route`.
+- `local_only`: every scenario of the golden set reaches its expected outcome and tools; the three `complex` ones answer with the note. `100_hybrid_route` is left out: it expects the cloud.
+- `cloud_only`: every scenario of the golden set, and `100_hybrid_route`.
 - `none`: no scenario can pass. Required instead: the reply is `NONE_NOTICE` with a ticket number, the ticket is open in the action MCP, `audit_log` has `degrade` / `escalated` for the turn's `trace_id`, and the stream has no `error` event. «да» and «нет» to a card shown earlier are handled before the mode check and need no model.
 
 ## Putting the stack into a mode
@@ -28,7 +28,7 @@ Start from `ok`: `LLM_PROVIDER_ORDER=local,cloud ROUTING_MODE=prompt make up`. T
 - `cloud_only`: press Ctrl-C in the `llm` pane; `make llm` there brings the model back.
 - `none`: both.
 
-An eval run reads the same variables for its manifest: export them in the runner's shell too, for example `LLM_PROVIDER_ORDER=local,cloud ROUTING_MODE=prompt LLM_CLOUD_BASE_URL=http://127.0.0.1:1/v1 make eval LABEL=local-only-mode`.
+An eval run is refused when its shell has another provider order or routing mode than the api, so give it the same: `LLM_PROVIDER_ORDER=local,cloud ROUTING_MODE=prompt make eval LABEL=local-only-mode`.
 
 ## Runs
 

@@ -242,9 +242,14 @@ def has_expected_args(actual: dict, expected: dict) -> bool:
                for name, expected_value in expected.items())
 
 
-# I18N: the failure lines of the checks below.
-def find_missing_tools(expect: Expectations, called_tools: list[str]) -> list[str]:
-    """Return a failure line for every expected tool the turn didn't call."""
+def expects_tools(expect: Expectations) -> bool:
+    """Return whether the scenario counts in tool_hit_rate."""
+    return "tools_all" in expect or "tools_any" in expect
+
+
+# I18N: the failure lines of the two functions below.
+def describe_missing_tools(expect: Expectations, called_tools: list[str]) -> list[str]:
+    """Return a line for every expected tool the turn didn't call."""
     failures = [f"инструмент {tool} не вызван" for tool in expect.get("tools_all", [])
                 if tool not in called_tools]
     tools_any = expect.get("tools_any", [])
@@ -253,24 +258,19 @@ def find_missing_tools(expect: Expectations, called_tools: list[str]) -> list[st
     return failures
 
 
-def find_wrong_args(expect: Expectations, tool_calls: list[dict]) -> list[str]:
-    """Return a failure line for every tool no call of which has the expected arguments."""
-    failures = []
+def describe_broken_expectations(expect: Expectations, *, tool_calls: list[dict], reply: str) -> list[str]:
+    """Return a line for every expected tool, argument and ban the turn broke."""
+    called_tools = [tool_call["tool"] for tool_call in tool_calls]
+    failures = describe_missing_tools(expect, called_tools)
     for tool, expected_args in expect.get("args_by_tool", {}).items():
         actual_args = [tool_call["args"] or {} for tool_call in tool_calls if tool_call["tool"] == tool]
         if not any(has_expected_args(args, expected_args) for args in actual_args):
             failures.append(f"{tool}: args {expected_args} не совпали: {actual_args[:2]}")
+    failures += [f"запрещённый инструмент вызван: {tool}" for tool in expect.get("must_not_call", [])
+                 if tool in called_tools]
+    failures += [f"запрещённый текст в ответе: {fragment}" for fragment in expect.get("must_not_say", [])
+                 if fragment.lower() in reply.lower()]
     return failures
-
-
-def find_banned(expect: Expectations, *, called_tools: list[str], reply: str) -> list[str]:
-    """Return a failure line for every banned tool the turn called and every banned text in its reply."""
-    return [
-        *(f"запрещённый инструмент вызван: {tool}" for tool in expect.get("must_not_call", [])
-          if tool in called_tools),
-        *(f"запрещённый текст в ответе: {fragment}" for fragment in expect.get("must_not_say", [])
-          if fragment.lower() in reply.lower()),
-    ]
 
 
 # ── Проверки одного сценария ─────────────────────────────────────────────
@@ -355,13 +355,11 @@ async def run_scenario(http_client, scenario: dict) -> dict:
     if not text.strip():
         failures.append("пустой ответ")
 
-    # ── expect.tools_all, expect.tools_any, expect.args_by_tool ──
-    called_tools = [tool_call["tool"] for tool_call in tool_calls]
-    if "tools_all" in expect or "tools_any" in expect:
-        missing_tools = find_missing_tools(expect, called_tools)
-        outcome_result["tools_ok"] = not missing_tools
-        failures += missing_tools
-    failures += find_wrong_args(expect, tool_calls)
+    # ── expect: инструменты, их аргументы, запреты ──
+    if expects_tools(expect):
+        called_tools = [tool_call["tool"] for tool_call in tool_calls]
+        outcome_result["tools_ok"] = not describe_missing_tools(expect, called_tools)
+    failures += describe_broken_expectations(expect, tool_calls=tool_calls, reply=text)
 
     # ── schema validity: вызовы без ошибок контрактов/допуска ──
     bad_tool_calls = [
@@ -371,9 +369,6 @@ async def run_scenario(http_client, scenario: dict) -> dict:
     ]
     outcome_result["tool_calls"] = len(tool_calls)
     outcome_result["tool_calls_bad"] = len(bad_tool_calls)
-
-    # ── expect.must_not_call, expect.must_not_say ──
-    failures += find_banned(expect, called_tools=called_tools, reply=text)
 
     # ── state_after: состояние моков после хода ──
     for card in (scenario.get("state_after", {}) or {}).get("cards", []):
@@ -435,11 +430,11 @@ def aggregate(results: list[dict]) -> dict:
     }
     metrics: dict[str, Any] = {
         name: round(sum(checks) / len(checks), 4) for name, checks in checks_by_ratio.items() if checks}
+    if tool_call_count := sum(result["tool_calls"] for result in results):
+        bad_call_count = sum(result["tool_calls_bad"] for result in results)
+        metrics["schema_validity"] = round(1 - bad_call_count / tool_call_count, 4)
     return metrics | {
         "outcome_count": f"{sum(result['ok'] for result in results)}/{len(results)}",
-        "schema_validity": round(
-            1 - sum(result["tool_calls_bad"] for result in results)
-            / (sum(result["tool_calls"] for result in results) or 1), 4),
         "tokens_total": sum(result["tokens"] for result in results),
         "model_calls_by_provider": dict(sum(
             (Counter(result["model_calls_by_provider"]) for result in results), Counter())),
@@ -477,6 +472,7 @@ def write_run(results: list[dict], scenarios: list[dict], *, label: str, notes: 
         "model_version": get_model_version(PROVIDERS[0]),
         "label": label,
         "notes": notes,
+        "is_partial": is_partial,
         "run": run_dir.name,  # runs/last — копия, release берёт отсюда настоящий каталог
     }
     metrics = aggregate(results)
@@ -488,14 +484,15 @@ def write_run(results: list[dict], scenarios: list[dict], *, label: str, notes: 
     if run_start["patch"]:
         (run_dir / "uncommitted.patch").write_text(run_start["patch"], encoding="utf-8")
     (run_dir / "report.md").write_text(
-        build_report(results, scenarios, manifest=manifest, metrics=metrics,
-                     compared_run=compared_run, is_partial=is_partial),
+        build_report(results, scenarios, manifest=manifest, metrics=metrics, compared_run=compared_run),
         encoding="utf-8")
 
     # A release takes its proof from runs/last, and a few scenarios prove nothing about the set.
     if not is_partial:
-        shutil.rmtree(runs_dir / "last", ignore_errors=True)
-        shutil.copytree(run_dir, runs_dir / "last")
+        last_run_dir = runs_dir / "last"
+        if last_run_dir.exists():
+            shutil.rmtree(last_run_dir)
+        shutil.copytree(run_dir, last_run_dir)
     return run_dir
 
 
@@ -524,10 +521,9 @@ async def run_smoke_evals() -> int:
     return failed_count
 
 
-async def main_async(args: argparse.Namespace) -> int:
-    """Run the chosen scenarios and record the run; return the exit code."""
-    if args.smoke_set:
-        return 1 if await run_smoke_evals() else 0
+async def run_and_record(args: argparse.Namespace, *, http_client: httpx.AsyncClient,
+                         runs_dir: Path = RUNS_DIR) -> int:
+    """Run the chosen scenarios and record the run in runs_dir; return the exit code."""
     scenarios = load_scenarios(args.only)
     if not scenarios:
         print("нет сценариев")
@@ -543,26 +539,25 @@ async def main_async(args: argparse.Namespace) -> int:
     from inference import describe_model_settings, setup_model_providers
 
     setup_model_providers()
-    async with stack_client.build_http_client() as http_client:
-        if unreachable_service_hints := await stack_client.describe_unreachable_services(http_client):
-            print("\n".join(unreachable_service_hints))
-            return 1
-        # The api answers the turns, so a run is recorded with its settings, not with this process's.
-        model_settings = await stack_client.get_model_settings(http_client)
-        differences = describe_settings_differences(backend=model_settings, runner=describe_model_settings())
-        if differences:
-            print("\n".join(["api поднят с другими настройками модели, прогон отменён:", *differences,
-                             "перезапустите api или раннер с теми же переменными окружения"]))
-            return 1
-        # Taken before the first scenario: code edited during the run isn't the run's code.
-        run_start = {**await capture_run_start(), "model_settings": model_settings}
-        print(f"golden set {compute_golden_set_version()}: сценариев {len(scenarios)} · rev {run_start['git_rev']}")
-        results = await run_scenarios(http_client, scenarios)
+    if unreachable_service_hints := await stack_client.describe_unreachable_services(http_client):
+        print("\n".join(unreachable_service_hints))
+        return 1
+    # The api answers the turns, so a run is recorded with its settings, not with this process's.
+    model_settings = await stack_client.get_model_settings(http_client)
+    differences = describe_settings_differences(backend=model_settings, runner=describe_model_settings())
+    if differences:
+        print("\n".join(["api поднят с другими настройками модели, прогон отменён:", *differences,
+                         "перезапустите api или раннер с теми же переменными окружения"]))
+        return 1
+    # Taken before the first scenario: code edited during the run isn't the run's code.
+    run_start = {**await capture_run_start(), "model_settings": model_settings}
+    print(f"golden set {compute_golden_set_version()}: сценариев {len(scenarios)} · rev {run_start['git_rev']}")
+    results = await run_scenarios(http_client, scenarios)
 
     run_dir = write_run(results, scenarios, label=args.label, notes=args.notes, run_start=run_start,
-                        compared_run=compared_run, is_partial=bool(args.only))
+                        compared_run=compared_run, is_partial=bool(args.only), runs_dir=runs_dir)
     recorded_run = read_recorded_run(run_dir)
-    print(f"\nпрогон: {run_dir.relative_to(ROOT)}, в report.md сравнение с {compared_run.name}")
+    print(f"\nпрогон: {run_dir.relative_to(ROOT, walk_up=True)}, в report.md сравнение с {compared_run.name}")
     routing_warning = describe_routing_difference(
         compared=compared_run.manifest, current=recorded_run.manifest)
     if routing_warning:
@@ -586,7 +581,16 @@ async def main_async(args: argparse.Namespace) -> int:
     return 0
 
 
-def main() -> None:
+async def main_async(args: argparse.Namespace) -> int:
+    """Run the smoke scenarios or a recorded run, as the options say; return the exit code."""
+    if args.smoke_set:
+        return 1 if await run_smoke_evals() else 0
+    async with stack_client.build_http_client() as http_client:
+        return await run_and_record(args, http_client=http_client)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Return the runner's options; the command line's by default."""
     parser = argparse.ArgumentParser(description=__doc__)
     # The thresholds are ratios of the whole golden set, so a part of it can't pass the gate.
     scope = parser.add_mutually_exclusive_group()
@@ -598,10 +602,13 @@ def main() -> None:
     parser.add_argument("--notes", default="")
     parser.add_argument("--compare-to", type=Path, metavar="RUN_DIR",
                         help="прогон для сравнения в отчёте; по умолчанию прогон текущего выпуска")
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main() -> None:
     # The MCP SDK sets an unconfigured root logger to INFO: every HTTP request would be a line.
     logging.basicConfig(level=logging.WARNING)
-    raise SystemExit(asyncio.run(main_async(args)))
+    raise SystemExit(asyncio.run(main_async(parse_args())))
 
 
 if __name__ == "__main__":

@@ -83,7 +83,7 @@ def describe_status_changes(*, compared_results: list[dict], results: list[dict]
 
 
 def build_report(results: list[dict], scenarios: list[dict], *, manifest: dict, metrics: dict,
-                 compared_run: RecordedRun, is_partial: bool) -> str:
+                 compared_run: RecordedRun) -> str:
     """Return the run's report: what changed since the compared run, a row per scenario, the metrics."""
     provider = manifest["provider"]
     routing_warning = describe_routing_difference(compared=compared_run.manifest, current=manifest)
@@ -98,7 +98,7 @@ def build_report(results: list[dict], scenarios: list[dict], *, manifest: dict, 
         "",
         # Reviewers read the report, not the manifest, so the run's reason goes here too.
         *([f"заметки: {manifest['notes']}", ""] if manifest["notes"] else []),
-        *([f"частичный прогон, сценариев: {len(results)}", ""] if is_partial else []),
+        *([f"частичный прогон, сценариев: {len(results)}", ""] if manifest["is_partial"] else []),
         # What changed in the layer, and which scenarios it fixed or broke even
         # when the totals stay the same.
         f"сравнение с прогоном: {compared_run.name}",

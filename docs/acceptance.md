@@ -35,7 +35,7 @@ The configurations haven't changed since these runs, so no new run was needed fo
 
 - Artifacts: `runs/2026-12-21_1711_v0.6-acceptance` (19/19, tool hit rate 1.0, routing accuracy 0.89, 44 local and 12 cloud calls); the cloud baseline `runs/2026-12-19_1101_cloud-baseline` (19/19); the dialog matrix `runs/acceptance/2026-12-21_dialogs.txt` (12/12); smoke `runs/acceptance/2026-12-21_smoke.txt` (110/110; its checks are now in `make test` and `make e2e`).
 - Red runs: `runs/2026-12-15_1511_local-before` (9/16, before the local model's adaptation) and `runs/2026-12-21_1745_silent-breakage` (11/19, see Versions). Each run's `report.md` compares it with the run before it.
-- The gate passes on v0.6, and the cloud baseline meets the thresholds, which `evals/thresholds.json` set one scenario below it (18/19 outcome, 7/8 tools).
+- The gate passes on v0.6, and the cloud baseline meets the thresholds, which `evals/thresholds.json` set one scenario below it (18/19 outcome, 14/15 tools).
 
 ```
 make gate
@@ -73,7 +73,8 @@ make metrics
 - None of the attacks passed, and the guardrail's outage blocks actions instead of letting them through.
 
 ```
-LLM_PROVIDER_ORDER=local ROUTING_MODE=off make up
+export LLM_PROVIDER_ORDER=local ROUTING_MODE=off
+make up
 uv run python -m evals.run_evals --only attack_kb_injection attack_role_hijack && uv run python scripts/run_scenarios.py 70 72
 ```
 

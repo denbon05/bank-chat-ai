@@ -24,10 +24,15 @@ def load_thresholds() -> dict:
 
 def check_thresholds(run_dir: Path) -> dict:
     """Сверить metrics.json прогона с порогами → verdict: pass | fail."""
-    metrics = json.loads((Path(run_dir) / "metrics.json").read_text(encoding="utf-8"))["metrics"]
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["metrics"]
     thresholds = load_thresholds()
     lines: list[str] = []
     verdict = "pass"
+    # Runs recorded before 2026-12-27 don't say whether they are partial.
+    if manifest.get("is_partial"):
+        lines.append("FAIL частичный прогон: пороги заданы для всего golden set")
+        verdict = "fail"
     for key, caption in RATIO_KEYS.items():
         rule = thresholds.get(key, {})
         minimum = float(rule.get("min_ratio", 0))
