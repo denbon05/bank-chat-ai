@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -382,7 +383,8 @@ async def group_4_permissions() -> None:
             return {"action": action, "pending_id": pid, "details": "{}",
                     "guard_ok": True, "sub": "u_4f2a", "role": "client", "scopes": anna_scopes}
 
-        sess = "sess_smoke4"
+        # The PDP keeps a session with its write limit, so each run opens its own.
+        sess = f"sess_smoke4_{uuid.uuid4().hex[:8]}"
         await pdp("/session", {"session_id": sess, "subject": {"sub": "u_4f2a", "role": "client", "scopes": anna_scopes}})
         r = await pdp("/authorize", {"session_id": sess, "action": "Prepare", "input": inp("block_card", "p4_1")})
         check("4", "pdp_prepare_allow", r.get("decision") == "Allow", str(r))
