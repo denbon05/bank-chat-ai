@@ -10,15 +10,23 @@
 """
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from core import config, db
 
-YES = ("да", "ага", "давай", "конечно", "подтверждаю", "подтверди", "верно", "угу", "продолжай")
-NO = ("нет", "не надо", "отмена", "отменить", "откажись", "не нужно", "стоп")
-OPERATOR = ("оператор", "человека", "живой человек", "поддержку", "менеджера", "специалиста")
+# I18N: the words of an answer to a card.
+YES_WORDS = {
+    "да", "ага", "угу", "давай", "давайте", "конечно", "верно",
+    "подтверждаю", "подтверди", "подтвердите", "продолжай", "продолжайте",
+}
+# Words that may come with a yes: «да, всё верно», «я подтверждаю, спасибо».
+YES_FILLER_WORDS = {"я", "это", "всё", "все", "пожалуйста", "спасибо"}
+# Whole words: «другую» has «угу» in it, and «передай» has «да».
+NO_PATTERN = re.compile(r"\b(?:нет|стоп|откажись|отмен\w*|не (?:надо|нужно|подтверждаю))\b")
+OPERATOR_PATTERN = re.compile(r"\b(?:оператор|человек|поддержк|менеджер|специалист)\w*")
 
 
 @dataclass
@@ -86,16 +94,22 @@ def settle(session, card: Card, state: str) -> None:
         session.pending_card = None
 
 
-def classify_answer(text: str) -> str:
-    """Ответ на карточку: yes / no / operator / topic (детерминированный код)."""
-    lowered = text.strip().lower()
-    if any(w in lowered for w in YES):
-        return "yes"
-    if any(w in lowered for w in NO):
+def classify_answer(message: str) -> str:
+    """Return what a message says about the live card: yes, no, operator or topic."""
+    message = message.lower()
+    # A question is never an answer, even with «да» in it: the agents take it and the card waits.
+    if "?" in message:
+        return "topic"
+    # A no goes first: a wrong cancel is cheaper than a wrong execution.
+    if NO_PATTERN.search(message):
         return "no"
-    if any(w in lowered for w in OPERATOR):
+    # Nothing but a yes: «да, но другую карту» asks for something else.
+    words = set(re.findall(r"\w+", message))
+    if words & YES_WORDS and words <= YES_WORDS | YES_FILLER_WORDS:
+        return "yes"
+    if OPERATOR_PATTERN.search(message):
         return "operator"
-    return "topic"  # смена темы: обслуживаем, карточка живёт
+    return "topic"
 
 
 def _json(value) -> str:
