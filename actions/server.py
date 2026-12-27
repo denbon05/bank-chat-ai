@@ -54,15 +54,15 @@ async def prepare_block_card(mask: str) -> dict:
 
 
 @ACTIONS.tool()
-async def prepare_set_transfer_limit(mask: str, period: str, amount: int) -> dict:
+async def prepare_set_transfer_limit(mask: str, period: str, amount_usd: float) -> dict:
     """Prepare a new transfer limit for a card and return a confirmation card.
 
     Changes NOTHING: the limit is changed only after the user's clear "yes".
     mask: the last 4 digits of the card; period: "daily" or "monthly";
-    amount: the new limit, a whole number of dollars.
+    amount_usd: the new limit in dollars.
     """
     try:
-        return {"ok": True, **await actions_service.prepare_set_transfer_limit(_subject(), mask, period, amount)}
+        return {"ok": True, **await actions_service.prepare_set_transfer_limit(_subject(), mask, period, amount_usd)}
     except ActionError as e:
         _tool_error(e)
 

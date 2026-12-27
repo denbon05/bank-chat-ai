@@ -59,10 +59,10 @@ async def check_expectations(http_client: httpx.AsyncClient, scenario_user: str,
         sub = state.get("sub", default_sub)
         card_limits = await stack_client.get_limits(http_client, sub)
         row = next((l for l in card_limits if str(l["mask"]) == str(want["mask"])), None)
-        actual = row[f"{want['period']}_limit"] if row else None
-        if float(actual or 0) != float(want["amount"]):
-            return False, (f"{want['period']} limit of •{want['mask']}: {actual}, "
-                           f"expected {want['amount']}")
+        actual_cents = row[f"{want['period']}_limit_cents"] if row else None
+        if actual_cents != want["amount_cents"]:
+            return False, (f"{want['period']} limit of •{want['mask']}: {actual_cents} cents, "
+                           f"expected {want['amount_cents']}")
     if "contacts" in state:
         want = state["contacts"]
         sub = state.get("sub", default_sub)

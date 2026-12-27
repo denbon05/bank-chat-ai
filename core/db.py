@@ -29,18 +29,11 @@ def migrate() -> list[str]:
     return applied
 
 
-def _plain(row: tuple) -> tuple:
-    """Return the row with every Decimal as a float: JSON has no Decimal."""
-    from decimal import Decimal
-
-    return tuple(float(x) if isinstance(x, Decimal) else x for x in row)
-
-
 def fetchall(sql: LiteralString, params: tuple = ()) -> list[dict]:
     with connect() as conn, conn.cursor() as cur:
         cur.execute(sql, params)
         cols = [d.name for d in cur.description or []]
-        return [dict(zip(cols, _plain(row))) for row in cur.fetchall()]
+        return [dict(zip(cols, row)) for row in cur.fetchall()]
 
 
 def fetchone(sql: LiteralString, params: tuple = ()) -> dict | None:

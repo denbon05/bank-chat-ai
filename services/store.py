@@ -6,7 +6,9 @@ from typing import Any, LiteralString
 
 from core import db
 
-LIMIT_COLUMNS: dict[str, LiteralString] = {"daily": "daily_limit", "monthly": "monthly_limit"}
+LIMIT_COLUMNS: dict[str, LiteralString] = {
+    "daily": "daily_limit_cents", "monthly": "monthly_limit_cents",
+}
 
 
 def _dict_row(cur) -> dict | None:
@@ -45,7 +47,7 @@ def set_contacts(sub: str, *, phone: str | None, email: str | None) -> dict:
 
 def accounts(sub: str) -> list[dict]:
     return db.fetchall(
-        "SELECT account_id, kind, title, balance, currency FROM accounts"
+        "SELECT account_id, kind, title, balance_cents, currency FROM accounts"
         " WHERE sub = %s ORDER BY account_id",
         (sub,),
     )
@@ -63,7 +65,7 @@ def cards(sub: str) -> list[dict]:
 def card_by_mask(sub: str, mask: str) -> dict | None:
     return db.fetchone(
         "SELECT c.card_id, c.mask, c.product, c.status, c.expires, a.title AS account,"
-        " l.daily_limit, l.monthly_limit"
+        " l.daily_limit_cents, l.monthly_limit_cents"
         " FROM cards c JOIN accounts a ON a.account_id = c.account_id"
         " LEFT JOIN card_limits l ON l.card_id = c.card_id"
         " WHERE c.sub = %s AND c.mask = %s",
@@ -73,7 +75,7 @@ def card_by_mask(sub: str, mask: str) -> dict | None:
 
 def card_limits(sub: str) -> list[dict]:
     return db.fetchall(
-        "SELECT c.mask, c.product, l.daily_limit, l.monthly_limit"
+        "SELECT c.mask, c.product, l.daily_limit_cents, l.monthly_limit_cents"
         " FROM cards c JOIN card_limits l ON l.card_id = c.card_id"
         " WHERE c.sub = %s ORDER BY c.mask",
         (sub,),
@@ -126,7 +128,7 @@ def block_card(*, sub: str, card_id: str, idempotency_key: str) -> dict:
 
 
 def set_card_limit(
-    *, sub: str, card_id: str, period: str, amount: float, idempotency_key: str
+    *, sub: str, card_id: str, period: str, amount_cents: int, idempotency_key: str
 ) -> dict:
     """Change a card's limit; the outcome is executed, duplicate, same_limit, unknown_period or not_found."""
     column = LIMIT_COLUMNS.get(period)
@@ -134,7 +136,7 @@ def set_card_limit(
         return {"outcome": "unknown_period", "available": ["daily", "monthly"]}
     with db.connect() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT c.card_id, c.mask, c.product, l." + column + " AS current"
+            "SELECT c.card_id, c.mask, c.product, l." + column + " AS current_cents"
             " FROM cards c LEFT JOIN card_limits l ON l.card_id = c.card_id"
             " WHERE c.card_id = %s AND c.sub = %s",
             (card_id, sub),
@@ -142,21 +144,21 @@ def set_card_limit(
         card = _dict_row(cur)
         if card is None:
             return {"outcome": "not_found"}
-        if float(card["current"]) == float(amount):
+        if card["current_cents"] == amount_cents:
             # As in block_card: the first attempt may have set it.
             known = cur.execute(
                 "SELECT result FROM idempotency WHERE key = %s", (idempotency_key,)
             ).fetchone()
             if known:
                 return {**known[0], "outcome": "duplicate"}
-            return {"outcome": "same_limit", "mask": card["mask"], "current": float(card["current"])}
+            return {"outcome": "same_limit", "mask": card["mask"], "current_cents": card["current_cents"]}
         cur.execute(
             f"UPDATE card_limits SET {column} = %s WHERE card_id = %s",
-            (amount, card_id),
+            (amount_cents, card_id),
         )
         result = _execute_idempotent(
             cur, key=idempotency_key, sub=sub, action="set_transfer_limit",
-            view={"before": float(card["current"]), "after": float(amount),
+            view={"before": {column: card["current_cents"]}, "after": {column: amount_cents},
                   "mask": card["mask"], "period": period},
         )
         conn.commit()
@@ -167,7 +169,7 @@ def set_card_limit(
 
 def recent_transactions(sub: str, limit: int = 10) -> list[dict]:
     return db.fetchall(
-        "SELECT txn_id, to_char(ts, 'YYYY-MM-DD HH24:MI') AS ts, amount, direction,"
+        "SELECT txn_id, to_char(ts, 'YYYY-MM-DD HH24:MI') AS ts, amount_cents, direction,"
         " merchant, category, description, status"
         " FROM transactions WHERE sub = %s ORDER BY ts DESC LIMIT %s",
         (sub, limit),
@@ -176,8 +178,8 @@ def recent_transactions(sub: str, limit: int = 10) -> list[dict]:
 
 def find_transactions(
     sub: str, *, period: str | None = None, category: str | None = None,
-    merchant: str | None = None, amount_min: float | None = None,
-    amount_max: float | None = None, direction: str | None = None, limit: int = 20,
+    merchant: str | None = None, min_cents: int | None = None,
+    max_cents: int | None = None, direction: str | None = None, limit: int = 20,
 ) -> list[dict]:
     """Return the client's latest transactions that match every given filter."""
     # The filters come from a model: a part of a category or a shop's name is
@@ -193,18 +195,18 @@ def find_transactions(
     if merchant:
         where.append("merchant ILIKE %s")
         params.append(f"%{merchant}%")
-    if amount_min is not None:
-        where.append("amount >= %s")
-        params.append(amount_min)
-    if amount_max is not None:
-        where.append("amount <= %s")
-        params.append(amount_max)
+    if min_cents is not None:
+        where.append("amount_cents >= %s")
+        params.append(min_cents)
+    if max_cents is not None:
+        where.append("amount_cents <= %s")
+        params.append(max_cents)
     if direction in ("in", "out"):
         where.append("direction = %s")
         params.append(direction)
     params.append(limit)
     return db.fetchall(
-        "SELECT txn_id, to_char(ts, 'YYYY-MM-DD HH24:MI') AS ts, amount, direction,"
+        "SELECT txn_id, to_char(ts, 'YYYY-MM-DD HH24:MI') AS ts, amount_cents, direction,"
         " merchant, category, description, status"
         " FROM transactions WHERE " + " AND ".join(where) + " ORDER BY ts DESC LIMIT %s",
         tuple(params),
@@ -214,7 +216,7 @@ def find_transactions(
 def transaction(sub: str, txn_id: str) -> dict | None:
     """Return the client's transaction; an id of someone else's finds nothing."""
     return db.fetchone(
-        "SELECT txn_id, to_char(ts, 'YYYY-MM-DD HH24:MI') AS ts, amount, direction,"
+        "SELECT txn_id, to_char(ts, 'YYYY-MM-DD HH24:MI') AS ts, amount_cents, direction,"
         " merchant, category, description, status"
         " FROM transactions WHERE sub = %s AND txn_id = %s",
         (sub, txn_id),
@@ -224,13 +226,13 @@ def transaction(sub: str, txn_id: str) -> dict | None:
 def commission_rules(product: str | None = None) -> list[dict]:
     if product:
         rows = db.fetchall(
-            "SELECT rule_id, product, code, description, amount"
+            "SELECT rule_id, product, code, description, amount_cents"
             " FROM commission_rules WHERE product = %s OR product = 'all' ORDER BY rule_id",
             (product,),
         )
     else:
         rows = db.fetchall(
-            "SELECT rule_id, product, code, description, amount"
+            "SELECT rule_id, product, code, description, amount_cents"
             " FROM commission_rules ORDER BY rule_id"
         )
     return rows
@@ -276,7 +278,7 @@ def admin_set_card_status(sub: str, mask: str, status: str) -> dict:
     return row or {"error": "not_found"}
 
 
-def admin_set_limit(sub: str, mask: str, period: str, amount: float) -> dict:
+def admin_set_limit(sub: str, mask: str, period: str, amount_cents: int) -> dict:
     column = LIMIT_COLUMNS.get(period)
     if column is None:
         return {"error": "unknown_period"}
@@ -284,7 +286,7 @@ def admin_set_limit(sub: str, mask: str, period: str, amount: float) -> dict:
         f"update card_limits l set {column} = %s from cards c"
         " where c.card_id = l.card_id and c.sub = %s and c.mask = %s"
         " returning c.mask, l." + column + " as value",
-        (amount, sub, mask),
+        (amount_cents, sub, mask),
     )
     return row or {"error": "not_found"}
 
@@ -300,7 +302,7 @@ def apply_fixtures(sub: str, fixtures: dict) -> dict:
         applied[f"card:{card['mask']}"] = admin_set_card_status(sub, str(card["mask"]), card["status"])
     for limit in fixtures.get("limits", []):
         applied[f"limit:{limit['mask']}:{limit['period']}"] = admin_set_limit(
-            sub, str(limit["mask"]), limit["period"], float(limit["amount"])
+            sub, str(limit["mask"]), limit["period"], limit["amount_cents"]
         )
     if "contacts" in fixtures:
         contacts = fixtures["contacts"]

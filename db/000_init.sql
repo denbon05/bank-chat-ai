@@ -22,12 +22,12 @@ create table if not exists clients(
 );
 
 create table if not exists accounts(
-    account_id text primary key,
-    sub        text not null,
-    kind       text not null,             -- current | savings
-    title      text not null,
-    balance    numeric(12,2) not null default 0,
-    currency   text not null default 'USD'
+    account_id    text primary key,
+    sub           text not null,
+    kind          text not null,          -- current | savings
+    title         text not null,
+    balance_cents bigint not null default 0,
+    currency      text not null default 'USD'
 );
 
 create table if not exists cards(
@@ -41,30 +41,30 @@ create table if not exists cards(
 );
 
 create table if not exists card_limits(
-    card_id       text primary key references cards(card_id),
-    daily_limit   numeric(12,2) not null,
-    monthly_limit numeric(12,2) not null
+    card_id             text primary key references cards(card_id),
+    daily_limit_cents   bigint not null,
+    monthly_limit_cents bigint not null
 );
 
 create table if not exists transactions(
-    txn_id      text primary key,
-    sub         text not null,
-    account_id  text not null references accounts(account_id),
-    ts          timestamptz not null,
-    amount      numeric(12,2) not null,   -- always positive: the sign is in direction
-    direction   text not null,            -- in (received) | out (spent)
-    merchant    text not null,
-    category    text not null,
-    description text not null default '',
-    status      text not null default 'completed'  -- completed | declined
+    txn_id       text primary key,
+    sub          text not null,
+    account_id   text not null references accounts(account_id),
+    ts           timestamptz not null,
+    amount_cents bigint not null,         -- always positive: the sign is in direction
+    direction    text not null,           -- in (received) | out (spent)
+    merchant     text not null,
+    category     text not null,
+    description  text not null default '',
+    status       text not null default 'completed'  -- completed | declined
 );
 
 create table if not exists commission_rules(
-    rule_id     text primary key,
-    product     text not null,            -- all | a product's name
-    code        text not null,
-    description text not null,
-    amount      numeric(10,2)
+    rule_id      text primary key,
+    product      text not null,           -- all | a product's name
+    code         text not null,
+    description  text not null,
+    amount_cents bigint                   -- null when the fee isn't a fixed amount
 );
 
 create table if not exists tickets(

@@ -17,8 +17,8 @@ def test_mocks_serve_the_demo_data() -> None:
     assert len(fetch_bank_data("accounts")["accounts"]) == 2
     assert {card["mask"] for card in fetch_bank_data("cards")["cards"]} == {"4417", "8902"}
     monthly_limit_by_mask = {
-        limit["mask"]: limit["monthly_limit"] for limit in fetch_bank_data("limits")["limits"]}
-    assert monthly_limit_by_mask["4417"] == 2_000
+        limit["mask"]: limit["monthly_limit_cents"] for limit in fetch_bank_data("limits")["limits"]}
+    assert monthly_limit_by_mask["4417"] == 200_000
     assert len(fetch_bank_data("transactions")["transactions"]) >= 10
     assert len(fetch_bank_data("commission-rules")["rules"]) >= 4
     ticket_ids = {ticket["id"] for ticket in fetch_bank_data("tickets")["tickets"]}
@@ -40,6 +40,13 @@ def test_mocks_serve_the_demo_data() -> None:
 def test_token_opens_the_server_it_was_issued_for(resource_key: str, tool_names: set[str]) -> None:
     """The server checks the token with the issuer's published keys and lists its tools."""
     assert set(list_tool_schemas(login=ANNA.login, resource_key=resource_key)) == tool_names
+
+
+def test_tools_take_and_return_dollars() -> None:
+    """A model filters by dollars and reads dollars, though the bank keeps cents."""
+    found = call_tool(login=ANNA.login, resource_key="transactions", tool_name="find_transactions",
+                      arguments={"period": "2026-09", "amount_min_usd": 2.9, "amount_max_usd": 2.9})
+    assert [transaction["amount"] for transaction in found["transactions"]] == ["$2.90"]
 
 
 def test_kb_search_finds_the_article() -> None:

@@ -7,13 +7,14 @@ import httpx2 as httpx
 
 from actions.contracts import (
     ActionError,
-    check_amount,
+    convert_limit_to_cents,
     normalize_email,
     normalize_mask,
     normalize_period,
     normalize_phone,
 )
 from core import config
+from core.money import format_usd
 
 TIMEOUT = 10
 
@@ -64,31 +65,31 @@ async def prepare_block_card(sub: str, mask_raw: str) -> dict:
     }
 
 
-async def prepare_set_transfer_limit(sub: str, mask_raw: str, period_raw: str, amount: int) -> dict:
+async def prepare_set_transfer_limit(sub: str, mask_raw: str, period_raw: str, amount_usd: float) -> dict:
     """Return the confirmation card for a new transfer limit; nothing is changed yet."""
     cards = await _cards(sub)
     card = normalize_mask(mask_raw, cards)
     period = normalize_period(period_raw)
-    amount = check_amount(amount)
+    amount_cents = convert_limit_to_cents(amount_usd)
     current = (await _call("GET", f"/mock/limits?sub={sub}"))["limits"]
     row = next((l for l in current if str(l["mask"]) == card["mask"]), None)
-    current_value = float(row[f"{period}_limit"]) if row else 0
-    if current_value == float(amount):
+    current_cents = row[f"{period}_limit_cents"] if row else 0
+    if current_cents == amount_cents:
         raise ActionError(
             "same_limit",
-            f"the limit on {_label(card)} is already ${int(current_value):,}",
+            f"the limit on {_label(card)} is already {format_usd(current_cents)}",
             period=period,
-            current=int(current_value),
+            current=format_usd(current_cents),
         )
     return {
         "action": "set_transfer_limit",
-        "details": {"card_id": card["card_id"], "mask": card["mask"], "period": period, "amount": amount},
+        "details": {"card_id": card["card_id"], "mask": card["mask"], "period": period, "amount_cents": amount_cents},
         "view": {
             "what": "change a transfer limit",
             "card": _label(card),
             "period": period,
-            "from": f"${int(current_value):,}",
-            "to": f"${amount:,}",
+            "from": format_usd(current_cents),
+            "to": format_usd(amount_cents),
             "takes effect": "as soon as you confirm",
         },
     }
@@ -133,7 +134,7 @@ async def execute_action(sub: str, action: str, details_json: str, idempotency_k
         return await _call(
             "POST", "/mock/limits/set",
             {"sub": sub, "card_id": details.get("card_id", ""),
-             "period": details.get("period", ""), "amount": details.get("amount", 0),
+             "period": details.get("period", ""), "amount_cents": details.get("amount_cents", 0),
              "idempotency_key": idempotency_key},
         )
     if action == "contacts_update":

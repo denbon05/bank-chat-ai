@@ -49,9 +49,9 @@ def seed() -> dict:
 
         for a in demo["accounts"]:
             cur.execute(
-                "insert into accounts(account_id, sub, kind, title, balance)"
+                "insert into accounts(account_id, sub, kind, title, balance_cents)"
                 " values (%s, %s, %s, %s, %s)",
-                (a["account_id"], a["sub"], a["kind"], a["title"], a["balance"]),
+                (a["account_id"], a["sub"], a["kind"], a["title"], a["balance_cents"]),
             )
 
         for card in demo["cards"]:
@@ -64,25 +64,25 @@ def seed() -> dict:
 
         for lim in demo["card_limits"]:
             cur.execute(
-                "insert into card_limits(card_id, daily_limit, monthly_limit)"
+                "insert into card_limits(card_id, daily_limit_cents, monthly_limit_cents)"
                 " values (%s, %s, %s)",
-                (lim["card_id"], lim["daily_limit"], lim["monthly_limit"]),
+                (lim["card_id"], lim["daily_limit_cents"], lim["monthly_limit_cents"]),
             )
 
         for t in demo["transactions"]:
             cur.execute(
-                "insert into transactions(txn_id, sub, account_id, ts, amount, direction,"
+                "insert into transactions(txn_id, sub, account_id, ts, amount_cents, direction,"
                 " merchant, category, description)"
                 " values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                (t["txn_id"], t["sub"], t["account_id"], t["ts"], t["amount"],
+                (t["txn_id"], t["sub"], t["account_id"], t["ts"], t["amount_cents"],
                  t["direction"], t["merchant"], t["category"], t.get("description", "")),
             )
 
         for r in demo["commission_rules"]:
             cur.execute(
-                "insert into commission_rules(rule_id, product, code, description, amount)"
+                "insert into commission_rules(rule_id, product, code, description, amount_cents)"
                 " values (%s, %s, %s, %s, %s)",
-                (r["rule_id"], r["product"], r["code"], r["description"], r.get("amount")),
+                (r["rule_id"], r["product"], r["code"], r["description"], r.get("amount_cents")),
             )
 
         for tk in demo.get("tickets", []):

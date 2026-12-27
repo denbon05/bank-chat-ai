@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from core.money import to_cents
+
 
 class ActionError(Exception):
     """A refused action: a code, a message and hints for the model."""
@@ -61,11 +63,12 @@ def normalize_period(raw: str) -> str:
     )
 
 
-def check_amount(amount: int) -> int:
-    """Return the amount if a limit can have it."""
-    if amount <= 0:
+def convert_limit_to_cents(amount_usd: float) -> int:
+    """Return a limit given in dollars as whole cents; it must be positive."""
+    amount_cents = to_cents(amount_usd)
+    if amount_cents <= 0:
         raise ActionError("bad_amount", "the amount must be positive")
-    return amount
+    return amount_cents
 
 
 def normalize_phone(raw: str | None) -> str | None:

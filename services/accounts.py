@@ -5,6 +5,7 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.shared.exceptions import MCPError
 
 from core.config import RESOURCES
+from core.money import show_dollars
 from core.server_auth import make_mcp_server
 from services import store
 
@@ -46,7 +47,7 @@ def get_my_overview() -> dict:
         return {"error": "not_found"}
     return {
         "client_id": sub,
-        "accounts": rows,
+        "accounts": [show_dollars(account) for account in rows],
         "cards": store.cards(sub),
     }
 
@@ -77,14 +78,14 @@ def get_card_limits(mask: str) -> dict:
             "error": "not_found",
             "hint": "check the mask: the last 4 digits of a card from get_my_cards",
         }
-    return {
+    return show_dollars({
         "client_id": sub,
         "mask": card["mask"],
         "product": card["product"],
         "status": card["status"],
-        "daily_limit": float(card["daily_limit"]) if card["daily_limit"] is not None else None,
-        "monthly_limit": float(card["monthly_limit"]) if card["monthly_limit"] is not None else None,
-    }
+        "daily_limit_cents": card["daily_limit_cents"],
+        "monthly_limit_cents": card["monthly_limit_cents"],
+    })
 
 
 @accounts.tool()
@@ -115,6 +116,6 @@ def get_client_overview(client_id: str) -> dict:
     return {
         "client_id": client_id,
         "name": record["name"],
-        "accounts": store.accounts(client_id),
+        "accounts": [show_dollars(account) for account in store.accounts(client_id)],
         "cards": store.cards(client_id),
     }
