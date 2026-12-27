@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 import httpx2
 
+from app.cards import Card
 from core import config, db
 from core.mcpclient import McpPool
 from core.tokens import Tokens
@@ -82,6 +83,20 @@ def send_chat_message(*, session_id: str, message: str) -> list[dict]:
     # Server-sent events: a `data: <json>` line per event.
     return [json.loads(line.removeprefix("data: ")) for line in response.iter_lines()
             if line.startswith("data: ")]
+
+
+def type_yes(card: Card) -> list[dict]:
+    """Answer the card with a typed "yes" and return the turn's events."""
+    # I18N: the api recognises a Russian "yes".
+    return send_chat_message(session_id=card.session_id, message="да")
+
+
+def press_yes(card: Card) -> dict:
+    """Press the card's "yes" button and return the api's answer."""
+    response = HTTP_CLIENT.post(f"{config.BACKEND_URL}/api/cards/{card.pending_id}/decision",
+                                json={"session_id": card.session_id, "answer": "yes"})
+    response.raise_for_status()
+    return response.json()
 
 
 def read_policy_events(session_id: str) -> list[dict]:

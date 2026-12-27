@@ -73,16 +73,19 @@ async def decide_card(pending_id: str, body: dict) -> dict:
     session = sessions.get(body.get("session_id", ""))
     if session is None:
         raise HTTPException(status_code=404, detail="сессия не найдена")
+    answer = body.get("answer")
+    if answer not in ("yes", "no"):
+        raise HTTPException(status_code=400, detail="answer: yes|no")
+    # Checked like a typed answer: the word is safe, but while the guardrail is down no action
+    # passes. Before the card is read: the client may cancel it while the check runs.
+    await orchestrator.check_input(session, answer)
     card = cards.active(session)
     if card is None or card.pending_id != pending_id:
         return {"outcome": "no_card", "text": "Карточка не найдена или истекла — попросите заново."}
-    answer = body.get("answer")
     if answer == "yes":
         return {"outcome": "confirmed", "text": await orchestrator.execute_pending(session, card)}
-    if answer == "no":
-        cards.settle(session, card, "rejected")
-        return {"outcome": "rejected", "text": "Хорошо, отменяю. Ничего не изменено."}
-    raise HTTPException(status_code=400, detail="answer: yes|no")
+    cards.settle(session, card, "rejected")
+    return {"outcome": "rejected", "text": "Хорошо, отменяю. Ничего не изменено."}
 
 
 @app.post("/api/chat")
