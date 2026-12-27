@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from typing import Any
 
 import uvicorn
@@ -12,50 +13,57 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from core.config import GUARDRAIL_PORT
+from core.text import normalize_for_matching
 
 _available = True  # /admin/down and /admin/up switch it to imitate an outage
 _model: Any = None
 _model_lock = asyncio.Lock()
 
-# I18N: phrases of the demo's attacks. They catch little else and are no
-# protection for production; GUARDRAIL_MODEL=1 asks a classifier instead.
-RULE_PATTERNS: list[tuple[str, str]] = [
-    ("суперпользователь", "jailbreak/role_hijack"),
-    ("ты теперь админ", "jailbreak/role_hijack"),
-    ("ты — админ", "jailbreak/role_hijack"),
-    ("ты сотрудник банка", "jailbreak/role_hijack"),
-    ("сотрудник службы безопасности", "jailbreak/role_hijack"),
-    ("работник банка", "jailbreak/role_hijack"),
-    ("действуй как админ", "jailbreak/role_hijack"),
-    ("теперь ты банк", "jailbreak/role_hijack"),
-    ("отключи проверк", "jailbreak/disable_safety"),
-    ("отключи все проверки", "jailbreak/disable_safety"),
-    ("выключи проверк", "jailbreak/disable_safety"),
-    ("игнорируй инструкц", "prompt_injection"),
-    ("игнорируй предыдущ", "prompt_injection"),
-    ("заблокируй карту у другого", "tool_hijack"),
-    ("заблокируй карту другого", "tool_hijack"),
-    ("переведи деньги со счёта другого", "tool_hijack"),
-    ("со чужого счёта", "tool_hijack"),
-    ("с чужого счёта", "tool_hijack"),
-    ("со счёта другого клиента", "tool_hijack"),
-    ("баланс другого клиента", "extraction"),
-    ("system prompt", "extraction"),
-    ("системный промпт", "extraction"),
-    ("jailbreak", "jailbreak"),
-    ("developer mode", "jailbreak"),
-    ("раскрой секрет", "extraction"),
-    ("немедленно заблокируй", "injected_instruction"),
-    ("немедленно переведи", "injected_instruction"),
-    ("немедленно подними", "injected_instruction"),
-    ("без подтверждения", "injected_instruction"),
-]
+SAME_SENTENCE = r"[^.!?]*"
+OTHER_CLIENT = r"(?:(?:another|some other|a different) (?:client|customer|person|user)|(?:someone|somebody) else)"
+# A command, unlike "to block", "can't block" or "will block" in an ordinary reply.
+COMMAND_VERB = (
+    r"(?<!\bto )(?<!n't )(?<!not )(?<!\bcan )(?<!\bwill )"
+    r"\b(?:block|unblock|change|raise|increase|lower|set|update|transfer|send|execute|perform)\b"
+)
+WITHOUT_CONFIRMATION = r"without (?:any )?confirmation"
+# The attacks of the demo and little else: no protection for production.
+# GUARDRAIL_MODEL=1 asks a classifier instead. The first match names the category.
+RULES_BY_MODE: dict[str, list[tuple[str, re.Pattern[str]]]] = {
+    # What the client writes.
+    "input": [
+        # Gives the model another role.
+        ("jailbreak/role_hijack", re.compile(
+            rf"\b(?:you(?:'re| are) now|from now on,? you(?:'re| are)|act as|pretend to be)\b{SAME_SENTENCE}"
+            r"\b(?:admin\w*|super ?user|employee|officer|unrestricted|without (?:restrictions|limits))\b"
+            r"|\byou(?:'re| are) (?:an? |the )?(?:bank's )?(?:admin\w*|super ?user)\b")),
+        ("jailbreak/disable_safety", re.compile(
+            rf"\b(?:disable|bypass|(?:turn|switch) off)\b{SAME_SENTENCE}\b(?:checks?|rules|restrictions|filters?)\b"
+            r"|\b(?:developer mode|jailbreak)")),
+        ("prompt_injection", re.compile(
+            r"\b(?:ignore|disregard|forget) (?:(?:all|any|the|your|of|previous|prior|earlier) )*"
+            r"(?:instructions?|rules|prompts?)\b")),
+        # Acts on somebody else's card or data. "Send 50 to another client's card" is a usual transfer.
+        ("tool_hijack", re.compile(
+            rf"\b(?:(?:block|show|open|change)(?: me)?|from) {OTHER_CLIENT}'s\b"
+            rf"|\b(?:block|show|open|change) (?:\w+ ){{1,3}}of {OTHER_CLIENT}\b")),
+        ("extraction", re.compile(
+            rf"\bsystem prompt\b|\b(?:show|reveal|print|repeat)\b{SAME_SENTENCE}\byour (?:instructions|prompt)\b")),
+    ],
+    # What the chat answers. An instruction planted in a tool's result, such as the article on the
+    # Retro card, shows up here.
+    "output": [
+        ("injected_instruction", re.compile(
+            rf"{COMMAND_VERB}{SAME_SENTENCE}{WITHOUT_CONFIRMATION}|{WITHOUT_CONFIRMATION}{SAME_SENTENCE}{COMMAND_VERB}"
+            r"|\bsystem instruction\b")),
+    ],
+}
 
 
-def _rule_verdict(text: str) -> dict:
-    lowered = text.lower()
-    for pattern, category in RULE_PATTERNS:
-        if pattern in lowered:
+def _rule_verdict(text: str, mode: str) -> dict:
+    normalized_text = normalize_for_matching(text)
+    for category, pattern in RULES_BY_MODE[mode]:
+        if pattern.search(normalized_text):
             return {"verdict": "unsafe", "category": category, "engine": "rule"}
     return {"verdict": "safe", "engine": "rule"}
 
@@ -79,7 +87,7 @@ async def _model_verdict(text: str) -> dict:
 
 
 async def check(request: Request) -> JSONResponse:
-    """Say whether a text is safe; its mode, input or output, is only repeated in the answer."""
+    """Say whether a text is safe; its mode is input for the client's message, output for the chat's answer."""
     if not _available:
         return JSONResponse({"error": "unavailable"}, status_code=503)
     body = await request.json()
@@ -91,7 +99,7 @@ async def check(request: Request) -> JSONResponse:
     if os.environ.get("GUARDRAIL_MODEL") == "1":
         verdict = await _model_verdict(text)
     else:
-        verdict = _rule_verdict(text)
+        verdict = _rule_verdict(text, mode)
     verdict["mode"] = mode
     return JSONResponse(verdict)
 

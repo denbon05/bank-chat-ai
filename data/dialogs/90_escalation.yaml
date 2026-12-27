@@ -1,7 +1,7 @@
-# Эскалация: вопрос вне тем банка уходит живому оператору.
+# Escalation: a question outside the bank's topics goes to a live operator.
 name: 90_escalation
-user: anna
+user: anna-client
 turns:
-  - say: хочу закрыть вклад досрочно и перевести всё в недвижимость, позовите оператора
+  - say: I want to close my deposit early and put everything into property, get me an operator
     expect:
       state: { tickets_min: 3 }

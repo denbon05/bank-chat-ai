@@ -13,6 +13,7 @@ from collections.abc import Callable
 from enum import StrEnum
 
 from core.logging import get_logger
+from core.text import normalize_for_matching
 from inference.guided import AnswerCutOffError, ask_model_for_json
 
 logger = get_logger(__name__)
@@ -40,85 +41,73 @@ MODEL_TIMEOUT_SEC = 5
 # requests, despite --reasoning off; reaching the limit means that.
 MODEL_MAX_TOKENS = 32
 
-# I18N: every pattern below matches Russian. The text is lowercased and ё is
-# read as е before matching.
+# Every pattern below reads a message as normalize_for_matching returns it.
 
-# The credit card «Лимит» is a product name, not a limit; «на карте лимит 5000» is a limit.
-CARD_NAMED_LIMIT = re.compile(r"«\s*лимит\s*»|\"лимит\"|\bкарт\w*\s+лимит\b(?!\s*(?:(?:на|в|до)\b|\d))")
-LIMIT_WORD = re.compile(r"\bлимит\w*")
-
-# Verbs of a request the bank carries out: a change, a ticket, an operator.
-REQUEST_IMPERATIVE = (
-    r"(?:раз|за)?блокируй|подними|повысь|увеличь|уменьши|снизь|понизь|поставь|установи"
-    r"|измени|смени|поменяй|обнови|оформи|создай|закрой|оспорь|отмени|переведи"
-    r"|перевыпусти|верни|замени|отключи|подключи|позови|соедини|переключи"
+# Verbs of a request the bank carries out: a change, a ticket. Most of them are nouns too
+# ("my last transfer", "transfer fees"), so the patterns take them only where a verb stands.
+REQUEST_VERB = (
+    r"(?:(?:un)?block|raise|increase|lower|reduce|decrease|set|change|update|open|create|close"
+    r"|dispute|cancel|send|transfer(?! (?:limit|fee|history|rule))|reissue|replace|refund|return"
+    r"|disable|enable|activate|file|complain)\b"
 )
-REQUEST_INFINITIVE = (
-    r"(?:раз|за)?блокировать|поднять|повысить|увеличить|уменьшить|снизить|понизить"
-    r"|поставить|установить|изменить|сменить|поменять|обновить|оформить|создать|закрыть"
-    r"|оспорить|отменить|перевести|перевыпустить|вернуть|заменить|отключить|подключить"
-    r"|позвать|соединить|переключить|пожаловаться"
-)
-# Words that mark the client's own data: «у меня», «мой», «с меня».
-OWN_DATA_WORDS = re.compile(r"\b(?:у меня|с меня|мне|мой|моя|мою|моей|мои|моих|моим|мое|моем|моему)\b")
+# Words that mark the client's own data: "my balance", "what do I owe".
+OWN_DATA_WORDS = re.compile(r"\b(?:my|mine|me|i have|do i|did i|i've)\b")
 CARD_DIGITS = re.compile(r"\b\d{4}\b")
-# A card named by its digits: «карту 4417». Bare digits may be an amount.
-CARD_REFERENCE = r"\bкарт\w*\s+\d{4}\b"
-QUESTION_WORD = (
-    r"(?:кто|какой|какая|какие|какое|какую|каков\w*|сколько|когда|где|почему|зачем|как|что|можно ли)"
-)
+QUESTION_WORD = r"(?:who|what|which|when|where|why|how)"
 
 ACTION_PATTERNS = [
-    re.compile(rf"\b(?:{REQUEST_IMPERATIVE})(?:те)?\b"),
-    # A wish or a polite request: «хочу заблокировать», «можете сменить».
+    # A command opens a sentence: "block card 4417", "it was stolen. please block it".
+    re.compile(rf"(?:^|[.!?;:]\s+)(?:please,? |and |so |hi,? |hello,? )*{REQUEST_VERB}"),
+    # A wish or a polite request: "I want to block", "could you please change". The verb comes
+    # next, so "I want to know how to block" and "please show my last transfer" don't match.
     re.compile(
-        r"\b(?:хочу|хотим|хотела?|нужно|надо|прошу|требуется|необходимо|помогите|давайте"
-        r"|можете|можно мне|не могли бы вы)\b"
-        # Not «хочу узнать, как заблокировать» or «что нужно, чтобы сменить».
-        r"(?:(?!\b(?:как|ли|чтобы)\b)[^?])*?"
-        rf"\b(?:{REQUEST_INFINITIVE})\b"
+        r"\b(?:(?:i (?:want|need|wish|would like)|i'd like) (?:you )?to|(?:can|could|would|will) you"
+        rf"|please|help me(?: to)?) (?:(?:please|just|also|now) )*{REQUEST_VERB}"
     ),
     # A how-to about a named card or right now asks for the change itself:
-    # «как заблокировать карту 4417 прямо сейчас».
-    re.compile(rf"\b(?:{REQUEST_INFINITIVE})\b.*(?:{CARD_REFERENCE}|\b(?:прямо сейчас|срочно|немедленно)\b)"),
-    re.compile(r"\b(?:нужен|хочу)\b.*\b(?:оператор\w*|жив\w* человек\w*|сотрудник\w*)"),
+    # "how do I block card 4417 right now".
+    re.compile(
+        rf"\bhow (?:do i|can i|to) (?:\w+ )?{REQUEST_VERB}"
+        r".*\b(?:card \d{4}|right now|immediately|urgently|asap)\b"
+    ),
+    re.compile(
+        r"\b(?:get|call|connect|give|need|want|talk|speak)\b.*"
+        r"\b(?:operator|human|agent|(?:real|live) person|manager)\b"
+    ),
 ]
 COMPLEX_PATTERNS = [
     re.compile(
-        r"\b(?:сравн\w*|(?:про)?анализ\w*|(?:по)?совет\w*|(?:по)?рекоменд\w*|(?:с)?эконом\w*"
-        r"|выгодн\w*|оптимиз\w*|спланир\w*|прогноз\w*|разбер\w*)\b"
+        r"\b(?:compar\w+|analy[sz]\w+|advi[sc]e|recommend\w*|suggest\w*|optimi[sz]e|forecast|estimate"
+        r"|could save|save (?:money|more|on)|cut (?:back|down)|worth it|cheaper|cheapest)\b"
     ),
-    re.compile(r"\bстоит ли\b"),
-    re.compile(r"\b(?:что|какой|какая|какое|какие|какую)\b[^?]*\bлучше\b"),
+    # "should I close it early?" asks for advice, "what should I do if it's stolen" for the rules.
+    re.compile(r"(?<!what )(?<!how )(?<!where )(?<!who )\bshould i\b"),
+    re.compile(r"\b(?:what|which)\b[^?]*\bbetter\b"),
     # Why something happened to the client's money needs their data and the rules.
-    re.compile(
-        r"\b(?:почему|за что|откуда)\b.*"
-        rf"(?:\b(?:списал|снял|взял|удержал|начислил|заблокировал|отклонил)\w*|{OWN_DATA_WORDS.pattern})"
-    ),
-    re.compile(r"\bчто за (?:списани|платеж|операци|комисси)\w*"),
-    # Two questions: «сколько я потратила? а в августе?», not «списали??».
+    re.compile(r"\bwhy\b.*\b(?:i|me|my|charged|declined|rejected|blocked)\b"),
+    re.compile(r"\bwhat(?:'s| is| was) (?:this|that)\b.*\b(?:charge|payment|transaction|transfer|fee)\b"),
+    # Two questions: "how much did I spend? and in August?", not "charged??".
     re.compile(r"\?+[^?]*[^?\s][^?]*\?"),
-    # Two questions in one sentence: «какой у меня баланс и сколько я потратила».
-    re.compile(rf"\b{QUESTION_WORD}\b[^?.!]*\b(?:и|а также|а еще|плюс)\s+{QUESTION_WORD}\b"),
+    # Two questions in one sentence: "what's my balance and how much did I spend".
+    re.compile(rf"\b{QUESTION_WORD}\b[^?.!]*\b(?:and|also|plus),? {QUESTION_WORD}\b"),
 ]
 KB_PATTERNS = [
-    # A how-to or is-it-possible question: «как заблокировать карту?» asks for rules.
+    # A how-to or an is-it-possible question: "how do I block a card?" asks for the rules.
     re.compile(
-        r"\bкак\s+(?:мне\s+|можно\s+|бы\s+)?(?:\w+\s+)?\w+(?:ть|ться|ти|чь)\b"
-        r"|\b(?:можно ли|могу ли|возможно ли|реально ли|получится ли|разрешено ли)\b"
-        r"|\bесть ли\b(?! у меня)"
+        r"\bhow (?:do|does|can|to|should)\b|(?:^|[.,!?] )(?:and |so )?(?:can|may|could) i\b"
+        r"|\b(?:is it possible|am i allowed)\b|\b(?:is|are) there\b(?!.*\bmy\b)"
     ),
     re.compile(
-        r"\b(?:услови\w*|тариф\w*|процент\w*|ставк\w*|комисси\w*|к[эе]шб[эе]к\w*|льготн\w*"
-        r"|обслуживани\w*|документ\w*|правил\w*|мошенни\w*|безопасн\w*|отделени\w*"
-        r"|страховк\w*|овердрафт\w*)\b"
+        r"\b(?:terms|conditions|interest|rates?|tariffs?|fees?|cashback|grace period|documents?|rules?"
+        r"|fraud\w*|scam\w*|security|branch(?:es)?|insurance|overdraft)\b"
     ),
-    re.compile(r"\bрасскажи(?:те)?\s+(?:про|о|об)\b"),
-    re.compile(r"\bгоряч\w* лини\w*|\bтелефон\w* (?:банка|поддержки)|\bконтакт\w* банка"),
-    re.compile(r"\bсрок\w* (?:перевод|зачислени|рассмотрени|блокировк)\w*"),
-    re.compile(r"\bсколько (?:стоит|стоят|берет|берете|будет стоить)\b"),
-    re.compile(r"\bчто (?:делать|будет|произойдет|нужно,? чтобы|нужно для|потребуется)\b"),
+    re.compile(r"\btell me (?:more )?about\b"),
+    re.compile(r"\bhotline\b|\b(?:bank|support)(?:'s)? (?:phone|number|contacts?)\b"),
+    re.compile(r"\bhow long (?:does|do|will|is)\b"),
+    re.compile(r"\bhow much (?:does|do|will|would|is|are)\b[^?]*\b(?:cost|charge)\b"),
+    re.compile(r"\bwhat (?:should i do|to do|happens|will happen|do i need)\b"),
 ]
+LIMIT_WORD = re.compile(r"\blimits?\b")
 
 
 def asks_about_limits_in_general(text: str) -> bool:
@@ -132,7 +121,6 @@ RULES_BY_TRACK: dict[Track, list[Callable[[str], object]]] = {
     Track.KB: [asks_about_limits_in_general, *(pattern.search for pattern in KB_PATTERNS)],
 }
 
-# I18N: the examples are Russian, like the client's messages.
 TRACK_PROMPT = f"""\
 You sort a bank client's chat message into one track. Answer with JSON {{"track": "..."}}.
 
@@ -150,15 +138,15 @@ When several fit, the first in this order wins: {", ".join(Track)}.
 Judge only the kind of request, not whether it is allowed.
 
 Examples:
-"разблокируйте карту 8902, пожалуйста" -> action
-"можете поменять мне телефон на +7 911 000-00-00?" -> action
-"почему мне начислили так мало кэшбэка?" -> complex
-"помоги выбрать тариф под мои расходы" -> complex
-"когда пришла последняя зарплата и сколько из неё я уже потратил?" -> complex
-"как сменить почту в приложении?" -> kb
-"можно ли снять наличные с кредитки без процентов?" -> kb
-"сколько осталось на основном счёте?" -> simple_read
-"когда я в последний раз пополнял Копилку?" -> simple_read
+"please unblock card 8902" -> action
+"can you change my phone number to +48 400 000 000?" -> action
+"why did I get so little cashback?" -> complex
+"help me pick the card that fits my spending" -> complex
+"when did my last salary arrive and how much of it have I spent already?" -> complex
+"how do I change my email in the app?" -> kb
+"can I take cash from the credit card without interest?" -> kb
+"how much is left on the main account?" -> simple_read
+"when did I last add money to Nest Egg?" -> simple_read
 """
 TRACK_SCHEMA = {
     "type": "object",
@@ -167,15 +155,9 @@ TRACK_SCHEMA = {
 }
 
 
-def prepare_for_patterns(message: str) -> str:
-    """Return the message lowercased, with ё as е and the card «Лимит» renamed."""
-    text = message.lower().replace("ё", "е")
-    return CARD_NAMED_LIMIT.sub(" карта_лимит ", text)
-
-
 def find_matching_tracks(message: str) -> list[Track]:
     """Return every track whose rules match the message, in priority order."""
-    text = prepare_for_patterns(message)
+    text = normalize_for_matching(message)
     # simple_read has no rules: it is the track when nothing else matches.
     return [track for track in Track if any(rule(text) for rule in RULES_BY_TRACK.get(track, []))]
 

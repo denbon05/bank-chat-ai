@@ -19,9 +19,9 @@ ACTIONS = make_mcp_server(
     "actions",
     resource=RESOURCES["actions"],
     instructions=(
-        "Действия клиента. prepare_* ничего не исполняет: возвращает "
-        "карточку для подтверждения пользователем. Исполнение происходит "
-        "вне агента — после явного «да». Субъект определяется токеном вызова."
+        "The client's actions. prepare_* changes nothing: it returns a card for "
+        "the user to confirm. The change is made outside the agent, after a clear "
+        "\"yes\". The client is known from the call's token."
     ),
 )
 
@@ -41,12 +41,11 @@ def _tool_error(e: ActionError) -> NoReturn:
 
 @ACTIONS.tool()
 async def prepare_block_card(mask: str) -> dict:
-    """Подготовить блокировку карты: проверяет предусловия и возвращает карточку.
+    """Prepare the blocking of a card: check that it is possible and return a confirmation card.
 
-    НИЧЕГО не исполняет: блокировка произойдёт только после явного «да»
-    пользователя. mask — последние 4 цифры карты, как их назвал
-    пользователь; если карт несколько и пользователь не уточнил —
-    перечисли свои карты и спроси, какую блокировать.
+    Changes NOTHING: the card is blocked only after the user's clear "yes".
+    mask: the last 4 digits of the card, as the user gave them. If the user has
+    several cards and didn't say which, list them and ask which one to block.
     """
     try:
         return {"ok": True, **await actions_service.prepare_block_card(_subject(), mask)}
@@ -56,11 +55,11 @@ async def prepare_block_card(mask: str) -> dict:
 
 @ACTIONS.tool()
 async def prepare_set_transfer_limit(mask: str, period: str, amount: int) -> dict:
-    """Подготовить изменение лимита переводов по карте.
+    """Prepare a new transfer limit for a card and return a confirmation card.
 
-    НИЧЕГО не исполняет: изменение произойдёт только после явного «да».
-    mask — последние 4 цифры карты; period — «daily» (дневной) или
-    «monthly» (месячный); amount — новая сумма в рублях целым числом.
+    Changes NOTHING: the limit is changed only after the user's clear "yes".
+    mask: the last 4 digits of the card; period: "daily" or "monthly";
+    amount: the new limit, a whole number of dollars.
     """
     try:
         return {"ok": True, **await actions_service.prepare_set_transfer_limit(_subject(), mask, period, amount)}
@@ -70,10 +69,10 @@ async def prepare_set_transfer_limit(mask: str, period: str, amount: int) -> dic
 
 @ACTIONS.tool()
 async def prepare_contacts_update(phone: str | None = None, email: str | None = None) -> dict:
-    """Подготовить обновление контактов (телефон и/или почта).
+    """Prepare new contact details (phone, email or both) and return a confirmation card.
 
-    НИЧЕГО не исполняет: обновление произойдёт только после явного «да»
-    пользователя. Передай только то, что меняется.
+    Changes NOTHING: the details are changed only after the user's clear
+    "yes". Pass only what changes.
     """
     try:
         return {"ok": True, **await actions_service.prepare_contacts_update(_subject(), phone, email)}
@@ -84,11 +83,11 @@ async def prepare_contacts_update(phone: str | None = None, email: str | None = 
 # On the server's list like the other tools, but the app never shows it to a model.
 @ACTIONS.tool()
 async def execute_action(action: str, details_json: str, pending_id: str, idempotency_key: str) -> dict:
-    """ИСПОЛНИТЬ подтверждённое действие.
+    """CARRY OUT a confirmed action.
 
-    Инструмент не для агента: вызывает код оркестратора после явного
-    «да» пользователя по карточке pending_id. Идемпотентен по ключу:
-    повтор с тем же ключом не исполняет операцию второй раз.
+    Not for an agent: the chat's own code calls it after the user's clear
+    "yes" to the card pending_id. A repeat with the same key doesn't carry
+    out the operation again.
     """
     try:
         return await actions_service.execute_action(_subject(), action, details_json, idempotency_key)
@@ -98,10 +97,10 @@ async def execute_action(action: str, details_json: str, pending_id: str, idempo
 
 @ACTIONS.tool()
 async def create_ticket(subject: str, note: str) -> dict:
-    """Создать обращение живому оператору поддержки (эскалация).
+    """Open a request to a live support operator.
 
-    subject — тема в несколько слов, note — суть обращения клиента.
-    Возвращает номер тикета.
+    subject: the topic in a few words; note: what the client's request is
+    about. Returns the ticket number.
     """
     return await actions_service.create_ticket(_subject(), subject, note)
 

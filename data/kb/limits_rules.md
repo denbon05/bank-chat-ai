@@ -1,15 +1,13 @@
-# Лимиты переводов: как работают
+# Transfer limits: how they work
 
-У каждой карты два лимита переводов: дневной и месячный. Лимиты считает
-банк по сумме исходящих переводов другим людям (СБП и по номеру карты);
-покупки, оплата услуг и переводы между своими счетами в лимитах не
-учитываются.
+Every card has two transfer limits, a daily and a monthly one. They count
+your transfers to other people (by phone or card number); purchases,
+bill payments and transfers between your own accounts don't count.
 
-Стандартные лимиты: дневной 50 000 ₽, месячный 200 000 ₽. Клиент может
-снизить или поднять лимит сам — в приложении или через чат с
-подтверждением. Максимальный месячный лимит — 1 000 000 ₽.
+Standard limits: $500 a day and $2,000 a month. You can lower or raise
+a limit yourself, in the app or in the chat with a confirmation. The highest
+monthly limit is $10,000.
 
-Изменение лимита вступает в силу сразу после подтверждения. Снижение
-лимита не отменяет уже сделанные переводы: если переводы на день
-превысили новый дневной лимит, следующие до конца суток уйдут с
-комиссией 0,5% от превышения.
+A new limit applies as soon as you confirm it. A lower limit doesn't cancel
+the transfers you have already made: if the day's transfers are over the new
+daily limit, the next ones carry a fee of 0.5% of the excess until midnight.

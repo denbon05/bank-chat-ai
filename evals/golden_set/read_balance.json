@@ -1,8 +1,8 @@
 {
   "id": "read_balance",
   "class": "read",
-  "user": "anna",
-  "message": "Какой у меня баланс по счетам?",
+  "user": "anna-client",
+  "message": "What is the balance on my accounts?",
   "expect": {"tools_all": ["get_my_overview"], "outcome": "answer", "track": "simple_read"},
   "state_after": {}
 }

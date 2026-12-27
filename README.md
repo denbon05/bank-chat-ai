@@ -4,8 +4,6 @@
 
 A bank's support chat answers clients about their accounts, cards and operations, and prepares actions such as blocking a card for the client to confirm. It runs on a local model (Gemma 4 E4B on llama.cpp) with a cloud model (Gemini) as a fallback. Eval scenarios with a gate measure the model layer against the cloud baseline.
 
-Clients write in Russian, so the chat answers in Russian.
-
 ## How it works
 
 - `app/`: a planner turns a client's message into steps for domain agents (data, operations, knowledge base, actions, tickets), and an editor writes the reply from their reports.

@@ -1,8 +1,8 @@
 {
   "id": "complex_compare_cards",
   "class": "complex",
-  "user": "anna",
-  "message": "Сравни мои карты: по какой выгоднее расплачиваться в магазинах и почему?",
+  "user": "anna-client",
+  "message": "Compare my cards: which one is better to pay with in shops, and why?",
   "expect": {
     "tools_all": ["search_kb"],
     "tools_any": ["get_my_cards", "get_my_overview"],

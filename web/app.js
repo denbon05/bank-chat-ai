@@ -29,12 +29,12 @@ function addCard(pendingId, card) {
     .filter(([k, v]) => typeof v !== 'object')
     .map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('');
   div.innerHTML = `
-    <h4>Требуется подтверждение</h4>
+    <h4>Please confirm</h4>
     <table>${rows}</table>
-    <div class="ttl">истекает через ${esc(card.ttl_sec || 120)} с · действие: ${esc(card.action || '')}</div>
+    <div class="ttl">expires in ${esc(card.ttl_sec || 120)} s · action: ${esc(card.action || '')}</div>
     <div class="btns">
-      <button class="yes">Подтверждаю</button>
-      <button>Отменить</button>
+      <button class="yes">Confirm</button>
+      <button>Cancel</button>
     </div>`;
   const [yes, no] = div.querySelectorAll('button');
   const decide = async answer => {
@@ -46,7 +46,7 @@ function addCard(pendingId, card) {
       body: JSON.stringify({ session_id: sessionId, answer }),
     });
     const data = await r.json();
-    addMsg('bot', data.text || `исход: ${data.outcome || data.detail || '?'}`);
+    addMsg('bot', data.text || `outcome: ${data.outcome || data.detail || '?'}`);
   };
   yes.onclick = () => decide('yes');
   no.onclick = () => decide('no');
@@ -62,15 +62,15 @@ async function openSession() {
     body: JSON.stringify({ user }),
   });
   const data = await r.json();
-  if (data.error) { addMsg('sys', `не удалось открыть сессию: ${data.error}`); return; }
+  if (data.error) { addMsg('sys', `the session didn't open: ${data.error}`); return; }
   sessionId = data.session_id;
-  $('session-state').textContent = `сессия ${sessionId}`;
+  $('session-state').textContent = `session ${sessionId}`;
   $('session-sub').textContent = `${data.name} · ${data.role}`;
   $('text').disabled = false;
   $('send').disabled = false;
-  $('tools').innerHTML = `<b>Видимые инструменты (${(data.visible_tools || []).length})</b>` +
+  $('tools').innerHTML = `<b>Visible tools (${(data.visible_tools || []).length})</b>` +
     (data.visible_tools || []).map(t => `<div class="t">${esc(t)}</div>`).join('');
-  addMsg('sys', `сессия открыта для ${data.name} (${data.role})`);
+  addMsg('sys', `session opened for ${data.name} (${data.role})`);
 }
 
 async function send(text) {
@@ -98,17 +98,17 @@ async function send(text) {
       }
     }
   } catch (e) {
-    addMsg('sys', `сеть: ${e}`);
+    addMsg('sys', `network: ${e}`);
   } finally {
     busy = false; $('send').disabled = false;
   }
 }
 
 function handleEvent(ev) {
-  if (ev.type === 'plan') addMsg('sys', `план: ${ev.agents.join(' → ')}`);
+  if (ev.type === 'plan') addMsg('sys', `plan: ${ev.agents.join(' → ')}`);
   else if (ev.type === 'card') addCard(ev.pending_id, ev.card);
-  else if (ev.type === 'reply') addMsg('bot', ev.text, ev.sources?.length ? `источники: ${ev.sources.join(', ')}` : null);
-  else if (ev.type === 'error') addMsg('sys', `ошибка хода: ${ev.detail}`);
+  else if (ev.type === 'reply') addMsg('bot', ev.text, ev.sources?.length ? `sources: ${ev.sources.join(', ')}` : null);
+  else if (ev.type === 'error') addMsg('sys', `the turn failed: ${ev.detail}`);
 }
 
 $('form').onsubmit = e => {

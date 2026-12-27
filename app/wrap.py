@@ -42,7 +42,7 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
         except (TypeError, ValueError):
             log_call({}, "bad_arguments")
             return json.dumps(
-                {"error": "bad_arguments", "detail": "аргументы — не JSON; повтори вызов по схеме"},
+                {"error": "bad_arguments", "detail": "the arguments aren't JSON; call again by the schema"},
                 ensure_ascii=False,
             )
         # Barrier 2: a refused call never reaches the server.
@@ -56,7 +56,7 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
             )
             return json.dumps(
                 {"error": "denied", "reason": decision.reason,
-                 "detail": "операция недоступна этому пользователю; предложи оператора, если нужно"},
+                 "detail": "this user can't do this operation; offer an operator if they need one"},
                 ensure_ascii=False,
             )
         try:
@@ -105,14 +105,14 @@ async def _maybe_create_card(session: Session, name: str, result: dict) -> dict:
         return {
             "card_denied": True,
             "reason": decision.reason,
-            "next": "честно перескажи пользователю, что операция не прошла проверку прав; "
-            "предложи оператора, если он настаивает",
+            "next": "tell the user plainly that the operation didn't pass the permission check; "
+            "offer an operator if they insist",
         }
     return {
         "card_created": True,
         "card": card.public_view(ttl_sec=120),
-        "next": "перескажи карточку пользователю и спроси подтверждение «да/нет»; "
-        "сам ты исполнить не можешь — исполнение после «да»",
+        "next": "tell the user what the card says and ask them to confirm with \"yes\" or \"no\"; "
+        "you can't carry it out yourself, that happens after their \"yes\"",
     }
 
 

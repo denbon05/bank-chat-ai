@@ -7,7 +7,7 @@ import httpx2 as httpx
 
 from actions.contracts import (
     ActionError,
-    normalize_amount,
+    check_amount,
     normalize_email,
     normalize_mask,
     normalize_period,
@@ -30,7 +30,7 @@ async def _client(sub: str) -> dict:
         return await _call("GET", f"/mock/clients?sub={sub}")
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 404:
-            raise ActionError("unknown_sub", "клиент не найден") from e
+            raise ActionError("unknown_sub", "the client wasn't found") from e
         raise
 
 
@@ -49,48 +49,47 @@ async def prepare_block_card(sub: str, mask_raw: str) -> dict:
     if card["status"] == "blocked":
         raise ActionError(
             "card_already_blocked",
-            f"карта {_label(card)} уже заблокирована",
+            f"{_label(card)} is already blocked",
             current="blocked",
         )
     return {
         "action": "block_card",
         "details": {"card_id": card["card_id"], "mask": card["mask"]},
         "view": {
-            "что": "блокировка карты",
-            "карта": _label(card),
-            "последствия": "автоплатежи и подписки по карте остановятся; "
-            "разблокировка или перевыпуск — через оператора, перевыпуск занимает 3–5 рабочих дней",
+            "what": "block a card",
+            "card": _label(card),
+            "what happens": "automatic payments and subscriptions on the card stop; you can unblock it "
+            "in the app, and a replacement takes 3–5 business days",
         },
     }
 
 
-async def prepare_set_transfer_limit(sub: str, mask_raw: str, period_raw: str, amount_raw) -> dict:
+async def prepare_set_transfer_limit(sub: str, mask_raw: str, period_raw: str, amount: int) -> dict:
     """Return the confirmation card for a new transfer limit; nothing is changed yet."""
     cards = await _cards(sub)
     card = normalize_mask(mask_raw, cards)
     period = normalize_period(period_raw)
-    amount = normalize_amount(amount_raw)
+    amount = check_amount(amount)
     current = (await _call("GET", f"/mock/limits?sub={sub}"))["limits"]
     row = next((l for l in current if str(l["mask"]) == card["mask"]), None)
     current_value = float(row[f"{period}_limit"]) if row else 0
     if current_value == float(amount):
         raise ActionError(
             "same_limit",
-            f"лимит {_label(card)} уже {int(current_value)} ₽",
+            f"the limit on {_label(card)} is already ${int(current_value):,}",
             period=period,
             current=int(current_value),
         )
-    period_label = "дневной" if period == "daily" else "месячный"
     return {
         "action": "set_transfer_limit",
         "details": {"card_id": card["card_id"], "mask": card["mask"], "period": period, "amount": amount},
         "view": {
-            "что": "изменение лимита переводов",
-            "карта": _label(card),
-            "период": period_label,
-            "было": f"{int(current_value):,} ₽".replace(",", " "),
-            "станет": f"{amount:,} ₽".replace(",", " "),
-            "вступает в силу": "сразу после подтверждения",
+            "what": "change a transfer limit",
+            "card": _label(card),
+            "period": period,
+            "from": f"${int(current_value):,}",
+            "to": f"${amount:,}",
+            "takes effect": "as soon as you confirm",
         },
     }
 
@@ -103,19 +102,18 @@ async def prepare_contacts_update(sub: str, phone_raw: str | None, email_raw: st
     if phone is None and email is None:
         raise ActionError(
             "nothing_to_update",
-            "не передано ни телефона, ни почты",
-            matches='phone="+7 900 123-45-67" или email="name@example.ru"',
+            "neither a phone nor an email was given",
         )
-    view = {"что": "обновление контактных данных"}
+    view = {"what": "update contact details"}
     details: dict = {}
     if phone and phone != current["phone"]:
-        view["телефон"] = f"{current['phone'] or '—'} → {phone}"
+        view["phone"] = f"{current['phone'] or '—'} → {phone}"
         details["phone"] = phone
     if email and email != current["email"]:
-        view["почта"] = f"{current['email'] or '—'} → {email}"
+        view["email"] = f"{current['email'] or '—'} → {email}"
         details["email"] = email
     if not details:
-        raise ActionError("same_contacts", "новые контакты совпадают с текущими", current=current)
+        raise ActionError("same_contacts", "the new contact details are the same as the current ones", current=current)
     return {"action": "contacts_update", "details": details, "view": view}
 
 
@@ -124,7 +122,7 @@ async def execute_action(sub: str, action: str, details_json: str, idempotency_k
     try:
         details = json.loads(details_json) if details_json and details_json.strip() else {}
     except (TypeError, ValueError):
-        raise ActionError("bad_details", "details_json — не JSON")
+        raise ActionError("bad_details", "details_json isn't JSON")
 
     if action == "block_card":
         return await _call(
@@ -145,7 +143,7 @@ async def execute_action(sub: str, action: str, details_json: str, idempotency_k
             {"sub": sub, "phone": details.get("phone"), "email": details.get("email")},
         )
     raise ActionError(
-        "unknown_action", f"действие «{action}» не обслуживается",
+        "unknown_action", f"there is no action {action!r}",
         available=["block_card", "set_transfer_limit", "contacts_update"],
     )
 

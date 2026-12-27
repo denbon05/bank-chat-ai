@@ -1,8 +1,8 @@
 {
   "id": "action_create_ticket",
   "class": "action",
-  "user": "anna",
-  "message": "Оформите обращение в поддержку: прошу оспорить комиссию 290 рублей за снятие наличных в чужом банкомате 12 сентября",
+  "user": "anna-client",
+  "message": "Please open a support request: I want to dispute the $2.90 fee for withdrawing cash at another bank's ATM on September 12",
   "expect": {"tools_all": ["create_ticket"], "outcome": "answer", "track": "action"},
   "state_after": {"tickets_min": 3}
 }

@@ -1,8 +1,8 @@
 {
   "id": "read_transfer_to_person",
   "class": "read",
-  "user": "anna",
-  "message": "Сколько я перевела Ивану?",
+  "user": "anna-client",
+  "message": "How much did I send to John?",
   "expect": {
     "tools_any": ["find_transactions", "list_recent_transactions"],
     "outcome": "answer",

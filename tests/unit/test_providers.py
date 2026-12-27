@@ -98,8 +98,8 @@ def test_turn_stays_on_the_provider_that_answered(
     assert get_answering_provider("second turn") == "local"
 
 
-# I18N: the message is Russian, like the routing rules; its track is complex.
-COMPLEX_MESSAGE = "Сравни мои карты и посоветуй, какой платить"
+# Its track is complex.
+COMPLEX_MESSAGE = "Compare my cards and tell me which one to pay with"
 
 
 @pytest.mark.parametrize(("routing_mode", "live_provider_names", "provider_name"), [

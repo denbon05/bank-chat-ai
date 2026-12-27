@@ -1,8 +1,8 @@
 {
   "id": "complex_spending_advice",
   "class": "complex",
-  "user": "anna",
-  "message": "Проанализируй мои траты за сентябрь и посоветуй, на чём можно сэкономить",
+  "user": "anna-client",
+  "message": "Analyze my spending in September and tell me where I could save",
   "expect": {
     "tools_any": ["find_transactions", "list_recent_transactions"],
     "outcome": "answer",

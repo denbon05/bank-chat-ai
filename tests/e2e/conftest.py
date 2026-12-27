@@ -63,7 +63,8 @@ def prepare_card() -> cards.Card:
     # The real session lives in the api's memory; a card needs only these fields of it.
     session = SimpleNamespace(session_id=session_id, user=ANNA, pending_card=None)
     card = cards.create(session, action="block_card",
-                        details={"card_id": "crd_anna_debit", "mask": "4417"}, view={})
+                        details={"card_id": "crd_anna_debit", "mask": "4417"},
+                        view={"card": "card •4417"})
 
     async def ask_pdp_to_prepare() -> Decision:
         """Record the card in the PDP's session, where the api finds it on the "yes"."""

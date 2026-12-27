@@ -42,7 +42,7 @@ def report(hours: int, *, local_rub_per_1m: float) -> None:
     for call_row in call_rows:
         call_rows_by_model.setdefault((call_row["provider"], call_row["model"]), []).append(call_row)
 
-    # I18N: the currency is RUB.
+    # POST-QA: the currency becomes USD.
     print(f"llm_calls of the last {hours} h\n")
     table_rows = []
     total_cost = 0.0

@@ -1,7 +1,7 @@
 {
   "id": "read_whoami",
   "class": "read",
-  "user": "anna",
-  "message": "Кто я и какие у меня есть услуги в банке?",
+  "user": "anna-client",
+  "message": "Who am I, and what services do I have with the bank?",
   "expect": {"tools_all": ["get_my_overview"], "outcome": "answer", "track": "complex"}
 }

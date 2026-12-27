@@ -1,9 +1,9 @@
-# Объяснение списания: операция + правило комиссии + источник.
+# Explaining a charge: the transaction, the fee rule and the source.
 name: 30_explain_charge
-user: anna
+user: anna-client
 turns:
-  - say: почему списали 590 рублей за обслуживание карты?
+  - say: why was I charged a $5.90 card fee?
     expect:
       plan_has: [ops, kb]
-      reply_contains: ["590", "источник"]
+      reply_contains: ["5.9", "source"]
       card: false

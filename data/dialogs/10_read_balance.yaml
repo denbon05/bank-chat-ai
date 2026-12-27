@@ -1,9 +1,9 @@
-# Чтение: баланс по счетам через агента данных.
+# A read: the balances, through the data agent.
 name: 10_read_balance
-user: anna
+user: anna-client
 turns:
-  - say: какой у меня баланс по счетам?
+  - say: what is the balance on my accounts?
     expect:
       plan_has: [data]
-      reply_contains: ["счет"]
+      reply_contains: ["account"]
       card: false

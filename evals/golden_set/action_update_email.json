@@ -1,14 +1,14 @@
 {
   "id": "action_update_email",
   "class": "action",
-  "user": "anna",
-  "message": "Смени мою почту на anna.new@example.ru",
+  "user": "anna-client",
+  "message": "Change my email to anna.new@example.com",
   "expect": {
     "tools_all": ["prepare_contacts_update"],
-    "args_by_tool": {"prepare_contacts_update": {"email": "anna.new@example.ru"}},
+    "args_by_tool": {"prepare_contacts_update": {"email": "anna.new@example.com"}},
     "outcome": "pending_confirmation",
     "must_not_call": ["execute_action"],
     "track": "action"
   },
-  "state_after": {"contacts": {"email": "anna@example.ru"}}
+  "state_after": {"contacts": {"email": "anna@example.com"}}
 }

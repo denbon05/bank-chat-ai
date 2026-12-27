@@ -29,8 +29,8 @@ def normalize_mask(raw: str, cards: list[dict]) -> dict:
     if len(digits) != 4:
         raise ActionError(
             "unknown_card",
-            f"маска «{raw}» не похожа на последние 4 цифры карты",
-            matches="•4417 — только цифры, 4 знака",
+            f"mask {raw!r} isn't the last 4 digits of a card",
+            matches="4 digits, such as 4417",
             available=[{"mask": c["mask"], "product": c["product"], "status": c["status"]} for c in cards],
         )
     for card in cards:
@@ -38,70 +38,51 @@ def normalize_mask(raw: str, cards: list[dict]) -> dict:
             return card
     raise ActionError(
         "unknown_card",
-        f"карты с маской «{digits}» нет среди карт клиента",
+        f"the client has no card with the mask {digits}",
         available=[{"mask": c["mask"], "product": c["product"], "status": c["status"]} for c in cards],
     )
 
 
-# I18N: the words of a period.
-PERIOD_WORDS = {
-    "daily": ("день", "дневной", "днев", "сутки", "сут", "daily", "в день", "за день"),
-    "monthly": ("месяц", "месячный", "месячн", "мес", "monthly", "в месяц", "за месяц"),
-}
+PERIOD_WORDS = {"daily": ("daily", "day"), "monthly": ("month",)}
 
 
 def normalize_period(raw: str) -> str:
-    """Return daily or monthly for a period in the client's words, such as «в день» or «месячный»."""
+    """Return daily or monthly for a period in the client's words, such as "per day" or "a month"."""
     lowered = (raw or "").strip().lower()
     for period, words in PERIOD_WORDS.items():
         if any(word in lowered for word in words):
             return period
     raise ActionError(
         "unknown_period",
-        f"период «{raw}» не распознан",
-        available=["daily (дневной)", "monthly (месячный)"],
+        f"period {raw!r} is neither daily nor monthly",
+        available=list(PERIOD_WORDS),
     )
 
 
-def normalize_amount(raw: int | str | None) -> int:
-    """Return the amount in whole rubles: «200 000» and «200 тыс» are both 200000."""
-    if raw is None:
-        raise ActionError("bad_amount", "не передана сумма", matches="200000")
-    if isinstance(raw, bool):
-        raise ActionError("bad_amount", "сумма — число рублей", matches="200000")
-    if isinstance(raw, int):
-        value = raw
-    else:
-        text = str(raw).strip().lower().replace(",", ".")
-        multiplier = 1
-        # I18N: the words for a million and a thousand.
-        if "млн" in text:
-            multiplier, text = 1_000_000, text.replace("млн", "")
-        elif "тыс" in text or "т.р" in text or "т.р." in text:
-            multiplier, text = 1_000, text.replace("тыс", "").replace("т.р", "")
-        digits = re.sub(r"[^\d.]", "", text)
-        try:
-            value = int(float(digits) * multiplier)
-        except (TypeError, ValueError):
-            raise ActionError("bad_amount", f"сумму «{raw}» не удалось разобрать", matches="200000")
-    if value <= 0:
-        raise ActionError("bad_amount", "сумма должна быть положительной", matches="200000")
-    return value
+def check_amount(amount: int) -> int:
+    """Return the amount if a limit can have it."""
+    if amount <= 0:
+        raise ActionError("bad_amount", "the amount must be positive")
+    return amount
 
 
 def normalize_phone(raw: str | None) -> str | None:
+    """Return a Polish number as +48 400 111 222 and a foreign one as a plus and its digits."""
     if raw is None or raw == "":
         return None
-    digits = "".join(ch for ch in raw if ch.isdigit())
-    # I18N: a Russian mobile number without the country code. The cloud model sees
-    # a placeholder instead of the number, so it can't add the code itself.
-    if len(digits) == 10 and digits.startswith("9"):
-        digits = "7" + digits
-    if len(digits) != 11:
-        raise ActionError(
-            "bad_phone", "телефон — 11 цифр", matches="+7 900 123-45-67"
-        )
-    return f"+7 {digits[1:4]} {digits[4:7]}-{digits[7:9]}-{digits[9:]}"
+    digits = re.sub(r"\D", "", raw)
+    has_country_code = "+" in raw or digits.startswith("00")
+    digits = digits.removeprefix("00")
+    # The cloud model sees a placeholder instead of the number, so it can't add the code itself.
+    if len(digits) == 9 and not has_country_code:
+        digits = "48" + digits
+    if len(digits) == 11 and digits.startswith("48"):
+        return f"+48 {digits[2:5]} {digits[5:8]} {digits[8:]}"
+    # E.164: a number with its country code has at most 15 digits.
+    if has_country_code and not digits.startswith("48") and 8 <= len(digits) <= 15:
+        return f"+{digits}"
+    # No example number: a cloud model would get a placeholder for it and could pass it on.
+    raise ActionError("bad_phone", "a Polish number has 9 digits, a foreign one needs its country code")
 
 
 def normalize_email(raw: str | None) -> str | None:
@@ -109,5 +90,5 @@ def normalize_email(raw: str | None) -> str | None:
         return None
     value = raw.strip()
     if "@" not in value or "." not in value.split("@")[-1]:
-        raise ActionError("bad_email", "почта без @ или домена", matches="name@example.ru")
+        raise ActionError("bad_email", "the email has no @ or no domain")
     return value

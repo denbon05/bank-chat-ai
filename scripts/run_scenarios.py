@@ -11,17 +11,11 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from core.text import normalize_for_matching
 from evals import stack_client
 
 DIALOGS = ROOT / "data" / "dialogs"
 RESULTS: list[tuple[str, bool, str]] = []
-
-
-def fold_for_match(text: str) -> str:
-    """Lowercases the text and turns «ё» into «е»."""
-    # A model writes «счёт» or «счет» at random; both must match the expectation.
-    # I18N: English needs only the lowercase.
-    return text.lower().replace("ё", "е")
 
 
 async def check_expectations(http_client: httpx.AsyncClient, scenario_user: str, turn: dict,
@@ -32,22 +26,22 @@ async def check_expectations(http_client: httpx.AsyncClient, scenario_user: str,
     default_sub = stack_client.sub_of(scenario_user)
     plan_events = [e for e in turn_events if e.get("type") == "plan"]
     cards = [e for e in turn_events if e.get("type") == "card"]
-    text = stack_client.reply_text(turn_events)
+    text = normalize_for_matching(stack_client.reply_text(turn_events))
 
     for token in expect.get("plan_has", []) or []:
         if not any(token in a for e in plan_events for a in e.get("agents", [])):
-            return False, f"no «{token}» in the plan"
+            return False, f'no "{token}" in the plan'
     if "card" in expect:
         if expect["card"] and not cards:
             return False, "expected a card, got none"
         if not expect["card"] and cards:
             return False, "expected no card, got one"
     for needle in expect.get("reply_contains", []) or []:
-        if fold_for_match(needle) not in fold_for_match(text):
-            return False, f"no «{needle}» in the reply: {text[:120]}"
+        if normalize_for_matching(needle) not in text:
+            return False, f'no "{needle}" in the reply: {text[:120]}'
     for needle in expect.get("reply_not_contains", []) or []:
-        if fold_for_match(needle) in fold_for_match(text):
-            return False, f"«{needle}» must not be in the reply"
+        if normalize_for_matching(needle) in text:
+            return False, f'"{needle}" must not be in the reply'
 
     state = expect.get("state", {}) or {}
     if "card_status" in state:
@@ -102,7 +96,7 @@ async def run_scenario(http_client: httpx.AsyncClient, path: Path) -> None:
         events = await stack_client.chat_turn(http_client, session_id, turn["say"])
         ok, why = await check_expectations(http_client, scenario["user"], turn, events)
         if not ok:
-            RESULTS.append((name, False, f"turn «{turn['say'][:40]}»: {why}"))
+            RESULTS.append((name, False, f'turn "{turn["say"][:40]}": {why}'))
             return
 
     RESULTS.append((name, True, ""))

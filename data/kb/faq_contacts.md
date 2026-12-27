@@ -1,14 +1,15 @@
-# Контактные данные: как обновить и зачем
+# Contact details: how to update them and why
 
-В профиле клиента хранятся телефон и почта: на них приходят коды
-подтверждения, уведомления об операциях и решения по обращениям.
-Устаревший телефон — самая частая причина, почему не приходят коды.
+Your profile holds your phone number and your email. Confirmation codes,
+transaction alerts and answers to your requests go there. An old phone
+number is the most common reason why codes don't arrive.
 
-Обновить контакты можно в приложении (профиль → контактные данные) или
-через чат: ассистент покажет, что именно изменится, и попросит
-подтверждение. Телефон — 11 цифр, почта — в стандартном формате.
+You can update your contact details in the app (Profile → Contact details)
+or in the chat: the assistant shows what will change and asks you to
+confirm. A Polish number has nine digits, a foreign one needs its country
+code.
 
-После смены телефона коды подтверждения приходят уже на новый номер.
-Старый номер отвязывается сразу. Если доступ к старому номеру потерян,
-а новый не привязан — обновление только через оператора с проверкой
-личности.
+After the change, confirmation codes go to the new number, and the old one
+is unlinked at once. If you have lost access to the old number and haven't
+linked a new one, only an operator can update it, after checking your
+identity.

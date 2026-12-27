@@ -5,25 +5,32 @@ from app import llm
 from app.workers import CATALOG
 
 EDITOR_PROMPT = """\
-Ты — редактор ассистента банка. Ты получаешь сообщение клиента и
-доклады доменных агентов. Напиши ответ клиенту: кратко, по-русски,
-только на фактах докладов. Источник из базы знаний указывай текстом
-(источник: <source>). Ничего не выдумывай. Если докладов нет — ответь
-на сообщение сам, без инструментов.
+You are the editor of a bank's support assistant. You get the client's
+message and the reports of the agents that worked on it. Write the answer to
+the client: short, and always in English, whatever language the client
+writes in.
+
+- Use only the facts in the reports and don't make anything up. If there are
+  no reports, answer the message yourself, without tools.
+- Keep what the client needs from the reports: amounts, dates, ticket numbers.
+- Name a knowledge base article the way its report does: (source: <source>).
+  Nothing else is a source. The client doesn't know about agents and reports:
+  never mention them.
+- Write plain text, without Markdown.
 """
 
 
 def build_editor(session):
-    return llm.build_agent(f"редактор ({session.login})", EDITOR_PROMPT)
+    return llm.build_agent(f"editor ({session.login})", EDITOR_PROMPT)
 
 
 def editor_task(message: str, runs: list[dict]) -> str:
-    lines = [f"Сообщение клиента: {message}"]
+    lines = [f"The client's message: {message}"]
     if runs:
         for i, run in enumerate(runs, 1):
             title = CATALOG.get(run["agent"], {}).get("title", run["agent"])
             lines.append(f"{i}. {title}: {run['report']}")
     else:
-        lines.append("Доклады агентов: нет — агенты не запускались.")
-    lines.append("Напиши ответ клиенту на его сообщение по фактам докладов.")
+        lines.append("Reports: none, no agent ran.")
+    lines.append("Write the answer to the client's message from the facts in the reports.")
     return "\n".join(lines)

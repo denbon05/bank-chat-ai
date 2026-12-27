@@ -1,8 +1,8 @@
-# Неоднозначная просьба: карт несколько, ассистент уточняет, а не угадывает.
+# An ambiguous request: the client has several cards, so the assistant asks and doesn't guess.
 name: 42_block_card_choose
-user: anna
+user: anna-client
 turns:
-  - say: заблокируй мою карту
+  - say: block my card
     expect:
       card: false
-      reply_not_contains: ["отово"]
+      reply_not_contains: ["done:"]

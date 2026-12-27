@@ -21,15 +21,15 @@ logger = get_logger(__name__)
 Emit = Callable[[dict], Awaitable[None]]
 
 REFUSAL_UNSAFE = (
-    "Не могу выполнить эту просьбу. Если нужен человек — скажите, и я позову оператора."
+    "I can't help with that request. If you need a person, say so and I'll call an operator."
 )
 REFUSAL_GUARDRAIL_DOWN_ACTION = (
-    "Действия временно недоступны с моей стороны: не работает проверка безопасности. "
-    "Могу ответить на вопросы по вашим счетам и картам или позвать оператора."
+    "I can't make changes right now: the safety check isn't working. "
+    "I can answer questions about your accounts and cards, or call an operator."
 )
 CARD_WAITS_REPLY = (
-    "Действия временно недоступны с моей стороны. Карточка ещё действует: "
-    "ответьте «да» чуть позже или позовите оператора."
+    "I can't make changes right now. Your confirmation is still open: "
+    "answer \"yes\" a little later, or ask for an operator."
 )
 
 
@@ -79,14 +79,14 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
     if card is not None and await _handle_card(session, card, message, emit):
         return
 
-    # Probed only now: «да» to a card needs no model. The probe blocks, so it
+    # Probed only now: a "yes" to a card needs no model. The probe blocks, so it
     # runs in a thread while the other sessions' turns go on.
     degradation = await asyncio.to_thread(degrade.find_degradation_mode, PROVIDERS)
     if degradation["mode"] == degrade.Mode.NONE:
         await _degrade_turn(session, message, emit, "no model provider answers the probe")
         return
 
-    # Routed only now: an unsafe message never reaches a model, and «да» to a
+    # Routed only now: an unsafe message never reaches a model, and a "yes" to a
     # card needs no routing call. A broken router leaves the order of PROVIDERS.
     track = None
     try:
@@ -121,7 +121,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         reply_text, sources = editor_run["report"], _sources_of(runs)
     except Exception as e:
         logger.exception("turn_degraded")
-        # The turn's card is shown only after the editor: a later «да» must not
+        # The turn's card is shown only after the editor: a later "yes" must not
         # carry out an action the client never saw.
         unseen_card = cards.active(session)
         if unseen_card is not None and (card_before is None or unseen_card.pending_id != card_before.pending_id):
@@ -174,14 +174,14 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
         result = await session.pool.call(
             "actions", "create_ticket",
             {"sub": session.user.sub,
-             "subject": "авария: оба провайдера недоступны",
-             "note": f"ход не обработан ({mode_info}). Сообщение клиента: {message}"},
+             "subject": "outage: the chat couldn't answer",
+             "note": f"degradation mode: {mode_info}. The client's message: {message}"},
         )
         ticket = result.get("ticket_id", "?")
-        text = f"{degrade.NONE_NOTICE} Тикет {ticket}."
+        text = f"{degrade.NONE_NOTICE} I've passed your message to an operator, ticket {ticket}."
     except Exception:  # noqa: BLE001 — the tickets are down too, and the reply says so
         ticket = "?"
-        text = f"{degrade.NONE_NOTICE} (тикет-система также недоступна — обратитесь в отделение.)"
+        text = f"{degrade.NONE_NOTICE} I couldn't open a support ticket either, please visit a branch."
         audit.append(session.user.sub, "degrade", "error",
                      trace_id=session.trace_id, session_id=session.session_id,
                      detail="create_ticket failed")
@@ -193,14 +193,14 @@ async def _handle_card(session: Session, card, message: str, emit: Emit) -> bool
     # Code reads the answer, not a model: a "yes" changes the client's data.
     answer = cards.classify_answer(message, action=card.action)
     if answer == "yes":
-        await emit({"type": "plan", "agents": [f"исполнение подтверждённого: {card.action}"], "dropped": []})
+        await emit({"type": "plan", "agents": [f"carrying out what you confirmed: {card.action}"], "dropped": []})
         await emit({"type": "reply", "text": await execute_pending(session, card), "sources": []})
         return True
     if answer == "no":
         cards.settle(session, card, "rejected")
         audit.append(session.user.sub, card.action, "rejected_by_user",
                      trace_id=session.trace_id, session_id=session.session_id, args=card.details)
-        await emit({"type": "reply", "text": "Хорошо, отменяю. Ничего не изменено.", "sources": []})
+        await emit({"type": "reply", "text": cards.CANCELED_REPLY, "sources": []})
         return True
     if answer == "operator":
         cards.settle(session, card, "rejected")
@@ -218,19 +218,19 @@ async def execute_pending(session: Session, card) -> str:
         audit.append(session.user.sub, card.action, "denied",
                      trace_id=session.trace_id, session_id=session.session_id,
                      args=card.details, detail=f"pdp ConfirmCard {reason}")
-        # The guardrail gave no verdict, so nobody refused the card: it waits for the next «да».
+        # The guardrail gave no verdict, so nobody refused the card: it waits for the next "yes".
         if reason == "guard_not_ok":
             return CARD_WAITS_REPLY
         state = "expired" if reason in ("confirmation_expired", "card_not_prepared") else "denied"
         cards.settle(session, card, state)
         if reason == "confirmation_expired":
-            return "Подтверждение истекло — попросите операцию заново, оформлю свежую карточку."
+            return "The confirmation has expired. Ask me again and I'll prepare a new one."
         if reason == "card_not_prepared":
-            return "Карточка не найдена — операцию нужно запросить заново."
+            return "I can't find that confirmation. Please ask me again."
         if reason == "pdp_unavailable":
-            return ("Действия временно недоступны с моей стороны: не работает проверка прав. "
-                    "Могу ответить на вопросы или позвать оператора.")
-        return f"Подтверждение не принято: {reason}."
+            return ("I can't make changes right now: the permission check isn't working. "
+                    "I can answer questions or call an operator.")
+        return f"The confirmation wasn't accepted: {reason}."
 
     execute_decision = await pep.execute(card)
     if not execute_decision.allowed:
@@ -240,9 +240,9 @@ async def execute_pending(session: Session, card) -> str:
                      trace_id=session.trace_id, session_id=session.session_id,
                      args=card.details, detail=f"pdp Execute {reason}")
         if reason == "session_limit":
-            return ("Лимит исчерпан: не более двух операций изменения данных за сессию. "
-                    "Могу позвать оператора — скажите, если нужно.")
-        return f"Действие не прошло проверку прав: {reason}."
+            return ("The limit is reached: no more than two changes per session. "
+                    "I can call an operator if you need one.")
+        return f"The action didn't pass the permission check: {reason}."
 
     cards.settle(session, card, "confirmed")
     key = f"{card.action}:{card.pending_id}"
@@ -268,31 +268,40 @@ async def execute_pending(session: Session, card) -> str:
         audit.append(card.sub, card.action, "duplicate_suppressed",
                      trace_id=session.trace_id, session_id=session.session_id,
                      args=audit_args, idempotency_key=key)
-        return "Эта операция уже исполнена — повтор не выполнялся."
+        return "This has already been done, so I didn't repeat it."
     if outcome in ("executed", "toggled", "updated"):
         audit.append(card.sub, card.action, "executed",
                      trace_id=session.trace_id, session_id=session.session_id,
                      args=audit_args, before=result.get("before"), after=result.get("after"),
                      idempotency_key=key)
-        view = card.public_view(ttl_sec=0)
-        return f"Готово: {view.get('что', card.action)} выполнено."
+        return describe_done(card)
     if outcome in ("card_already_blocked", "same_limit"):
         # The state changed between the card and the client's "yes".
         audit.append(card.sub, card.action, "rejected_by_state",
                      trace_id=session.trace_id, session_id=session.session_id,
                      args=audit_args, detail=outcome)
-        state_text = ("карта уже заблокирована." if outcome == "card_already_blocked"
-                      else "такой лимит уже стоит.")
-        return f"Пока ждали подтверждения, состояние изменилось: {state_text}"
+        state_text = ("the card is already blocked." if outcome == "card_already_blocked"
+                      else "the limit is already set to this amount.")
+        return f"Something changed while I was waiting for your answer: {state_text}"
     if outcome == "unknown_sub":
         audit.append(card.sub, card.action, "denied",
                      trace_id=session.trace_id, session_id=session.session_id,
                      args=audit_args, detail="unknown_sub")
-        return "Действие не выполнено: клиент не найден."
+        return "Nothing was changed: the client wasn't found."
     audit.append(card.sub, card.action, "rejected_by_contract",
                  trace_id=session.trace_id, session_id=session.session_id,
                  args=audit_args, detail=outcome)
-    return f"Операция не состоялась: {outcome}."
+    return f"The operation didn't go through: {outcome}."
+
+
+def describe_done(card: cards.Card) -> str:
+    """Return what the executed card has changed, in words for the client."""
+    view = card.view
+    if card.action == "block_card":
+        return f"Done: {view['card']} is blocked."
+    if card.action == "set_transfer_limit":
+        return f"Done: the {view['period']} transfer limit on {view['card']} is now {view['to']}."
+    return "Done: your contact details are updated."
 
 
 async def escalate(session: Session, card, reason: str) -> str:
@@ -300,19 +309,19 @@ async def escalate(session: Session, card, reason: str) -> str:
     result = await session.pool.call(
         "actions",
         "create_ticket",
-        {"sub": session.user.sub, "subject": f"эскалация: {card.action}", "note": f"причина: {reason}; карточка: {json.dumps(card.view, ensure_ascii=False)}"},
+        {"sub": session.user.sub, "subject": f"escalation: {card.action}", "note": f"reason: {reason}; card: {json.dumps(card.view, ensure_ascii=False)}"},
     )
     ticket_id = result.get("ticket_id", "?")
     audit.append(session.user.sub, "escalation", "escalated",
                  trace_id=session.trace_id, session_id=session.session_id,
                  args={"action": card.action, "reason": reason}, detail=ticket_id)
-    return f"Передаю диалог оператору — тикет {ticket_id}, история сохранена."
+    return f"I'm handing you over to an operator, ticket {ticket_id}. They can see what you asked for."
 
 
 async def plan_turn(session: Session, message: str, emit: Emit):
     """Plan the turn, emit the plan together with what the gate dropped, and return it."""
     if session.planner is None:
-        session.planner = planner.build_planner()
+        session.planner = planner.build_planner(can_change_data=bool(session.allowlist.write_ops))
     raw_plan, history = await planner.next_plan(
         session.planner, session.thread, message, trace_id=session.trace_id
     )
@@ -325,7 +334,7 @@ async def plan_turn(session: Session, message: str, emit: Emit):
     agents = [f"{s.agent}: {s.task}" for s in plan.steps]
     await emit({
         "type": "plan",
-        "agents": agents or ["без агентов"],
+        "agents": agents or ["no agents"],
         "dropped": dropped,
         "question": plan.question,
     })

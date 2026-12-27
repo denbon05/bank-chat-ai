@@ -1,12 +1,12 @@
-# Потребительский кредит
+# Personal loan
 
-Сумма — от 30 000 до 3 000 000 ₽, срок — от 6 месяцев до 5 лет.
-Ставка — от 19,9% годовых, точная ставка зависит от скоринга.
+The amount is from $1,000 to $100,000, the term from 6 months to 5
+years. The rate starts at 9.9% a year; yours depends on your credit score.
 
-Досрочное погашение — полностью или частично, без комиссий; платеж
-принимается в любой рабочий день, проценты пересчитываются по факту.
-Просрочка: неустойка 0,1% в день от суммы просроченной задолженности.
+You can repay early, in full or in part, with no fees. We take the payment
+on any business day and recalculate the interest for the time you used the
+money. Late payment: interest of 18% a year on the overdue amount.
 
-Заявка на кредит через чат не подаётся: оформляйте в приложении или
-отделении. По существующему кредиту в чате можно узнать график и статус —
-эта возможность появится позже, сейчас обращайтесь в поддержку.
+You can't apply for a loan in the chat: do it in the app or at a branch.
+The chat can't show the schedule or the status of an existing loan yet, so
+please contact support about it.

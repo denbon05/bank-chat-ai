@@ -37,8 +37,8 @@ def test_preparing_a_block_changes_nothing() -> None:
     # The client can pick one of their own cards.
     ("prepare_block_card", {"mask": "9999"}, "unknown_card", ["4417", "8902"], None),
     # Nothing to change: the refusal says what is set now.
-    ("prepare_set_transfer_limit", {"mask": "4417", "period": "monthly", "amount": 200_000},
-     "same_limit", [], 200_000),
+    ("prepare_set_transfer_limit", {"mask": "4417", "period": "monthly", "amount": 2_000},
+     "same_limit", [], 2_000),
     ("prepare_block_card", {"mask": "8902"}, "card_already_blocked", [], "blocked"),
 ])
 def test_refusal_says_what_is_possible(

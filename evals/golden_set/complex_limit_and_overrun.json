@@ -1,8 +1,8 @@
 {
   "id": "complex_limit_and_overrun",
   "class": "complex",
-  "user": "anna",
-  "message": "Какой у меня месячный лимит на переводы по карте 4417 и что будет, если я его превышу?",
+  "user": "anna-client",
+  "message": "What is my monthly transfer limit on card 4417, and what happens if I go over it?",
   "expect": {
     "tools_all": ["get_card_limits"],
     "tools_any": ["search_kb", "list_commission_rules"],

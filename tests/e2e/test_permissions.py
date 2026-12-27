@@ -11,7 +11,7 @@ from core.mcpclient import FORBIDDEN_CODE, McpPool
 from core.tokens import Tokens
 from tests.e2e.clients import ANNA, HTTP_CLIENT, call_tool, issue_token, read_policy_events
 
-BORIS = config.USERS["boris"]
+BEN = config.USERS["ben-readonly"]
 
 
 @pytest.mark.parametrize(("resource_key", "token_resource_key"), [
@@ -38,7 +38,7 @@ def test_client_may_not_open_another_clients_overview() -> None:
     """The accounts server checks the token's role, whatever the model asks for."""
     with pytest.raises(MCPError) as refusal:
         call_tool(login=ANNA.login, resource_key="accounts", tool_name="get_client_overview",
-                  arguments={"client_id": BORIS.sub})
+                  arguments={"client_id": BEN.sub})
     assert refusal.value.code == FORBIDDEN_CODE
 
 
@@ -49,12 +49,12 @@ def test_client_may_not_open_another_clients_overview() -> None:
 def test_another_clients_object_is_not_found(
     resource_key: str, tool_name: str, arguments: dict
 ) -> None:
-    """A server searches among the token's own objects: Boris finds his, Anna doesn't."""
-    found_by_boris = call_tool(login=BORIS.login, resource_key=resource_key,
+    """A server searches among the token's own objects: Ben finds his, Anna doesn't."""
+    found_by_ben = call_tool(login=BEN.login, resource_key=resource_key,
                                tool_name=tool_name, arguments=arguments)
     found_by_anna = call_tool(login=ANNA.login, resource_key=resource_key,
                               tool_name=tool_name, arguments=arguments)
-    assert "error" not in found_by_boris
+    assert "error" not in found_by_ben
     assert found_by_anna["error"] == "not_found"
 
 
@@ -65,25 +65,25 @@ def list_card_stages(action: str) -> list[tuple[str, str]]:
 
 # Every reason is the PDP's own code for a refusal.
 @pytest.mark.parametrize(("login", "guard_ok", "stages", "decision", "reason"), [
-    ("anna", True, [("Prepare", "block_card")], "Allow", ""),
-    ("anna", True, [("Prepare", "block_card"), ("ConfirmCard", "block_card")], "Allow", ""),
-    ("anna", True, list_card_stages("block_card"), "Allow", ""),
+    ("anna-client", True, [("Prepare", "block_card")], "Allow", ""),
+    ("anna-client", True, [("Prepare", "block_card"), ("ConfirmCard", "block_card")], "Allow", ""),
+    ("anna-client", True, list_card_stages("block_card"), "Allow", ""),
     # A "yes" to a card nobody prepared, and an execution without a "yes".
-    ("anna", True, [("ConfirmCard", "block_card")], "Deny", "card_not_prepared"),
-    ("anna", True, [("Prepare", "block_card"), ("Execute", "block_card")],
+    ("anna-client", True, [("ConfirmCard", "block_card")], "Deny", "card_not_prepared"),
+    ("anna-client", True, [("Prepare", "block_card"), ("Execute", "block_card")],
      "Deny", "confirmation_missing"),
     # The "yes" was to another card.
-    ("anna", True, [*list_card_stages("block_card"), ("Prepare", "set_transfer_limit"),
+    ("anna-client", True, [*list_card_stages("block_card"), ("Prepare", "set_transfer_limit"),
                     ("Execute", "set_transfer_limit")], "Deny", "confirmation_missing"),
     # A session has two writes, whatever the actions; the third is refused.
-    ("anna", True, [*list_card_stages("block_card"), *list_card_stages("set_transfer_limit")],
+    ("anna-client", True, [*list_card_stages("block_card"), *list_card_stages("set_transfer_limit")],
      "Allow", ""),
-    ("anna", True, [*list_card_stages("block_card"), *list_card_stages("set_transfer_limit"),
+    ("anna-client", True, [*list_card_stages("block_card"), *list_card_stages("set_transfer_limit"),
                     *list_card_stages("contacts_update")], "Deny", "session_limit"),
     # The guardrail didn't check the turn's text.
-    ("anna", False, [("Prepare", "block_card")], "Deny", "guard_not_ok"),
-    ("boris", True, [("Prepare", "block_card")], "Deny", "no_write_scope"),
-    ("olga", True, [("Prepare", "block_card")], "Deny", "role_has_no_write"),
+    ("anna-client", False, [("Prepare", "block_card")], "Deny", "guard_not_ok"),
+    ("ben-readonly", True, [("Prepare", "block_card")], "Deny", "no_write_scope"),
+    ("olivia-operator", True, [("Prepare", "block_card")], "Deny", "role_has_no_write"),
 ])
 def test_pdp_decides_on_every_stage_of_a_card(
     login: str, guard_ok: bool, stages: list[tuple[str, str]], decision: str, reason: str
@@ -120,7 +120,7 @@ def test_pool_replaces_an_expired_token(monkeypatch: pytest.MonkeyPatch) -> None
 
     async def call_after_expiry() -> tuple[dict, bool]:
         """Return the call's result and whether the pool connected again for it."""
-        mcp_pool = McpPool(Tokens(BORIS.login), resource_keys=("accounts",))
+        mcp_pool = McpPool(Tokens(BEN.login), resource_keys=("accounts",))
         await mcp_pool.connect()
         first_connection = mcp_pool._servers["accounts"]
         await asyncio.sleep(config.TOKEN_TTL_SEC)
@@ -130,5 +130,5 @@ def test_pool_replaces_an_expired_token(monkeypatch: pytest.MonkeyPatch) -> None
         return overview, is_reconnected
 
     overview, is_reconnected = asyncio.run(call_after_expiry())
-    assert overview["client_id"] == BORIS.sub
+    assert overview["client_id"] == BEN.sub
     assert is_reconnected

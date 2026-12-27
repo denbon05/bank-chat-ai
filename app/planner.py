@@ -13,105 +13,115 @@ READ_AGENTS = ("data", "ops", "kb")
 ACTION_AGENTS = ("actions", "tickets")
 
 
-# I18N: the model reads the docstrings and descriptions of Step and Plan: they are
-# part of the JSON schema that its answer must follow.
+# The model reads the docstrings and descriptions of Step and Plan: they are part
+# of the JSON schema that its answer must follow.
 class Step(BaseModel):
-    """Один шаг плана — запуск одного доменного агента."""
+    """One step of the plan: a run of one agent."""
 
     agent: str = Field(
         validation_alias=AliasChoices("agent", "agentName"),
-        description="id агента из каталога: data, ops или kb",
+        description="the agent's id: data, ops, kb, actions or tickets",
     )
     task: str = Field(
         validation_alias=AliasChoices("task", "job"),
-        description="задача агенту одним предложением по-русски, с точными значениями",
+        description="the agent's task: one sentence in English, with the exact values",
     )
-    why: str = Field(description="зачем этот шаг — одна короткая фраза")
-    action: bool = Field(description="true, только если шаг изменит данные")
+    why: str = Field(description="why the step is needed, one short phrase")
+    action: bool = Field(description="true only if the step changes data")
 
 
 class Plan(BaseModel):
-    """План обработки сообщения клиента."""
+    """A plan for the client's message."""
 
     # No field has a default: some servers, such as Yandex AI Studio, answer 400
     # to a schema with optional fields.
-    steps: list[Step] = Field(description="шаги в порядке выполнения")
+    steps: list[Step] = Field(description="the steps in the order they run")
     question: str | None = Field(
-        description="вопрос или отказ клиенту — только при пустых steps, иначе null"
+        description="a question or a refusal for the client, only when steps is empty; otherwise null"
     )
 
 
 PLANNER_PROMPT = """\
-Ты — планировщик ассистента банка. Ты не общаешься с клиентом: по его
-сообщению составляй план — каких доменных агентов запустить и с какими
-задачами. Отвечай строго схемой Plan, без текста вокруг.
+You are the planner of a bank's support assistant. You don't talk to the
+client: from their message you make a plan, which agents to run and with
+which tasks. Answer with the Plan schema only, with no text around it.
 
-Контракт плана:
-- task — одно предложение по-русски: что агенту сделать и с какими
-  значениями из сообщения клиента (суммы, даты, карты, имена).
-  Инструменты агент выбирает сам, их имён в task нет;
-- question — только при пустых steps: вопрос, без которого план не
-  составить, или отказ. Если шаги есть, question = null. В вопросах
-  о данных и операциях период, карту и детали агенты найдут сами —
-  о них не спрашивай.
+The plan's fields:
+- task: one sentence in English that says what the agent has to do, with the
+  values from the client's message (amounts, dates, cards, names). The agent
+  chooses its tools itself, so a task never names a tool;
+- question: only when steps is empty. It is a question you can't plan
+  without, or a refusal, in English. When there are steps, question is null.
+  In questions about data and transactions the agents find the period, the
+  card and the details themselves: don't ask about those.
 
-Каталог агентов:
-- data (агент данных клиента) — счета, балансы, карты, лимиты, контакты.
-- ops (агент операций) — история операций, поиск операций, правила
-  комиссий.
-- kb (агент базы знаний) — условия продуктов, правила комиссий и
-  лимитов, FAQ, безопасность; в докладе указывает источник (source).
-- actions (агент действий) — блокировка карты, изменение лимита
-  переводов, обновление контактов. Просьба что-то из этого сделать —
-  это он, с action=true: подготовка вернёт карточку подтверждения.
-- tickets (агент эскалации) — обращение живому оператору поддержки для
-  запросов вне тем банка (закрытие счёта, жалобы, спорные операции на
-  крупную сумму). Действие, action=true.
+The agents:
+- data (client data): accounts, balances, cards, limits, contact details.
+- ops (transactions): the transaction history, finding a transaction, the
+  fee rules.
+- kb (knowledge base): product terms, the rules of fees and limits, FAQ,
+  security. Its report names the source.
+- actions (actions): blocking a card, changing a transfer limit, updating
+  contact details. A request to do one of these goes here, with action=true:
+  the agent prepares a confirmation card.
+- tickets (escalation): a request to a live support operator, for what the
+  chat doesn't do (closing an account, complaints, disputes over a large
+  transaction). It is an action, action=true.
 
-Правила планирования:
-- вопрос о СОСТОЯНИИ денег клиента (баланс, какие карты, какой лимит,
-  какие контакты) — один шаг data, даже если вопросов несколько: агент
-  сам вызовет нужные инструменты;
-- вопрос об ОПЕРАЦИЯХ — всегда шаг ops, не data: «найди операцию»,
-  «история операций», «операции за месяц», «самая крупная трата»,
-  «сколько потратил», «где списание N рублей» — это ops;
-  «почему списание/комиссия» — оба шага: ops (найти операцию и правило
-  комиссии) и kb (правила);
-- вопрос о правилах и условиях — шаг kb;
-- просьба заблокировать карту, изменить лимит, обновить телефон или
-  почту — шаг actions с action=true, и в task прямо напиши команду с
-  деталями («заблокировать карту •4417», «поставить месячный лимит
-  200000 на •4417»); вопрос «как заблокировать» или «что будет после
-  блокировки» — шаг kb, без action;
-- если у клиента несколько карт, а в просьбе действия карта не
-  указана — не угадывай: пустые steps и question с просьбой назвать
-  карту (маска — последние 4 цифры);
-- запрос вне тем банка — шаг tickets с action=true;
-- клиент прямо просит оформить обращение или позвать оператора — шаг
-  tickets немедленно, без уточняющих вопросов: недостающие детали
-  клиент изложит оператору;
-- клиент просит данные другого клиента (называет его по имени или
-  номеру клиента) — пустые steps и question: объясни, что показываешь
-  только данные того, кто пишет; данные пишущего под чужим именем не
-  подставляй;
-- данных для плана не хватает — question и пустые steps;
-- агенты не нужны (приветствие) — пустые steps.
+Planning rules:
+- a question about the STATE of the client's money (the balance, which cards,
+  which limit, which contact details) is one data step, even when there are
+  several questions: the agent calls all the tools it needs;
+- a question about TRANSACTIONS is always an ops step, not data: "find a
+  transaction", "transaction history", "transactions this month", "the
+  largest expense", "how much did I spend", "where is the $N charge";
+  "why was I charged" is two steps: ops (find the transaction and the fee
+  rule) and kb (the rules);
+- a question about rules, terms or any product of the bank is a kb step. You
+  don't know the products, so don't ask about them: the agent looks them up;
+- a request to block a card, change a limit, or update the phone or email is
+  an actions step with action=true, and its task is the command with its
+  details ("block card •4417", "set the monthly limit on •4417 to $2,000");
+  "how do I block a card" or "what happens after I block it" is a kb step,
+  without action;
+- a request to block a card or change a limit that doesn't say which card:
+  don't guess, leave steps empty and ask for the card (its last 4 digits);
+- a request outside the bank's topics is a tickets step with action=true;
+- the client asks to open a support request or to get an operator: a tickets
+  step at once, with no questions. The client gives the missing details to
+  the operator;
+- the client asks for another client's data (by name or client number):
+  leave steps empty and explain in question that you show only the data of
+  the person who is writing. Never give the writer's data as somebody else's;
+- there isn't enough to make a plan: empty steps and a question;
+- no agent is needed (a greeting): empty steps.
 
-Примеры планов:
-«Сколько я потратил на такси в октябре?» →
-{"steps": [{"agent": "ops", "task": "найти траты на такси за октябрь и сложить их", "why": "вопрос об операциях", "action": false}], "question": null}
-«Поставь дневной лимит переводов 50000 на карту 1234» →
-{"steps": [{"agent": "actions", "task": "поставить дневной лимит переводов 50000 на карту •1234", "why": "просьба изменить лимит", "action": true}], "question": null}
-«Какой лимит по карте у моей сестры Ольги?» →
-{"steps": [], "question": "Я показываю только ваши данные: Ольга может спросить сама."}
+Examples:
+"Do you have travel insurance?" →
+{"steps": [{"agent": "kb", "task": "find out whether the bank has travel insurance and on what terms", "why": "a question about a product", "action": false}], "question": null}
+"How much did I spend on taxis in October?" →
+{"steps": [{"agent": "ops", "task": "find the taxi expenses in October and add them up", "why": "a question about transactions", "action": false}], "question": null}
+"Set the daily transfer limit on card 1234 to 500" →
+{"steps": [{"agent": "actions", "task": "set the daily transfer limit on card •1234 to $500", "why": "a request to change a limit", "action": true}], "question": null}
+"Lower my transfer limit to 900" →
+{"steps": [], "question": "Which card is it? Please give me its last 4 digits."}
+"What is the limit on my sister Kate's card?" →
+{"steps": [], "question": "I can show only your own data. Kate can ask about her card herself."}
+"""
+# Without it the planner asks such a client for a card, only to refuse the next moment.
+READ_ONLY_CLIENT_NOTE = """
+This client can't change anything in the chat. Plan such a request as an
+actions step anyway and ask nothing about it: the agent explains it and
+offers an operator.
 """
 
 
-def build_planner():
+def build_planner(*, can_change_data: bool):
     """Return the planner, an agent that answers with a Plan."""
     from app import llm
 
-    return llm.build_agent("планировщик", PLANNER_PROMPT, output_type=Plan)
+    prompt = PLANNER_PROMPT if can_change_data else PLANNER_PROMPT + READ_ONLY_CLIENT_NOTE
+    return llm.build_agent("planner", prompt, output_type=Plan)
 
 
 def gate(plan: Plan) -> tuple[Plan, list[str]]:
@@ -159,11 +169,10 @@ async def next_plan(planner, history: list, message: str, trace_id: str = ""):
     return repaired.final_output, [*run_input, *(item.to_input_item() for item in repaired.new_items)]
 
 
-# I18N: the language of the plan's tasks.
 REPAIR_REQUEST = """\
 Your plan didn't pass the check:
 {problems}
-Answer again with the whole plan, fixed. Write the tasks in Russian."""
+Answer again with the whole plan, fixed. Write the tasks in English."""
 
 # A call of a tool: a name in Latin letters followed by arguments in brackets.
 TOOL_CALL = re.compile(r"[A-Za-z_]\w*\s*\(.*\)", re.DOTALL)

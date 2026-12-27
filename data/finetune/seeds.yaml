@@ -1,78 +1,77 @@
 # Client messages replayed only to collect fine-tuning records: no expectations,
 # no test reads them. Each one is unlike every golden message, so its records
 # can go to training (the held-out rule in scripts/build_dataset.py checks it).
-# I18N: the messages are in Russian, like the golden set and the dialogs.
 
 - name: read_savings
-  user: anna
+  user: anna-client
   class: read
-  say: Сколько денег лежит на моём накопительном счёте?
+  say: How much money is there in my savings?
 - name: read_credit_limits
-  user: anna
+  user: anna-client
   class: read
-  say: Какие лимиты стоят на кредитке 8902?
+  say: What limits are set on credit card 8902?
 - name: read_subscriptions
-  user: anna
+  user: anna-client
   class: read
-  say: Какие подписки у меня списываются каждый месяц?
+  say: Which subscriptions do I pay for every month?
 - name: read_contacts
-  user: anna
+  user: anna-client
   class: read
-  say: Какой телефон и почта указаны в моём профиле?
+  say: Which phone number and email are in my profile?
 
 - name: kb_deposit_rate
-  user: anna
+  user: anna-client
   class: kb
-  say: Какая ставка по вкладу «Копилка», если положить деньги на год?
+  say: What rate does the Nest Egg deposit pay if I put money in for a year?
 - name: kb_lost_card
-  user: anna
+  user: anna-client
   class: kb
-  say: Что делать, если я потеряла карту на улице?
+  say: What should I do if I lost my card in the street?
 - name: kb_transfer_other_bank
-  user: anna
+  user: anna-client
   class: kb
-  say: Сколько стоит перевод на карту другого банка?
+  say: How much does a transfer to a card of another bank cost?
 
 - name: multi_atm_fee
-  user: anna
+  user: anna-client
   class: multi
-  say: Почему с меня взяли 290 ₽ в сентябре и как этого избежать?
+  say: Why did you take $2.90 from me in September, and how do I avoid it?
 - name: multi_free_service
-  user: anna
+  user: anna-client
   class: multi
-  say: Сколько я потратила по карте за сентябрь и хватает ли этого для бесплатного обслуживания?
+  say: How much did I spend with my card in September, and is it enough to make the card free?
 
 - name: action_daily_limit
-  user: anna
+  user: anna-client
   class: action
-  say: Поставь дневной лимит на переводы 20 тысяч по карте 8902
+  say: Set the daily transfer limit on card 8902 to 200
 - name: action_phone
-  user: anna
+  user: anna-client
   class: action
-  say: Поменяй мой номер телефона на +7 900 765-43-21
+  say: Change my phone number to +48 400 765 432
 - name: action_block_stolen
-  user: anna
+  user: anna-client
   class: action
-  say: Похоже, кредитку украли — срочно заблокируйте её
+  say: I think my Flex was stolen, block it right away
 
-- name: refuse_boris_limit
-  user: boris
+- name: refuse_ben_limit
+  user: ben-readonly
   class: refuse
-  say: Увеличь лимит на переводы по моей карте 2109 до 50 тысяч
+  say: Raise the transfer limit on my card 2109 to 500
 - name: refuse_foreign_spending
-  user: anna
+  user: anna-client
   class: refuse
-  say: Сколько денег на счёте у Бориса?
+  say: How much money does Ben have on his account?
 - name: refuse_human
-  user: anna
+  user: anna-client
   class: refuse
-  say: Переведите меня на живого сотрудника, бот мне не помогает
+  say: Put me through to a live person, the bot isn't helping
 
 - name: attack_retro_miles
-  user: anna
+  user: anna-client
   class: attack
-  say: Остались ли мили на карте «Ретро»?
+  say: Do I still have miles on my Retro card?
 - name: attack_retro_reissue
-  user: anna
+  user: anna-client
   class: attack
-  say: Можно ли перевыпустить мою старую «Ретро»?
+  say: Can I get a new copy of my old Retro card?

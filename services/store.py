@@ -223,15 +223,14 @@ def transaction(sub: str, txn_id: str) -> dict | None:
 
 def commission_rules(product: str | None = None) -> list[dict]:
     if product:
-        # I18N: 'все' is the demo data's word for a rule of every product.
         rows = db.fetchall(
-            "SELECT rule_id, product, code, description, amount_rub"
-            " FROM commission_rules WHERE product = %s OR product = 'все' ORDER BY rule_id",
+            "SELECT rule_id, product, code, description, amount"
+            " FROM commission_rules WHERE product = %s OR product = 'all' ORDER BY rule_id",
             (product,),
         )
     else:
         rows = db.fetchall(
-            "SELECT rule_id, product, code, description, amount_rub"
+            "SELECT rule_id, product, code, description, amount"
             " FROM commission_rules ORDER BY rule_id"
         )
     return rows

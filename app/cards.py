@@ -7,35 +7,33 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from core import config, db
+from core.text import normalize_for_matching
 
-# I18N: the words of an answer to a card.
 YES_WORDS = {
-    "да", "ага", "угу", "давай", "давайте", "конечно", "верно", "всё верно", "все верно", "делай", "делайте",
-    "подтверждаю", "подтверди", "подтвердите", "продолжай", "продолжайте",
+    "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "confirm", "confirmed", "correct", "right",
+    "exactly", "absolutely", "definitely", "proceed", "of course", "go ahead", "do it",
 }
-# Words that may come with a yes: «я подтверждаю». «Спасибо» is not one of them: «ага, спасибо»
-# closes the talk about something else while the card still waits.
-YES_FILLER_WORDS = {"я", "это", "пожалуйста"}
-# So may the card's own command, but no other: «да, заблокируй» doesn't confirm a new limit.
+# Words that may come with a yes: "yes, I confirm it, please". "Thanks" is not one of them:
+# "ok, thanks" closes the talk about something else while the card still waits.
+YES_FILLER_WORDS = {"i", "it", "this", "that's", "and", "now", "please"}
+# So may the card's own command, but no other: "yes, block it" doesn't confirm a new limit.
 COMMAND_WORDS_BY_ACTION = {
-    "block_card": {"блокируй", "блокируйте", "заблокируй", "заблокируйте", "карту", "её", "ее"},
-    "set_transfer_limit": {
-        "меняй", "меняйте", "измени", "измените", "поменяй", "поменяйте", "подними", "поднимите",
-        "увеличь", "увеличьте", "поставь", "поставьте", "лимит",
-    },
+    "block_card": {"block", "my", "the", "card"},
+    "set_transfer_limit": {"change", "raise", "increase", "lower", "reduce", "set", "my", "the", "limit"},
     "contacts_update": {
-        "меняй", "меняйте", "измени", "измените", "поменяй", "поменяйте", "смени", "смените",
-        "обнови", "обновите", "контакты",
+        "change", "update", "them", "my", "the", "contact", "contacts", "details", "phone", "number", "email",
     },
 }
-# Whole words: «другую» has «угу» in it, and «передай» has «да».
+# Whole words: "know" has "no" in it.
 NO_PATTERN = re.compile(
-    r"\b(?:нет|стоп|откажись|отмен\w*|передума\w*"
-    r"|не (?:надо|нужно|хочу|подтверждаю|блокируй\w*|меняй\w*|делай\w*))\b"
+    r"\b(?:no|nope|nah|stop|cancel\w*|never ?mind|changed my mind"
+    r"|(?:don't|do not) (?:want|need|confirm|do|block|change|raise|increase|lower|reduce|set|update))\b"
 )
 OPERATOR_PATTERN = re.compile(
-    r"\b(?:оператор\w*|человек(?:а|ом)?|(?:тех)?поддержк\w*|менеджер\w*|специалист\w*)\b"
+    r"\b(?:operator|human|agent|(?:real|live) person|representative|manager|specialist|support)s?\b"
 )
+
+CANCELED_REPLY = "OK, canceled. Nothing has changed."
 
 
 @dataclass
@@ -107,8 +105,8 @@ def settle(session, card: Card, state: str) -> None:
 
 def classify_answer(message: str, *, action: str) -> str:
     """Return what a message says about the live card of an action: yes, no, operator or topic."""
-    message = message.lower()
-    # A question is never an answer, even with «да» in it: the agents take it and the card waits.
+    message = normalize_for_matching(message)
+    # A question is never an answer, even with "yes" in it: the agents take it and the card waits.
     if "?" in message:
         return "topic"
     # An operator goes first: a request for one cancels the card too.
@@ -117,8 +115,8 @@ def classify_answer(message: str, *, action: str) -> str:
     # A no goes before a yes: a wrong cancel is cheaper than a wrong execution.
     if NO_PATTERN.search(message):
         return "no"
-    # Nothing but a yes: «да, но другую карту» asks for something else.
-    words = set(re.findall(r"вс[её] верно|\w+", message))
+    # Nothing but a yes: "yes, but the other card" asks for something else.
+    words = set(re.findall(r"of course|go ahead|do it|[\w']+", message))
     command_words = COMMAND_WORDS_BY_ACTION.get(action, set())
     if words & YES_WORDS and words <= YES_WORDS | YES_FILLER_WORDS | command_words:
         return "yes"

@@ -18,7 +18,7 @@ def test_mocks_serve_the_demo_data() -> None:
     assert {card["mask"] for card in fetch_bank_data("cards")["cards"]} == {"4417", "8902"}
     monthly_limit_by_mask = {
         limit["mask"]: limit["monthly_limit"] for limit in fetch_bank_data("limits")["limits"]}
-    assert monthly_limit_by_mask["4417"] == 200_000
+    assert monthly_limit_by_mask["4417"] == 2_000
     assert len(fetch_bank_data("transactions")["transactions"]) >= 10
     assert len(fetch_bank_data("commission-rules")["rules"]) >= 4
     ticket_ids = {ticket["id"] for ticket in fetch_bank_data("tickets")["tickets"]}
@@ -44,7 +44,6 @@ def test_token_opens_the_server_it_was_issued_for(resource_key: str, tool_names:
 
 def test_kb_search_finds_the_article() -> None:
     """The search finds the credit card's terms, by vectors or, without their server, by words."""
-    # I18N: a Russian query, like the articles.
     search = call_tool(login=ANNA.login, resource_key="kb", tool_name="search_kb",
-                       arguments={"query": "кредитная карта льготный период", "limit": 2})
+                       arguments={"query": "credit card grace period", "limit": 2})
     assert "card_credit_terms" in {article["source"] for article in search["results"]}

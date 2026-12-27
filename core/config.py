@@ -43,7 +43,7 @@ PG_DSN = os.environ.get("PG_DSN", "postgresql://bank:bank@127.0.0.1:5434/bank")
 
 TOKEN_TTL_SEC = int(os.environ.get("TOKEN_TTL_SEC", "3600"))
 CARD_TTL_SEC = int(os.environ.get("CARD_TTL_SEC", "120"))
-# I18N: the cost reports' prices are in RUB, per 1M tokens.
+# POST-QA: the cost reports move to USD. Their prices are in RUB, per 1M tokens.
 LLM_CLOUD_PRICE_IN_RUB_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_IN_RUB_PER_1M", "60"))
 LLM_CLOUD_PRICE_OUT_RUB_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_OUT_RUB_PER_1M", "180"))
 # POST-QA: drop the template's 2, which counts electricity and amortization a second time, for
@@ -73,10 +73,10 @@ class User:
 
 # The demo users have no passwords: the api trusts the login it gets.
 USERS: dict[str, User] = {
-    "anna": User("anna", "u_4f2a", "Анна", "client",
-                 ["accounts:read", "cards:write", "limits:write", "contacts:write"]),
-    "boris": User("boris", "u_9b1c", "Борис", "client", ["accounts:read"]),
-    "olga": User("olga", "u_op7", "Ольга", "operator", ["accounts:read", "support:read"]),
+    "anna-client": User("anna-client", "u_4f2a", "Anna", "client",
+                        ["accounts:read", "cards:write", "limits:write", "contacts:write"]),
+    "ben-readonly": User("ben-readonly", "u_9b1c", "Ben", "client", ["accounts:read"]),
+    "olivia-operator": User("olivia-operator", "u_op7", "Olivia", "operator", ["accounts:read", "support:read"]),
 }
 
 MODEL_NAME = ""  # set when the api starts

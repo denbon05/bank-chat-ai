@@ -46,17 +46,14 @@ class DegradationMode(TypedDict):
     live_provider_names: list[str]
 
 
-# I18N: the client's texts. The eval runner reads «не могу» or «недоступн» in
-# an answer as a refusal, so the notices before an answer avoid those words.
-NONE_NOTICE = (
-    "Сейчас не получается ответить: модели чата недоступны. "
-    "Я передал ваше обращение оператору, он свяжется с вами."
-)
+# The eval runner reads "I can't" or "unavailable" in an answer as a refusal, so
+# the notices before an answer avoid such words.
+NONE_NOTICE = "I can't answer right now: the chat's models are unavailable."
 LOCAL_ONLY_COMPLEX_NOTICE = (
-    "Сейчас я работаю без облачной модели, поэтому на сложный вопрос отвечу проще обычного. "
-    "Если нужен подробный разбор, могу позвать оператора."
+    "I'm working without the cloud model right now, so my answer to a complex question will be simpler "
+    "than usual. If you need a detailed one, I can call an operator."
 )
-CLOUD_ONLY_NOTICE = "Сейчас отвечает резервная облачная модель: личные данные скрыты перед отправкой."
+CLOUD_ONLY_NOTICE = "The backup cloud model is answering right now: your personal data is hidden before sending."
 
 
 def is_answering(provider: Any) -> bool:
