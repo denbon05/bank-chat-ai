@@ -7,6 +7,7 @@ from actions.contracts import ActionError, normalize_period, normalize_phone
 @pytest.mark.parametrize(("spoken_period", "period"), [
     ("per day", "daily"),
     ("a month", "monthly"),
+    ("monthly from Monday", "monthly"),
 ])
 def test_period_in_the_clients_words(spoken_period: str, period: str) -> None:
     """A model may pass the client's words on: they become the limit's period."""
@@ -18,6 +19,7 @@ def test_period_in_the_clients_words(spoken_period: str, period: str) -> None:
     ("0048 400-111-222", "+48 400 111 222"),
     # Another country's number keeps its own code.
     ("+44 20 7946 0958", "+442079460958"),
+    ("+44 (0)20 7946 0958", "+442079460958"),
 ])
 def test_phone_is_stored_in_one_format(written_phone: str, stored_phone: str) -> None:
     """A number without a country code is Polish, and spaces or dashes don't matter."""

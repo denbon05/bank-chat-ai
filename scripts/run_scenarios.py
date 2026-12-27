@@ -28,9 +28,11 @@ async def check_expectations(http_client: httpx.AsyncClient, scenario_user: str,
     cards = [e for e in turn_events if e.get("type") == "card"]
     text = normalize_for_matching(stack_client.reply_text(turn_events))
 
-    for token in expect.get("plan_has", []) or []:
-        if not any(token in a for e in plan_events for a in e.get("agents", [])):
-            return False, f'no "{token}" in the plan'
+    # A plan event names its steps "agent: task".
+    planned_agents = {step.split(":")[0] for event in plan_events for step in event.get("agents", [])}
+    for agent in expect.get("plan_has", []) or []:
+        if agent not in planned_agents:
+            return False, f"no step for {agent} in the plan: {sorted(planned_agents)}"
     if "card" in expect:
         if expect["card"] and not cards:
             return False, "expected a card, got none"

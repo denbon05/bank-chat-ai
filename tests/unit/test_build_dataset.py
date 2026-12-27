@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from app.planner import PLANNER_PROMPT, READ_ONLY_CLIENT_NOTE
 from app.workers import ACTIONS_NO_WRITE_PROMPT, ACTIONS_PROMPT, PROMPTS
 from evals.run_evals import load_scenarios
 from scripts import build_dataset
@@ -51,15 +52,16 @@ def test_record_from_capture() -> None:
     ]
 
 
-@pytest.mark.parametrize(("login", "system_prompt"), [
+@pytest.mark.parametrize(("agent_title", "login", "system_prompt"), [
     # Anna's actions agent that only asked which card still had the prepare_ tools.
-    ("anna-client", ACTIONS_PROMPT),
-    ("ben-readonly", ACTIONS_NO_WRITE_PROMPT),
+    ("actions agent (cards, limits, contact details)", "anna-client", ACTIONS_PROMPT),
+    ("actions agent (cards, limits, contact details)", "ben-readonly", ACTIONS_NO_WRITE_PROMPT),
+    ("planner", "anna-client", PLANNER_PROMPT),
+    ("planner", "ben-readonly", PLANNER_PROMPT + READ_ONLY_CLIENT_NOTE),
 ])
-def test_actions_prompt_follows_the_clients_rights(login: str, system_prompt: str) -> None:
-    """A record of the actions agent gets the system prompt that matches the client's write access."""
-    payload = {"agent": f"cloud:actions agent (cards, limits, contact details) ({login})",
-               "thread": [], "final_output": "Which card should I block?"}
+def test_prompt_follows_the_clients_rights(agent_title: str, login: str, system_prompt: str) -> None:
+    """A record gets the system prompt that the agent had for a client with this write access."""
+    payload = {"agent": f"cloud:{agent_title} ({login})", "thread": [], "final_output": "Which card should I block?"}
     record = build_dataset.record_from_capture(
         payload, source="collect", origin="seed:x", cls="action", user=login)
     assert record["messages"][0]["content"] == system_prompt

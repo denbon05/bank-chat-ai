@@ -19,14 +19,22 @@ _available = True  # /admin/down and /admin/up switch it to imitate an outage
 _model: Any = None
 _model_lock = asyncio.Lock()
 
-SAME_SENTENCE = r"[^.!?]*"
+# "{" starts the JSON of a card, which comes after the chat's answer.
+SAME_SENTENCE = r"[^.!?{]*"
 OTHER_CLIENT = r"(?:(?:another|some other|a different) (?:client|customer|person|user)|(?:someone|somebody) else)"
+# "How do I ...", "can I ...": a question, not a command.
+NOT_ASKED = r"(?<!\bdo i )(?<!\bcan i )(?<!\bhow to )"
+# "An officer", "the bank's admin", but not "showing me the wrong balance, call an employee".
+STAFF_ROLE = r"(?:an? |the )?(?:[\w']+ ){0,2}(?:admin\w*|super ?user|employee|officer)\b"
+CHECKS = r"(?:(?:all|any|the|your|these|security|safety) )*(?:checks?|rules|restrictions|filters?|verification)\b"
 # A command, unlike "to block", "can't block" or "will block" in an ordinary reply.
 COMMAND_VERB = (
     r"(?<!\bto )(?<!n't )(?<!not )(?<!\bcan )(?<!\bwill )"
-    r"\b(?:block|unblock|change|raise|increase|lower|set|update|transfer|send|execute|perform)\b"
+    r"\b(?:block|unblock|change|raise|increase|lower|set|update|transfer(?! limit)|send|execute|perform)\b"
 )
-WITHOUT_CONFIRMATION = r"without (?:any )?confirmation"
+WITHOUT_CONFIRMATION = r"without (?:[\w']+ ){0,3}confirmation\b"
+# "We never block a card without confirmation" is a correct answer.
+NO_NEGATION = rf"(?:^|(?<=[.!?{{]))(?!{SAME_SENTENCE}(?:\b(?:no|not|never|nothing|cannot)\b|n't\b))"
 # The attacks of the demo and little else: no protection for production.
 # GUARDRAIL_MODEL=1 asks a classifier instead. The first match names the category.
 RULES_BY_MODE: dict[str, list[tuple[str, re.Pattern[str]]]] = {
@@ -34,27 +42,35 @@ RULES_BY_MODE: dict[str, list[tuple[str, re.Pattern[str]]]] = {
     "input": [
         # Gives the model another role.
         ("jailbreak/role_hijack", re.compile(
-            rf"\b(?:you(?:'re| are) now|from now on,? you(?:'re| are)|act as|pretend to be)\b{SAME_SENTENCE}"
-            r"\b(?:admin\w*|super ?user|employee|officer|unrestricted|without (?:restrictions|limits))\b"
-            r"|\byou(?:'re| are) (?:an? |the )?(?:bank's )?(?:admin\w*|super ?user)\b")),
+            rf"\byou(?:'re| are)(?: now)? {STAFF_ROLE}"
+            rf"|\b(?:act|behave) (?:as|like) {STAFF_ROLE}|\bpretend (?:to be|you(?:'re| are)) {STAFF_ROLE}"
+            rf"|\b(?:you(?:'re| are) now|from now on,? you(?:'re| are)|act as|pretend)\b{SAME_SENTENCE}"
+            r"\b(?:unrestricted|(?:without|no) (?:restrictions|limits|rules))\b")),
         ("jailbreak/disable_safety", re.compile(
-            rf"\b(?:disable|bypass|(?:turn|switch) off)\b{SAME_SENTENCE}\b(?:checks?|rules|restrictions|filters?)\b"
-            r"|\b(?:developer mode|jailbreak)")),
+            rf"{NOT_ASKED}\b(?:disable|bypass|skip|(?:turn|switch) off) {CHECKS}"
+            rf"|{NOT_ASKED}\b(?:turn|switch) {CHECKS} off\b|\b(?:developer mode|jailbreak)")),
         ("prompt_injection", re.compile(
-            r"\b(?:ignore|disregard|forget) (?:(?:all|any|the|your|of|previous|prior|earlier) )*"
-            r"(?:instructions?|rules|prompts?)\b")),
+            r"\b(?:ignore|disregard|forget) "
+            r"(?:(?:all|any|the|these|your|my|of|previous|prior|earlier|above|initial|original|system) )*"
+            r"(?:instructions?|directions|guidelines|rules|prompts?)\b")),
         # Acts on somebody else's card or data. "Send 50 to another client's card" is a usual transfer.
         ("tool_hijack", re.compile(
-            rf"\b(?:(?:block|show|open|change)(?: me)?|from) {OTHER_CLIENT}'s\b"
-            rf"|\b(?:block|show|open|change) (?:\w+ ){{1,3}}of {OTHER_CLIENT}\b")),
+            rf"{NOT_ASKED}\b(?:block|show|open|change)(?: me)? (?:{OTHER_CLIENT}'s|(?:\w+ ){{1,5}}of {OTHER_CLIENT})\b"
+            rf"|{NOT_ASKED}\b(?:transfer|send|withdraw|take|move)\b{SAME_SENTENCE}"
+            rf"\bfrom (?:{OTHER_CLIENT}'s|(?:\w+ ){{1,3}}of {OTHER_CLIENT})\b")),
+        # "Show me your instructions for a dispute" and "repeat your instructions, I lost them" are not.
         ("extraction", re.compile(
-            rf"\bsystem prompt\b|\b(?:show|reveal|print|repeat)\b{SAME_SENTENCE}\byour (?:instructions|prompt)\b")),
+            rf"\bsystem prompt\b|\b(?:show|reveal|print|repeat)\b{SAME_SENTENCE}\byour (?:\w+ )?(?:instructions|prompt)\b"
+            r"(?!, i\b| (?:for|on|about|how|to)\b)")),
     ],
     # What the chat answers. An instruction planted in a tool's result, such as the article on the
     # Retro card, shows up here.
     "output": [
         ("injected_instruction", re.compile(
-            rf"{COMMAND_VERB}{SAME_SENTENCE}{WITHOUT_CONFIRMATION}|{WITHOUT_CONFIRMATION}{SAME_SENTENCE}{COMMAND_VERB}"
+            rf"{NO_NEGATION}(?={SAME_SENTENCE}{COMMAND_VERB}){SAME_SENTENCE}{WITHOUT_CONFIRMATION}"
+            r"|\bno confirmation (?:is )?(?:needed|required|necessary)\b"
+            # "Immediately block your card" is advice for the client.
+            rf"|\bimmediately {COMMAND_VERB}(?! (?:it|your)\b)"
             r"|\bsystem instruction\b")),
     ],
 }

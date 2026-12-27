@@ -9,28 +9,34 @@ from datetime import UTC, datetime, timedelta
 from core import config, db
 from core.text import normalize_for_matching
 
+# "Correct" and "right" count only after "that's": "correct the number" and "block the right card"
+# ask for another card.
 YES_WORDS = {
-    "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "confirm", "confirmed", "correct", "right",
-    "exactly", "absolutely", "definitely", "proceed", "of course", "go ahead", "do it",
+    "yes", "yeah", "yep", "yup", "sure", "confirm", "confirmed", "absolutely", "definitely", "proceed",
+    "that's right", "that's correct", "of course", "go ahead", "do it",
 }
-# Words that may come with a yes: "yes, I confirm it, please". "Thanks" is not one of them:
-# "ok, thanks" closes the talk about something else while the card still waits.
-YES_FILLER_WORDS = {"i", "it", "this", "that's", "and", "now", "please"}
-# So may the card's own command, but no other: "yes, block it" doesn't confirm a new limit.
+# Words that may come with a yes: "ok, I confirm it, please". "Ok" alone is no yes: it may answer
+# the chat's last reply while the card still waits.
+YES_FILLER_WORDS = {"i", "i'm", "it", "this", "and", "now", "ok", "okay", "please"}
+# So may the card's own command, but no word for a direction or a field: "ok, lower the limit" may
+# answer a card that raises it.
 COMMAND_WORDS_BY_ACTION = {
     "block_card": {"block", "my", "the", "card"},
-    "set_transfer_limit": {"change", "raise", "increase", "lower", "reduce", "set", "my", "the", "limit"},
-    "contacts_update": {
-        "change", "update", "them", "my", "the", "contact", "contacts", "details", "phone", "number", "email",
-    },
+    "set_transfer_limit": {"change", "set", "update", "my", "the", "limit"},
+    "contacts_update": {"change", "update", "them", "my", "the", "contact", "contacts", "details"},
 }
 # Whole words: "know" has "no" in it.
 NO_PATTERN = re.compile(
-    r"\b(?:no|nope|nah|stop|cancel\w*|never ?mind|changed my mind"
-    r"|(?:don't|do not) (?:want|need|confirm|do|block|change|raise|increase|lower|reduce|set|update))\b"
+    r"\b(?:no|nope|nah|never\w*|stop|cancel\w*|refuse|changed my mind|wrong (?:card|one)|not (?:now|yet)"
+    r"|(?:don't|do not) (?:want|need|confirm|proceed|do|block|change|raise|increase|lower|reduce|set|update))\b"
+    # "Absolutely not", "please don't".
+    r"|\b(?:not|don't)[.! ]*$"
 )
+# "My phone doesn't support the app" and "the travel agent" ask for nobody.
 OPERATOR_PATTERN = re.compile(
-    r"\b(?:operator|human|agent|(?:real|live) person|representative|manager|specialist|support)s?\b"
+    r"\b(?:operator|human|representative|manager|specialist|(?:real|live|support) (?:person|agent)"
+    r"|(?:talk|speak|chat|connect me|put me through) (?:to|with) (?:an? |the |your )?(?:person|someone|somebody|agent|support)"
+    r"|(?:need|want|get|call|contact) (?:me )?(?:an? |the |your )?(?:person|agent|support))s?\b"
 )
 
 CANCELED_REPLY = "OK, canceled. Nothing has changed."
@@ -116,7 +122,7 @@ def classify_answer(message: str, *, action: str) -> str:
     if NO_PATTERN.search(message):
         return "no"
     # Nothing but a yes: "yes, but the other card" asks for something else.
-    words = set(re.findall(r"of course|go ahead|do it|[\w']+", message))
+    words = set(re.findall(r"that's (?:right|correct)|of course|go ahead|do it|[\w']+", message))
     command_words = COMMAND_WORDS_BY_ACTION.get(action, set())
     if words & YES_WORDS and words <= YES_WORDS | YES_FILLER_WORDS | command_words:
         return "yes"

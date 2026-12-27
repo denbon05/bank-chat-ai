@@ -30,33 +30,38 @@ from services import store
 logger = get_logger(__name__)
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# A number copied from a document may have non-breaking spaces.
-SPACE = r"[ \u00a0]"
+# One character between the groups of an account or a card. A number copied from a document may
+# have non-breaking spaces.
+GROUP_SEPARATOR = r"[ \u00a0.\-]"
 # A Polish account is 26 digits, with or without PL. The IBAN of another country may have
 # letters too; a word of four letters after it is not its last group.
 # Before CARD_NUMBER: 16 digits of an account would read as a card.
 ACCOUNT_NUMBER = re.compile(
-    rf"\b(?:(?:PL{SPACE}?)?\d\d(?:{SPACE}?\d{{4}}){{6}}"
-    rf"|[A-Z]{{2}}\d\d{SPACE}?[A-Z\d]{{4}}(?:{SPACE}?(?![A-Z]{{4}}\b)[A-Z\d]{{4}}){{1,6}}(?:{SPACE}?\d[A-Z\d]{{0,2}})?)\b",
+    rf"\b(?:(?:PL{GROUP_SEPARATOR}?)?\d(?:{GROUP_SEPARATOR}?\d){{25}}"
+    rf"|[A-Z]{{2}}\d\d{GROUP_SEPARATOR}?[A-Z\d]{{4}}(?:{GROUP_SEPARATOR}?(?![A-Z]{{4}}\b)[A-Z\d]{{4}}){{1,6}}"
+    rf"(?:{GROUP_SEPARATOR}?\d[A-Z\d]{{0,2}})?)\b",
     re.IGNORECASE,
 )
 # Four groups of four, with the same separator or none.
-CARD_NUMBER = re.compile(r"\b\d{4}([ -]?)\d{4}\1\d{4}\1\d{4}\b")
-# Long dashes come from documents too.
-PHONE_SEPARATOR = r"[ \u00a0()\-\u2010-\u2014]"
-# With a country code any split is a phone: +44 20 7946 0958, 0049 30 123456. A Polish number
-# has nine digits after the code: a longer one would take the amount that follows. The cents of
-# "$7,200.00" are no country code.
+CARD_NUMBER = re.compile(rf"\b\d{{4}}({GROUP_SEPARATOR}?)\d{{4}}\1\d{{4}}\1\d{{4}}\b")
+# Long dashes come from documents too. A dot counts only between two digits: elsewhere it ends a
+# sentence.
+PHONE_SEPARATOR = r"(?:[ \u00a0()/\-\u2010-\u2014]|(?<=\d)\.(?=\d))"
+# With a country code any split is a phone: +44 20 7946 0958, 0049 30 123456, +1 202.555.0143.
+# A Polish number has nine digits after the code: a longer one would take the amount that
+# follows. "+7,200.00" and "$7,200.00" are amounts.
 PHONE_WITH_COUNTRY_CODE = re.compile(
-    rf"(?:\+|(?<![\w.,])00){PHONE_SEPARATOR}*"
+    rf"(?:\+|(?<![\w.,])00)(?!\d+\.\d\d(?![\d.])){PHONE_SEPARATOR}*"
     rf"(?:48(?:{PHONE_SEPARATOR}*\d){{9}}|(?!48)[1-9](?:{PHONE_SEPARATOR}*\d){{7,14}})(?!\d)"
 )
-# A Polish number without the plus, as people write it: 400 111 222, 400-111-222, 48400111222,
-# 22 123 45 67. A fourth group of three is an amount next to the phone: it is masked with it.
+# A Polish number without the plus, as people write it: 400 111 222, 48400111222, 400 11 12 22,
+# 22 123 45 67, (22) 1234567. A fourth group of three is an amount next to the phone: it is
+# masked with it. "200.00 10.10.2026" and "25 000 2026-10-01" are an amount and a date.
 POLISH_PHONE = re.compile(
     rf"(?<!\d)(?:48{PHONE_SEPARATOR}*)?"
-    rf"(?:\d{{3}}(?:(?:{PHONE_SEPARATOR}*|\.)\d{{3}}){{2,3}}"
-    rf"|\d\d{PHONE_SEPARATOR}+\d{{3}}{PHONE_SEPARATOR}+\d\d{PHONE_SEPARATOR}+\d\d)(?!\d)"
+    rf"(?:\d{{3}}(?:{PHONE_SEPARATOR}*\d{{3}}){{2,3}}"
+    rf"|(?:\d{{3}}(?:{PHONE_SEPARATOR}+\d\d){{3}}"
+    rf"|\d\d{PHONE_SEPARATOR}+\d{{3}}{PHONE_SEPARATOR}*\d\d{PHONE_SEPARATOR}*\d\d)(?![.\-]\d))(?!\d)"
 )
 # A name and an initial, as in the mock transactions: "transfer to John K.".
 NAME_WITH_INITIAL = re.compile(r"\b[A-ZĆŁŚŹŻ][a-ząćęłńóśźż]+ [A-ZĆŁŚŹŻ]\.")

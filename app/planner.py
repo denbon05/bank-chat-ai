@@ -116,12 +116,15 @@ offers an operator.
 """
 
 
+def build_planner_prompt(*, can_change_data: bool) -> str:
+    return PLANNER_PROMPT if can_change_data else PLANNER_PROMPT + READ_ONLY_CLIENT_NOTE
+
+
 def build_planner(*, can_change_data: bool):
     """Return the planner, an agent that answers with a Plan."""
     from app import llm
 
-    prompt = PLANNER_PROMPT if can_change_data else PLANNER_PROMPT + READ_ONLY_CLIENT_NOTE
-    return llm.build_agent("planner", prompt, output_type=Plan)
+    return llm.build_agent("planner", build_planner_prompt(can_change_data=can_change_data), output_type=Plan)
 
 
 def gate(plan: Plan) -> tuple[Plan, list[str]]:
@@ -174,8 +177,8 @@ Your plan didn't pass the check:
 {problems}
 Answer again with the whole plan, fixed. Write the tasks in English."""
 
-# A call of a tool: a name in Latin letters followed by arguments in brackets.
-TOOL_CALL = re.compile(r"[A-Za-z_]\w*\s*\(.*\)", re.DOTALL)
+# A call of a tool: a name with its arguments in brackets right after it, unlike "taxis (October)".
+TOOL_CALL = re.compile(r"[A-Za-z_]\w*\(.*\)", re.DOTALL)
 
 
 def describe_plan_problems(plan: Plan) -> str:

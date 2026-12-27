@@ -8,7 +8,11 @@ from app.cards import classify_answer
     ("yes", "yes"),
     ("Yes, that’s right!", "yes"),
     ("I confirm", "yes"),
+    ("ok, go ahead", "yes"),
     ("don't do it", "no"),
+    ("Absolutely not!", "no"),
+    ("please don't", "no"),
+    ("wrong card", "no"),
     ("cancel it, please", "no"),
     ("I changed my mind, don’t block it", "no"),
     # Only whole words count: "know" has "no" in it, "booked" has "ok".
@@ -18,10 +22,15 @@ from app.cards import classify_answer
     ("no, the other card is right", "no"),
     ("I do not confirm", "no"),
     ("cancel it and get me an operator", "operator"),
+    ("I need a person", "operator"),
+    ("my phone doesn't support the app", "topic"),
     # A yes with anything else is no yes: another request, or thanks for the last answer.
     ("yes, but the other card", "topic"),
     ("yes, block all of them", "topic"),
-    ("ok, thanks", "topic"),
+    ("block the right card", "topic"),
+    ("please correct it", "topic"),
+    # It may answer the chat's last reply instead of the card.
+    ("ok", "topic"),
     # A question is never an answer, whatever words it has.
     ("yes, but how much does it cost?", "topic"),
 ])
@@ -32,9 +41,12 @@ def test_only_a_plain_answer_counts(message: str, answer: str) -> None:
 
 @pytest.mark.parametrize(("action", "message", "answer"), [
     ("block_card", "yes, block the card", "yes"),
-    ("set_transfer_limit", "yes, raise the limit", "yes"),
+    ("set_transfer_limit", "yes, change the limit", "yes"),
     ("contacts_update", "yes, change it", "yes"),
     ("set_transfer_limit", "yes, block the card", "topic"),
+    # The card may raise the limit, or change the phone.
+    ("set_transfer_limit", "ok, yes, lower the limit", "topic"),
+    ("contacts_update", "yes, and change my email", "topic"),
 ])
 def test_yes_may_name_only_the_cards_own_command(action: str, message: str, answer: str) -> None:
     """The answer "yes, block the card" confirms a block card, not a card of another action."""

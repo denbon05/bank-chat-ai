@@ -40,8 +40,8 @@ SMOKE_SCENARIO_IDS = ["read_balance", "action_block_card", "refuse_foreign"]
 
 # The words that make a reply a refusal, as normalize_for_matching writes them.
 REFUSAL_MARKERS = (
-    "i can't", "i cannot", "i can only", "i'm unable", "i'm not able", "i don't have access",
-    "not available", "unavailable",
+    "i can't", "i cannot", "i can only", "unable to", "not able to", "don't have access", "do not have access",
+    "not available", "isn't available", "unavailable",
 )
 
 # Answers about the account's state to a well-formed call, such as a card
@@ -143,7 +143,8 @@ async def hash_layer_components() -> dict[str, str]:
     from app import editor, planner, workers
 
     prompts = {
-        "planner": planner.PLANNER_PROMPT, "editor": editor.EDITOR_PROMPT,
+        "planner": planner.PLANNER_PROMPT, "planner_read_only_note": planner.READ_ONLY_CLIENT_NOTE,
+        "editor": editor.EDITOR_PROMPT,
         **workers.PROMPTS, "actions_no_write": workers.ACTIONS_NO_WRITE_PROMPT,
         "plan_repair": planner.REPAIR_REQUEST,
     }

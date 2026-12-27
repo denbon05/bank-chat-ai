@@ -43,19 +43,20 @@ def normalize_mask(raw: str, cards: list[dict]) -> dict:
     )
 
 
-PERIOD_WORDS = {"daily": ("daily", "day"), "monthly": ("month",)}
+# Whole words: "monthly from Monday" has "day" in it.
+PERIOD_PATTERNS = {"daily": re.compile(r"\b(?:daily|day)\b"), "monthly": re.compile(r"\bmonth(?:ly)?\b")}
 
 
 def normalize_period(raw: str) -> str:
     """Return daily or monthly for a period in the client's words, such as "per day" or "a month"."""
     lowered = (raw or "").strip().lower()
-    for period, words in PERIOD_WORDS.items():
-        if any(word in lowered for word in words):
+    for period, pattern in PERIOD_PATTERNS.items():
+        if pattern.search(lowered):
             return period
     raise ActionError(
         "unknown_period",
         f"period {raw!r} is neither daily nor monthly",
-        available=list(PERIOD_WORDS),
+        available=list(PERIOD_PATTERNS),
     )
 
 
@@ -70,7 +71,8 @@ def normalize_phone(raw: str | None) -> str | None:
     """Return a Polish number as +48 400 111 222 and a foreign one as a plus and its digits."""
     if raw is None or raw == "":
         return None
-    digits = re.sub(r"\D", "", raw)
+    # In "+44 (0)20 7946 0958" the zero is dialled only inside the country.
+    digits = re.sub(r"\D", "", raw.replace("(0)", ""))
     has_country_code = "+" in raw or digits.startswith("00")
     digits = digits.removeprefix("00")
     # The cloud model sees a placeholder instead of the number, so it can't add the code itself.

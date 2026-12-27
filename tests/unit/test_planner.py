@@ -27,6 +27,7 @@ def plan_with_task(task: str) -> dict:
     (plan_with_task("search_kb"), False),
     (plan_with_task("action=true"), False),
     (plan_with_task('find_transactions(period="2026-09", category="Groceries")'), False),
+    (plan_with_task("Taxis (October)"), True),
 ])
 def test_plan_problems(plan: dict, is_valid: bool) -> None:
     """A plan passes the check unless a task is a tool name or a flag instead of what to do."""

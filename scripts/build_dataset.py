@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 from app import permissions
 from app.editor import EDITOR_PROMPT, editor_task
 from app.orchestrator import REFUSAL_UNSAFE
-from app.planner import PLANNER_PROMPT, Plan
+from app.planner import PLANNER_PROMPT, Plan, build_planner_prompt
 from app.workers import ACTIONS_NO_WRITE_PROMPT, CATALOG, PROMPTS
 from core import config, db
 from evals import stack_client
@@ -182,18 +182,23 @@ def role_of(agent_label: str) -> str:
     return "editor"
 
 
+def build_allowlist(login: str) -> permissions.Allowlist:
+    """Return the tools this client's session may use."""
+    user = config.USERS[login]
+    return permissions.allowlist_from_claims(
+        {"sub": user.sub, "role": user.role, "scope": " ".join(user.scopes)})
+
+
 def list_visible_tool_names(*, role: str, login: str) -> list[str]:
     """The names of the tools an agent of this role sees in this client's session (barrier 1)."""
-    user = config.USERS[login]
-    allowlist = permissions.allowlist_from_claims(
-        {"sub": user.sub, "role": user.role, "scope": " ".join(user.scopes)})
-    return permissions.visible_tools(allowlist, CATALOG.get(role, {}).get("tools", []))
+    return permissions.visible_tools(build_allowlist(login), CATALOG.get(role, {}).get("tools", []))
 
 
 def _system_prompt(*, role: str, login: str) -> str:
-    # As in build_workers: an actions agent without prepare_ tools gets a prompt
-    # that says so. The template guessed it from the calls in the thread, and an
-    # actions turn that only asked which card got the wrong prompt.
+    # As in the chat: the planner and the actions agent of a client who can't change data get
+    # prompts that say so.
+    if role == "planner":
+        return build_planner_prompt(can_change_data=bool(build_allowlist(login).write_ops))
     if role == "actions" and "prepare_block_card" not in list_visible_tool_names(role=role, login=login):
         return ACTIONS_NO_WRITE_PROMPT
     return AGENT_PROMPTS[role]
