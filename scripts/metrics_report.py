@@ -82,7 +82,7 @@ def server_metrics(base_url: str) -> None:
         if r.status_code != 200:
             print(f"\n/metrics недоступен на {base_url} (стек без prometheus-эндпоинта) — skip")
             return
-    except httpx.HTTPError as error:
+    except (httpx.HTTPError, httpx.InvalidURL) as error:
         print(f"\n/metrics недоступен на {base_url} — skip: {error!r}")
         return
     interesting = {}

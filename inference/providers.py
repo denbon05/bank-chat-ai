@@ -203,12 +203,12 @@ def forget_turn_provider(trace_id: str) -> None:
 
 
 def get_model_version(provider: Provider) -> str:
-    """Return the current release's version when it released this provider's model, or ''."""
+    """Return the current release's version when that release runs on this provider, or ''."""
     try:
         versions = json.loads((ROOT / "versions.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         # The version only labels the call, so an unreadable file doesn't fail the turn.
-        logger.warning("model_version_unknown", error=repr(error))
+        logger.warning("model_version_unknown", file="versions.json", error=repr(error))
         return ""
     current_version = versions.get("current", "")
     current_release = versions.get("releases", {}).get(current_version, {})
