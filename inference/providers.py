@@ -53,7 +53,7 @@ from agents.items import TResponseStreamEvent
 from openai import APIConnectionError, APIError, APIStatusError, AsyncOpenAI
 from openai.types.responses.response_prompt_param import ResponsePromptParam
 
-from core import config  # noqa: F401  (loads .env)
+from core import config
 from core.logging import get_logger
 from inference import router
 from inference.anonymizer import MaskedAsyncOpenAI
@@ -153,6 +153,18 @@ def setup_model_providers() -> list[Provider]:
     PROVIDERS[:] = configured_providers
     TRACE_PROVIDERS.clear()
     return PROVIDERS
+
+
+def describe_model_settings() -> dict[str, Any]:
+    """Return what decides which model answers a turn of this process, and how."""
+    return {
+        "provider_order": [provider.name for provider in PROVIDERS],
+        "model_by_provider": {provider.name: provider.model for provider in PROVIDERS},
+        "masked_providers": [provider.name for provider in PROVIDERS
+                             if isinstance(provider.client, MaskedAsyncOpenAI)],
+        "routing_mode": os.environ.get("ROUTING_MODE", "off"),
+        "temperature": config.LLM_TEMPERATURE,
+    }
 
 
 def order_providers(trace_id: str) -> list[Provider]:

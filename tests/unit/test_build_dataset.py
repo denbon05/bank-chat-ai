@@ -118,7 +118,7 @@ def test_write_dataset_holds_out_the_golden_set(tmp_path) -> None:
     stats = build_dataset.write_dataset(records, out_dir=tmp_path)
     training_origins = [record["origin"] for record in read_training_records(tmp_path)]
     assert training_origins == ["seed:savings", "synth:attack:0"]
-    assert (stats["total"], stats["heldout"], stats["dedup_removed"]) == (2, 7, 1)
+    assert (stats["total"], stats["held_out"], stats["dedup_removed"]) == (2, 7, 1)
     assert json.loads((tmp_path / "stats.json").read_text())["total"] == 2
 
 

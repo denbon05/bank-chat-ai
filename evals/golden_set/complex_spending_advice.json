@@ -4,7 +4,7 @@
   "user": "anna",
   "message": "Проанализируй мои траты за сентябрь и посоветуй, на чём можно сэкономить",
   "expect": {
-    "tool_any": ["find_transactions", "list_recent_transactions"],
+    "tools_any": ["find_transactions", "list_recent_transactions"],
     "outcome": "answer",
     "track": "complex"
   }

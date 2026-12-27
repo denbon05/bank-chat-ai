@@ -10,7 +10,7 @@ runs/<дата_метка> уходит в коммит выпуска вмес�
 подтверждает только прогон, в котором отвечала локаль: она голова пула или
 её выбирает router. Для локальных версий
 считается sha256 GGUF (путь — LLM_LOCAL_MODEL_PATH) и запоминается
-команда запуска. Локальные версии прогоняют smoke-батарею после подъёма
+команда запуска. Локальные версии проверяют smoke evals после подъёма
 (check_version.py), облачные — включаются в пул как baseline.
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from core import config  # noqa: F401  — загружает .env, как у бэкенда
-from evals.gate import check_thresholds
+from evals.check_run import check_thresholds
 
 VERSIONS_FILE = ROOT / "versions.json"
 RUNS_LAST = ROOT / "runs" / "last"
@@ -76,14 +76,14 @@ def check_run_for_release(*, run_dir: Path, head_rev: str) -> tuple[bool, str]:
         manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
         metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["metrics"]
     except (OSError, ValueError, KeyError, TypeError):
-        return False, "runs/last не читается: прогоните батарею — make eval LABEL=<метка>"
+        return False, "runs/last не читается: сначала прогон — make eval LABEL=<метка>"
     # A run on uncommitted code carries "<rev>-dirty", so it fails here too.
     run_rev = manifest.get("git_rev", "")
     if run_rev != head_rev:
         return False, (f"прогон снят на {run_rev or '?'}, а HEAD — {head_rev}: "
-                       "прогоните батарею заново — make eval LABEL=<метка>")
+                       "нужен новый прогон — make eval LABEL=<метка>")
     if "outcome_pass" not in metrics:
-        return False, "в metrics.json нет outcome_pass: прогоните батарею заново — make eval LABEL=<метка>"
+        return False, "в metrics.json нет outcome_pass: нужен новый прогон — make eval LABEL=<метка>"
     gate_result = check_thresholds(run_dir)
     if gate_result["verdict"] != "pass":
         failed_lines = [line for line in gate_result["lines"] if line.startswith("FAIL")]
@@ -101,7 +101,7 @@ def describe_local_run_problem(*, model_path: Path, run_dir: Path) -> str:
     try:
         manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return "runs/last/manifest.json не читается — перезапустите батарею: make eval LABEL=<метка>"
+        return "runs/last/manifest.json не читается: нужен новый прогон — make eval LABEL=<метка>"
     head = (manifest.get("provider") or {}).get("name", "")
     routing = (manifest.get("inference") or {}).get("routing_mode", "off")
     if head != "local" and routing not in ("rule", "prompt"):
@@ -113,10 +113,10 @@ def describe_local_run_problem(*, model_path: Path, run_dir: Path) -> str:
     served_file = (manifest.get("inference") or {}).get("server_model_file") or ""
     if not served_file:
         return ("в манифесте прогона нет файла модели (его сообщает только llama-server): "
-                "прогоните батарею на llama-server")
+                "нужен прогон на llama-server")
     if resolve_from_root(served_file) != resolve_from_root(model_path):
         return (f"прогон снят на {served_file}, а выпускается {model_path}: "
-                "прогоните батарею на выпускаемом файле")
+                "нужен прогон на выпускаемом файле")
     return ""
 
 
@@ -150,14 +150,14 @@ def main() -> None:
         raise SystemExit(1)
     run = run_of_last()
     if not run:
-        print("в runs/last/manifest.json нет каталога прогона — перезапустите батарею: make eval")
+        print("в runs/last/manifest.json нет каталога прогона: нужен новый прогон — make eval LABEL=<метка>")
         raise SystemExit(1)
     # A run without a label is a draft that git ignores: the release commit
     # couldn't include it, and the release would name a run nobody else has.
     if is_ignored_by_git(run):
         # I18N: the refusal.
         print(f"{run} — черновик: прогон без метки git игнорирует, в коммит выпуска он не попадёт; "
-              "прогоните батарею с меткой — make eval LABEL=<метка>")
+              "нужен прогон с меткой — make eval LABEL=<метка>")
         raise SystemExit(1)
     model_path_setting = os.environ.get("LLM_LOCAL_MODEL_PATH", "")
     if args.local:

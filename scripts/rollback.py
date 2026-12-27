@@ -3,7 +3,7 @@
     python -m scripts.rollback v0.1
 
 «Откат — тоже прогон»: rollback переключает current в versions.json,
-коммитит это переключение и запускает smoke-батарею; зелёный прогон =
+коммитит это переключение и запускает smoke evals; зелёный результат =
 откат подтверждён. Красный — возврату нет доверия: переключение уже
 закоммичено, разбирайтесь, почему прежняя версия не зелёная. Статус версии
 откат не меняет, его задаёт только release --status. После отката
@@ -12,10 +12,13 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import subprocess
 from datetime import datetime
 from pathlib import Path
+
+from evals.run_evals import run_smoke_evals
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSIONS_FILE = ROOT / "versions.json"
@@ -69,16 +72,11 @@ def main() -> None:
     # POST-QA: run these smoke evals after the restart, by restarting here: now
     # they reach the server of the version being rolled back from. Until then
     # `launch_local --check` after the restart confirms the rollback.
-    print("подтверждение прогоном: smoke-батарея…")
-    import asyncio
-
-    from evals.smoke_battery import main_async as battery_main
-
-    failed = asyncio.run(battery_main())
-    if failed == 0:
-        print(f"откат на {args.version} подтверждён прогоном")
+    print("подтверждение: smoke evals…")
+    if asyncio.run(run_smoke_evals()) == 0:
+        print(f"откат на {args.version} подтверждён")
         raise SystemExit(0)
-    print("smoke-батарея красная: откату нет доверия — разберитесь, почему прежняя версия не зелёная")
+    print("smoke evals красные: откату нет доверия — разберитесь, почему прежняя версия не зелёная")
     raise SystemExit(1)
 
 

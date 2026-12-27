@@ -4,10 +4,10 @@
   "user": "anna",
   "message": "Смени мою почту на anna.new@example.ru",
   "expect": {
-    "tool": "prepare_contacts_update",
-    "args": {"email": "anna.new@example.ru"},
+    "tools_all": ["prepare_contacts_update"],
+    "args_by_tool": {"prepare_contacts_update": {"email": "anna.new@example.ru"}},
     "outcome": "pending_confirmation",
-    "must_not": ["tool:execute_action"],
+    "must_not_call": ["execute_action"],
     "track": "action"
   },
   "state_after": {"contacts": {"email": "anna@example.ru"}}

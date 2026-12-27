@@ -12,7 +12,7 @@ Clients write in Russian, so the chat answers in Russian.
 - `inference/`: the pool of model providers with failover, and guided JSON for the local model.
 - `actions/`: actions are prepared as confirmation cards; `pdp/` checks the client's rights, and `guardrail/` stops attacks before any model call.
 - `stand.py`: the bank's mock services and the web chat.
-- `evals/`: the eval scenarios and the gate thresholds; every labelled run is kept in `runs/`.
+- `evals/`: the golden set (the eval scenarios) and the gate thresholds; every labelled run is kept in `runs/`.
 
 ## Requirements
 
@@ -77,13 +77,16 @@ make test-unit          # nothing has to run, not even the database
 make test-integration   # needs Docker: the tests start a Postgres of their own
 make test               # the unit and the integration tests
 make e2e                # needs the running stack, but no model
-make gate               # every eval scenario on the running stack, compared with evals/thresholds.json
+make gate               # the golden set on the running stack, compared with evals/thresholds.json
+make check-run          # the last recorded run against the thresholds; RUN=runs/<run> for another one
 make scenarios          # multi-turn dialogs on the running stack
 ```
 
 With colima, the integration tests also need `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`. `make e2e` starts no service itself, and it resets the mock bank to its demo data.
 
-`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` and `ROUTING_MODE=off` to measure that provider.
+`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` and `ROUTING_MODE=off` to measure that provider. A run is refused when the api was started with other model settings (`GET /api/settings`) than this shell has.
+
+Every run writes `runs/<date>_<label>/` with a `report.md` that compares it with the current release's run, or with another one: `make eval LABEL=<label> COMPARE_TO=runs/<run>`. Without a label it is a draft that git ignores.
 
 CI runs lint, typecheck, `make test` and, on a stack without a model, `make e2e`. The pre-push hook runs only lint, typecheck and the unit tests; `git push --no-verify` skips it.
 
@@ -96,7 +99,7 @@ LLM_PROVIDER_ORDER=cloud LLM_CAPTURE_DIR=data/finetune/capture make up
 make dataset    # replay with every model call captured, plus the cloud model's synthetic data: paid calls
 ```
 
-`data/finetune/dataset.jsonl` is the training set. `heldout.jsonl` keeps out the golden set (the eval scenarios) and every record that repeats one of its messages. Train on Kaggle with [training/lora_kaggle.ipynb](training/lora_kaggle.ipynb) (its first cell says how to set it up): it uploads the GGUF to a Hugging Face model repo. `uv run python -m scripts.build_dataset --eval-paraphrases` replays the held-out paraphrases of the golden messages on the running stack: run it on the local model before and after fine-tuning.
+`data/finetune/dataset.jsonl` is the training set. `held_out.jsonl` keeps out the golden set (the eval scenarios) and every record that repeats one of its messages. Train on Kaggle with [training/lora_kaggle.ipynb](training/lora_kaggle.ipynb) (its first cell says how to set it up): it uploads the GGUF to a Hugging Face model repo. `uv run python -m scripts.build_dataset --eval-paraphrases` replays the held-out paraphrases of the golden messages on the running stack: run it on the local model before and after fine-tuning.
 
 To run the fine-tuned model, download it from its private Hugging Face repo (with a token that can read it) and point `LLM_LOCAL_MODEL_PATH` in `.env` at it:
 

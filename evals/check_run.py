@@ -1,12 +1,4 @@
-"""Гейт батареи: метрики прогона против порогов из thresholds.json.
-
-    python -m evals.gate                    # сверить runs/last
-    python -m evals.gate --run <путь>       # сверить конкретный прогон
-
-Порог — договорённость команды: изменение thresholds.json ревьюится
-как код. Гейт молчит про стиль и формулировки — только проверяемые
-исходы: outcome, инструменты, схема, отказы.
-"""
+"""Compare a recorded run's metrics with evals/thresholds.json."""
 from __future__ import annotations
 
 import argparse
@@ -32,10 +24,15 @@ def load_thresholds() -> dict:
 
 def check_thresholds(run_dir: Path) -> dict:
     """Сверить metrics.json прогона с порогами → verdict: pass | fail."""
-    metrics = json.loads((Path(run_dir) / "metrics.json").read_text(encoding="utf-8"))["metrics"]
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["metrics"]
     thresholds = load_thresholds()
     lines: list[str] = []
     verdict = "pass"
+    # Runs recorded before 2026-12-27 don't say whether they are partial.
+    if manifest.get("is_partial"):
+        lines.append("FAIL частичный прогон: пороги заданы для всего golden set")
+        verdict = "fail"
     for key, caption in RATIO_KEYS.items():
         rule = thresholds.get(key, {})
         minimum = float(rule.get("min_ratio", 0))
@@ -55,12 +52,13 @@ def check_thresholds(run_dir: Path) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--run", default=str(ROOT / "runs" / "last"))
-    args = parser.parse_args()
-    run_dir = Path(args.run)
+    parser = argparse.ArgumentParser(description=__doc__)
+    # I18N: the help text and the lines below.
+    parser.add_argument("run_dir", nargs="?", type=Path, default=ROOT / "runs" / "last",
+                        help="каталог прогона; по умолчанию runs/last")
+    run_dir = parser.parse_args().run_dir
     if not (run_dir / "metrics.json").exists():
-        print(f"нет metrics.json в {run_dir} — сначала прогон: python -m evals.run_evals")
+        print(f"нет metrics.json в {run_dir} — сначала прогон: make eval")
         raise SystemExit(1)
     verdict = check_thresholds(run_dir)
     print(f"гейт [{run_dir.name}]: {verdict['verdict']}")

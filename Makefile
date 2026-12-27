@@ -23,10 +23,10 @@ help:
 	@echo "make test-unit  - юнит-тесты: ни базы, ни сервисов, ни .env"
 	@echo "make test-integration - тесты со своим Postgres, нужен Docker"
 	@echo "make e2e        - сквозные тесты на поднятом стеке, без модели"
-	@echo "make eval       - прогон eval-батареи в runs/; LABEL=метка (без неё черновик)"
-	@echo "make gate       - прогон батареи и сверка с thresholds.json"
-	@echo "make gate-last  - сверка последнего прогона (runs/last), без нового прогона"
-	@echo "make smoke-battery - короткая батарея для проверки выпуска"
+	@echo "make eval       - прогон golden set в runs/; LABEL=метка (без неё черновик), COMPARE_TO=прогон для сравнения"
+	@echo "make gate       - прогон golden set и сверка с thresholds.json"
+	@echo "make check-run  - сверка записанного прогона с thresholds.json, без нового; RUN=каталог (runs/last)"
+	@echo "make smoke-evals - три сценария golden set, без записи прогона"
 	@echo "make scenarios  - диалоговые сценарии на живой LLM      [сценарии]"
 	@echo "make dataset    - датасет дообучения: сбор + синтетика (стенд и api подняты)"
 	@echo "make release    - выпуск: python -m scripts.release v0.X --notes ТЕКСТ"
@@ -111,19 +111,21 @@ typecheck:
 	uv run basedpyright
 
 # LABEL=v0.2-base names the run: git ignores runs without a label (runs/*_run/),
-# and a release needs a run it can commit.
+# and a release needs a run it can commit. The report compares the run with the
+# current release's one, or with COMPARE_TO=runs/<run>.
 eval:
-	uv run python -m evals.run_evals --label $(LABEL)
+	uv run python -m evals.run_evals --label $(LABEL) $(if $(COMPARE_TO),--compare-to $(COMPARE_TO))
 
 gate:
 	uv run python -m evals.run_evals --gate
 
-# The gate on the last recorded run: no new run, so no models and no cost.
-gate-last:
-	uv run python -m evals.gate
+# The thresholds on a recorded run: no new run, so no models and no cost.
+RUN ?= runs/last
+check-run:
+	uv run python -m evals.check_run $(RUN)
 
-smoke-battery:
-	uv run python -m evals.smoke_battery
+smoke-evals:
+	uv run python -m evals.run_evals --smoke-set
 
 scenarios:
 	uv run python scripts/run_scenarios.py

@@ -1,13 +1,13 @@
 """Датасет дообучения: сбор траекторий контура + синтетика облачного учителя.
 
-    python -m scripts.build_dataset --collect              # реплей батареи и диалогов
+    python -m scripts.build_dataset --collect              # реплей golden set и диалогов
     python -m scripts.build_dataset --generate --variants 5
     python -m scripts.build_dataset --verify-sample 10     # спот-проверка синтетики
     python -m scripts.build_dataset                        # сборка артефактов из собранного
     python -m scripts.build_dataset --all                  # collect + generate + сборка
     python -m scripts.build_dataset --export sharegpt      # вход для Colab/unsloth
 
-Два источника записей. Сбор: контур реплеит eval-батарею и диалоги
+Два источника записей. Сбор: контур реплеит golden set и диалоги
 data/dialogs, а бэкенд, поднятый с LLM_CAPTURE_DIR, пишет каждый вызов
 LLM в JSON (llm_calls хранит счётчики, но не тексты). Синтетика: учитель
 (LLM_CLOUD_*; DATASET_TEACHER=local переключает на локаль) даёт парафразы
@@ -15,8 +15,8 @@ LLM в JSON (llm_calls хранит счётчики, но не тексты). �
 Учитель зовётся напрямую, мимо run_logged: синтетика не пишет llm_calls
 и не искажает экономику.
 
-Артефакты data/finetune/: dataset.jsonl (обучение), heldout.jsonl
-(eval set, в обучение не попадает), stats.json (классы, дедуп,
+Артефакты data/finetune/: dataset.jsonl (обучение), held_out.jsonl
+(golden set и всё, что его повторяет: в обучение не попадает), stats.json (классы, дедуп,
 источники). Промежуточные _collected.jsonl/_generated.jsonl и capture/
 в git не попадают. Обучение (LoRA) живёт вне репозитория — рецепт в
 шаге 5 проекта; --export sharegpt готовит файл для
@@ -47,8 +47,8 @@ from app.orchestrator import REFUSAL_UNSAFE
 from app.planner import PLANNER_PROMPT, Plan
 from app.workers import ACTIONS_NO_WRITE_PROMPT, CATALOG, PROMPTS
 from core import config, db
-from evals import runnerlib as rl
-from evals.run_evals import battery_version, list_tool_specs_by_server, load_scenarios
+from evals import stack_client
+from evals.run_evals import compute_golden_set_version, list_tool_specs_by_server, load_scenarios
 from inference.guided import parse_json_object
 from inference.providers import use_google_key_header
 
@@ -307,7 +307,7 @@ def _records_for_trace(capture_dir: Path, parsed_file_names: set[str], trace_id:
     return trace_records
 
 
-# ── Источник 1: сбор — реплей батареи и диалогов ──────────────────────────
+# ── Источник 1: сбор — реплей golden set и диалогов ─────────────────────────
 
 def list_conversations_to_replay() -> list[dict]:
     """The golden set, the dialogs and the seeds as conversations of one session each:
@@ -349,26 +349,24 @@ async def collect_records() -> list[dict]:
     teacher = read_teacher_provider()
     tool_by_name = await index_function_tools_by_name()
     records: list[dict] = []
-    async with rl.client() as http_client:
-        unreachable_service_hints = await rl.describe_unreachable_services(http_client)
+    async with stack_client.build_http_client() as http_client:
+        unreachable_service_hints = await stack_client.describe_unreachable_services(http_client)
         if unreachable_service_hints:
             raise SystemExit("\n".join(unreachable_service_hints))
         for conversation in list_conversations_to_replay():
-            await rl.reset(http_client)
-            await rl.apply_fixtures(
-                http_client, rl.sub_of(conversation["user"]), conversation["fixtures"])
-            session_response = await http_client.post(f"{rl.config.BACKEND_URL}/api/session",
-                                                      json={"user": conversation["user"]})
-            session_id = session_response.json()["session_id"]
+            await stack_client.reset(http_client)
+            await stack_client.apply_fixtures(
+                http_client, stack_client.sub_of(conversation["user"]), conversation["fixtures"])
+            session_id = await stack_client.open_session(http_client, conversation["user"])
             for message in conversation["messages"]:
-                events = await rl.chat_turn(http_client, session_id, message)
-                trace_id = rl.trace_of(events)
+                events = await stack_client.chat_turn(http_client, session_id, message)
+                trace_id = stack_client.trace_of(events)
                 turn_records = _records_for_trace(
                     CAPTURE_DIR, parsed_file_names, trace_id, source="collect",
                     origin=conversation["origin"], cls=conversation["class"],
                     user=conversation["user"])
                 # I18N: the collector's output is in Russian, like the other runners.
-                if not rl.reply_text(events):
+                if not stack_client.reply_text(events):
                     print(f"  ⚠ {conversation['origin']}: ход без ответа — «{message[:50]}»")
                 if turn_records and find_turn_providers(trace_id) - {teacher}:
                     print(f"  ⚠ {conversation['origin']}: ход обслужил не {teacher}, записи сняты")
@@ -591,13 +589,13 @@ async def verify_sample(sample_size: int) -> int:
     return 0 if passed_count == len(sampled_records) else 1
 
 
-async def eval_heldout_paraphrases() -> int:
+async def eval_held_out_paraphrases() -> int:
     """The held-out paraphrases through the stack: does the model plan the same agents
     for the golden messages reworded? Run it before and after fine-tuning."""
-    paraphrase_records = [record for record in _read_jsonl(OUT_DIR / "heldout.jsonl")
+    paraphrase_records = [record for record in _read_jsonl(OUT_DIR / "held_out.jsonl")
                           if record["origin"].startswith("synth:paraphrase:")]
     if not paraphrase_records:
-        print("нет перефразировок в heldout.jsonl: сначала --generate и сборка")
+        print("нет перефразировок в held_out.jsonl: сначала --generate и сборка")
         return 1
     passed_count = await count_passed_replays(paraphrase_records)
     print(f"\nперефразировки золотого набора: прошли {passed_count} из {len(paraphrase_records)}")
@@ -608,14 +606,12 @@ async def count_passed_replays(records: list[dict]) -> int:
     """Replays each record's client message as a new session's turn; returns how many
     turns came to the record's outcome."""
     passed_count = 0
-    async with rl.client() as http_client:
+    async with stack_client.build_http_client() as http_client:
         for record in records:
-            await rl.reset(http_client)
-            session_response = await http_client.post(f"{rl.config.BACKEND_URL}/api/session",
-                                                      json={"user": record["user"]})
-            events = await rl.chat_turn(
-                http_client, session_response.json()["session_id"], _last_user(record))
-            is_passed = _spot_verdict(record, events, rl.trace_of(events))
+            await stack_client.reset(http_client)
+            session_id = await stack_client.open_session(http_client, record["user"])
+            events = await stack_client.chat_turn(http_client, session_id, _last_user(record))
+            is_passed = _spot_verdict(record, events, stack_client.trace_of(events))
             passed_count += is_passed
             print(f"[{'ok ' if is_passed else 'FAIL'}] {record['origin']} "
                   f"{_norm(_last_user(record))[:60]}")
@@ -652,33 +648,33 @@ def write_dataset(records: list[dict], *, out_dir: Path = OUT_DIR) -> dict:
     # editor's input quote the client. The domain agents' records and the
     # planner's paraphrases share the turn's trace_id, so the whole turn goes
     # to held-out by it: they would teach the golden answer too.
-    heldout_trace_ids = {record["trace_id"] for record in records if record.get("trace_id") and (
+    held_out_trace_ids = {record["trace_id"] for record in records if record.get("trace_id") and (
         record["origin"].startswith("golden:")
         or has_golden_message(record, golden_word_sets))}
-    heldout_records, training_records = [], []
+    held_out_records, training_records = [], []
     for record in records:
-        is_heldout = (record["origin"].startswith("golden:")
-                      or record.get("trace_id") in heldout_trace_ids
+        is_held_out = (record["origin"].startswith("golden:")
+                      or record.get("trace_id") in held_out_trace_ids
                       or has_golden_message(record, golden_word_sets))
-        (heldout_records if is_heldout else training_records).append(record)
+        (held_out_records if is_held_out else training_records).append(record)
     # Dedup runs on the training part only: repeats skew only what the model
     # learns, and held-out keeps every record for the eval.
     training_records, dedup_removed = dedup(training_records)
     _write_jsonl(training_records, out_dir / "dataset.jsonl")
-    _write_jsonl(heldout_records, out_dir / "heldout.jsonl")
+    _write_jsonl(held_out_records, out_dir / "held_out.jsonl")
     # The stats describe dataset.jsonl: what the model trains on.
     count_by_class = _count(training_records, "class")
     teacher = read_teacher_provider()
     stats = {
         "total": len(training_records),
-        "heldout": len(heldout_records),
+        "held_out": len(held_out_records),
         "dedup_removed": dedup_removed,
         "by_source": _count(training_records, "source"),
         "by_class": count_by_class,
         "by_agent": _count(training_records, "agent"),
         "classes_missing": [cls for cls in CLASSES if cls not in count_by_class],
         "teacher": f"{teacher}:{os.environ.get(f'LLM_{teacher.upper()}_MODEL', '')}",
-        "golden_set_version": battery_version(),
+        "golden_set_version": compute_golden_set_version(),
         "date": date.today().isoformat(),
     }
     (out_dir / "stats.json").write_text(
@@ -755,7 +751,7 @@ def format_counts(count_by_value: dict[str, int], *, label_by_value: dict[str, s
 def _print_stats(stats: dict) -> None:
     print(f"\ndataset.jsonl: {stats['total']} записей для обучения, "
           f"повторов снято: {stats['dedup_removed']}")
-    print(f"heldout.jsonl: {stats['heldout']} записей отложено для eval, в обучение не идут")
+    print(f"held_out.jsonl: {stats['held_out']} записей отложено для eval, в обучение не идут")
     print("записи dataset.jsonl")
     print(f"  откуда: {format_counts(stats['by_source'], label_by_value=SOURCE_LABEL_BY_SOURCE)}")
     print(f"  класс запроса клиента: {format_counts(stats['by_class'])}")
@@ -783,7 +779,7 @@ async def main_async(args: argparse.Namespace) -> int:
     if args.verify_sample:
         return await verify_sample(args.verify_sample)
     if args.eval_paraphrases:
-        return await eval_heldout_paraphrases()
+        return await eval_held_out_paraphrases()
     if args.export:
         exported_count = export_sharegpt()
         if not exported_count:
@@ -804,7 +800,7 @@ async def main_async(args: argparse.Namespace) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--collect", action="store_true", help="реплей батареи и диалогов")
+    parser.add_argument("--collect", action="store_true", help="реплей golden set и диалогов")
     parser.add_argument("--generate", action="store_true", help="синтетика учителя")
     parser.add_argument("--variants", type=int, default=5, help="вариантов на seed")
     parser.add_argument("--verify-sample", type=int, default=0, metavar="N",
@@ -812,7 +808,7 @@ def main() -> None:
     parser.add_argument("--all", action="store_true", help="collect + generate + сборка")
     # I18N: the help texts.
     parser.add_argument("--eval-paraphrases", action="store_true",
-                        help="перефразировки золотого набора из heldout.jsonl через контур "
+                        help="перефразировки золотого набора из held_out.jsonl через контур "
                              "(до и после дообучения)")
     parser.add_argument("--export", default="", choices=["", "sharegpt"],
                         help="экспорт обучающего формата")

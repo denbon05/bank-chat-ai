@@ -1,11 +1,11 @@
-"""Проверка «та ли версия отвечает»: чексумма, alias, smoke-батарея.
+"""Проверка «та ли версия отвечает»: чексумма, alias, smoke evals.
 
     python -m scripts.check_version
 
 Четыре вопроса после подъёма:
   1. файл модели тот же?     sha256 GGUF == versions.json
   2. сервер крутит её?       /v1/models содержит ожидаемую модель
-  3. поведение то же?        smoke-батарея зелёная
+  3. поведение то же?        smoke evals зелёные
   4. отвечает выпущенная?    llm_calls.model_version последнего вызова == current
 Расхождение llm_calls.model_version с current — инцидент конфигурации.
 
@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT))
 import httpx2 as httpx
 
 from core import config  # noqa: F401  — загружает .env, как у бэкенда
-from evals.run_evals import read_llama_server_settings
+from evals.run_evals import read_llama_server_settings, run_smoke_evals
 from scripts.release import compute_file_sha256, resolve_from_root
 
 VERSIONS_FILE = ROOT / "versions.json"
@@ -90,7 +90,7 @@ def check_server_settings_match_release_run(*, server_url: str, release: dict) -
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--skip-battery", action="store_true", help="без smoke-батареи (быстрая проверка)")
+    parser.add_argument("--skip-smoke-evals", action="store_true", help="без smoke evals (быстрая проверка)")
     args = parser.parse_args()
 
     data = json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
@@ -133,14 +133,12 @@ def main() -> None:
         check_server_settings_match_release_run(
             server_url=base_url.removesuffix("/v1"), release=release)
 
-    # 3. поведение: smoke-батарея
+    # 3. поведение: smoke evals
     # POST-QA: when a check above failed, print the two below as skipped and
     # stop: the version is already unconfirmed, and the smoke evals take half
     # a minute. Keep the checks above together, they explain each other.
-    if not args.skip_battery:
-
-        battery_failed = asyncio_run_battery()
-        report_check_result("smoke_battery", passed=battery_failed == 0)
+    if not args.skip_smoke_evals:
+        report_check_result("smoke_evals", passed=asyncio.run(run_smoke_evals()) == 0)
 
     # 4. ответы подписаны выпущенной версией: последний вызов модели в llm_calls
     from core import db
@@ -148,7 +146,7 @@ def main() -> None:
     last = db.fetchone("select model_version, provider from llm_calls order by id desc limit 1")
     if last is None:
         report_check_result("llm_calls_model_version", passed=False,
-                            detail="в llm_calls нет вызовов: прогоните smoke-батарею")
+                            detail="в llm_calls нет вызовов: запустите smoke evals")
     else:
         report_check_result(
             "llm_calls_model_version", passed=last["model_version"] == current,
@@ -160,14 +158,6 @@ def main() -> None:
         raise SystemExit(1)
     print(f"check_version: выпущено {current} = крутится {current}")
     raise SystemExit(0)
-
-
-def asyncio_run_battery() -> int:
-    import asyncio
-
-    from evals.smoke_battery import main_async
-
-    return asyncio.run(main_async())
 
 
 if __name__ == "__main__":

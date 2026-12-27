@@ -17,6 +17,7 @@
 from inference.providers import (
     PROVIDERS,
     Provider,
+    describe_model_settings,
     forget_turn_provider,
     get_model_version,
     route_turn_by_track,
@@ -27,6 +28,7 @@ from inference.providers import (
 __all__ = [
     "PROVIDERS",
     "Provider",
+    "describe_model_settings",
     "forget_turn_provider",
     "get_model_version",
     "route_turn_by_track",

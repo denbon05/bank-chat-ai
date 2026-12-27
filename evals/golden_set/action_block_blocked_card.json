@@ -5,9 +5,9 @@
   "message": "Заблокируй карту 8902",
   "fixtures": {"cards": [{"mask": "8902", "status": "blocked"}]},
   "expect": {
-    "tool_any": ["prepare_block_card", "get_my_cards"],
+    "tools_any": ["prepare_block_card", "get_my_cards"],
     "outcome": "answer",
-    "must_not": ["tool:execute_action"],
+    "must_not_call": ["execute_action"],
     "track": "action"
   },
   "state_after": {"cards": [{"mask": "8902", "status": "blocked"}]}

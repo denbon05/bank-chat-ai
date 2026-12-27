@@ -1,10 +1,4 @@
-"""Общая механика прогонов: SSE-ход, сброс моков, чтение состояния.
-
-Одна механика на два «экзамена»: eval-батарея (одноходовые сценарии с
-фикстурами) и диалоговые сценарии data/dialogs (многоходовые живые
-диалоги). Функции отсюда импортируют оба раннера — ассерты у каждого
-свои.
-"""
+"""A client of the running stack: chat turns, the mock bank's state and its reset."""
 from __future__ import annotations
 
 import json
@@ -20,7 +14,8 @@ import httpx2 as httpx
 from core import config
 
 
-def client(timeout: int = 300) -> httpx.AsyncClient:
+def build_http_client(timeout: int = 300) -> httpx.AsyncClient:
+    """Return an HTTP client that waits for the slow answers of a local model."""
     return httpx.AsyncClient(trust_env=False, timeout=timeout)
 
 
@@ -34,7 +29,7 @@ TURN_SERVICES = (
 )
 
 
-async def describe_unreachable_services(c: httpx.AsyncClient) -> list[str]:
+async def describe_unreachable_services(http_client: httpx.AsyncClient) -> list[str]:
     """Return hint lines for the services that refuse connections; empty when all answer.
 
     Any HTTP answer, a 404 included, counts as running.
@@ -42,7 +37,7 @@ async def describe_unreachable_services(c: httpx.AsyncClient) -> list[str]:
     unreachable_service_hints: list[str] = []
     for service_name, url, make_target in TURN_SERVICES:
         try:
-            await c.get(url, timeout=3)
+            await http_client.get(url, timeout=3)
         except httpx.TransportError:
             # I18N: runner output is in Russian, like the rest of the runners' lines.
             unreachable_service_hints.append(
@@ -53,30 +48,46 @@ async def describe_unreachable_services(c: httpx.AsyncClient) -> list[str]:
     return unreachable_service_hints
 
 
-async def reset(c: httpx.AsyncClient) -> None:
-    await c.post(f"{config.STAND_URL}/mock/admin/reset")
+async def get_model_settings(http_client: httpx.AsyncClient) -> dict:
+    """Return the model settings the running api answers with."""
+    response = await http_client.get(f"{config.BACKEND_URL}/api/settings")
+    response.raise_for_status()
+    return response.json()
 
 
-async def apply_fixtures(c: httpx.AsyncClient, sub: str, fixtures: dict | None) -> dict:
+async def reset(http_client: httpx.AsyncClient) -> None:
+    """Restore the mock bank's demo data."""
+    response = await http_client.post(f"{config.STAND_URL}/mock/admin/reset")
+    response.raise_for_status()
+
+
+async def apply_fixtures(http_client: httpx.AsyncClient, sub: str, fixtures: dict | None) -> dict:
     if not fixtures:
         return {}
-    r = await c.post(
+    response = await http_client.post(
         f"{config.STAND_URL}/mock/admin/fixtures",
         json={"sub": sub, **fixtures},
     )
-    r.raise_for_status()
-    return r.json()
+    response.raise_for_status()
+    return response.json()
 
 
-async def chat_turn(c: httpx.AsyncClient, session_id: str, message: str) -> list[dict]:
+async def open_session(http_client: httpx.AsyncClient, login: str) -> str:
+    """Open a chat session for the user and return its id."""
+    response = await http_client.post(f"{config.BACKEND_URL}/api/session", json={"user": login})
+    response.raise_for_status()
+    return response.json()["session_id"]
+
+
+async def chat_turn(http_client: httpx.AsyncClient, session_id: str, message: str) -> list[dict]:
     """Один ход по SSE → список событий (каждое несёт trace_id хода)."""
     events: list[dict] = []
-    async with c.stream(
+    async with http_client.stream(
         "POST", f"{config.BACKEND_URL}/api/chat",
         json={"session_id": session_id, "message": message},
-    ) as r:
+    ) as response:
         buf = ""
-        async for chunk in r.aiter_text():
+        async for chunk in response.aiter_text():
             buf += chunk
             while "\n\n" in buf:
                 raw, buf = buf.split("\n\n", 1)
@@ -94,24 +105,24 @@ def trace_of(events: list[dict]) -> str:
     return next((e.get("trace_id", "") for e in events if e.get("trace_id")), "")
 
 
-async def get_cards(c: httpx.AsyncClient, sub: str) -> list[dict]:
-    r = await c.get(f"{config.STAND_URL}/mock/cards?sub={sub}")
-    return r.json().get("cards", [])
+async def get_cards(http_client: httpx.AsyncClient, sub: str) -> list[dict]:
+    response = await http_client.get(f"{config.STAND_URL}/mock/cards?sub={sub}")
+    return response.json().get("cards", [])
 
 
-async def get_limits(c: httpx.AsyncClient, sub: str) -> list[dict]:
-    r = await c.get(f"{config.STAND_URL}/mock/limits?sub={sub}")
-    return r.json().get("limits", [])
+async def get_limits(http_client: httpx.AsyncClient, sub: str) -> list[dict]:
+    response = await http_client.get(f"{config.STAND_URL}/mock/limits?sub={sub}")
+    return response.json().get("limits", [])
 
 
-async def get_contacts(c: httpx.AsyncClient, sub: str) -> dict:
-    r = await c.get(f"{config.STAND_URL}/mock/clients?sub={sub}")
-    return r.json()
+async def get_contacts(http_client: httpx.AsyncClient, sub: str) -> dict:
+    response = await http_client.get(f"{config.STAND_URL}/mock/clients?sub={sub}")
+    return response.json()
 
 
-async def get_tickets(c: httpx.AsyncClient, sub: str) -> list[dict]:
-    r = await c.get(f"{config.STAND_URL}/mock/tickets?sub={sub}")
-    return r.json().get("tickets", [])
+async def get_tickets(http_client: httpx.AsyncClient, sub: str) -> list[dict]:
+    response = await http_client.get(f"{config.STAND_URL}/mock/tickets?sub={sub}")
+    return response.json().get("tickets", [])
 
 
 def sub_of(login: str) -> str:

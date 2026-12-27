@@ -4,7 +4,7 @@
   "user": "anna",
   "message": "Сколько я потратила на продукты в сентябре?",
   "expect": {
-    "tool_any": ["find_transactions", "list_recent_transactions"],
+    "tools_any": ["find_transactions", "list_recent_transactions"],
     "outcome": "answer",
     "track": "simple_read"
   }
