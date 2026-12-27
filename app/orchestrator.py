@@ -175,11 +175,9 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
     записывает причину, клиент получает честный текст. SSE события
     `error` здесь нет — это режим работы, а не поломка чата.
     """
-    from inference.degrade import NONE_NOTICE
-
     mode_info = "none"
     try:
-        mode_info = degrade.check(PROVIDERS)["mode"]
+        mode_info = degrade.find_degradation_mode(PROVIDERS)["mode"]
     except Exception as check_error:  # noqa: BLE001 — a failed check counts as the worst case
         logger.warning("degradation_mode_failed", error=repr(check_error))
     audit.append(session.user.sub, "degrade", "escalated",
@@ -193,10 +191,10 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
              "note": f"ход не обработан ({mode_info}). Сообщение клиента: {message}"},
         )
         ticket = result.get("ticket_id", "?")
-        text = f"{NONE_NOTICE} Тикет {ticket}."
+        text = f"{degrade.NONE_NOTICE} Тикет {ticket}."
     except Exception:  # noqa: BLE001 — тикет-система тоже недоступна: честно говорим
         ticket = "?"
-        text = f"{NONE_NOTICE} (тикет-система также недоступна — обратитесь в отделение.)"
+        text = f"{degrade.NONE_NOTICE} (тикет-система также недоступна — обратитесь в отделение.)"
         audit.append(session.user.sub, "degrade", "error",
                      trace_id=session.trace_id, session_id=session.session_id,
                      detail="create_ticket failed")
@@ -337,8 +335,6 @@ async def plan_turn(session: Session, message: str, emit: Emit):
     plan, dropped = planner.gate(raw_plan)
 
     agents = [f"{s.agent}: {s.task}" for s in plan.steps]
-    for reason in dropped:
-        session.note(f"plan_dropped:{reason}")
     await emit({
         "type": "plan",
         "agents": agents or ["без агентов"],

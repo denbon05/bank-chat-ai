@@ -1,4 +1,4 @@
-"""Контракты действий: схемы, нормализация, таксономия ошибок.
+"""Контракты действий: нормализация, таксономия ошибок.
 
 Действие — это интерфейс, а не функция: вход нормализуется (карту можно
 назвать как угодно — «4417», «•4417», «карту на 4417»; сумму — «200 000»
@@ -18,13 +18,6 @@ from __future__ import annotations
 
 import re
 
-from pydantic import BaseModel, Field
-
-# Коды, которые не имеет смысла ретраить: отказ по правилам системы
-BUSINESS_RULE_CODES = frozenset(
-    {"card_already_blocked", "same_limit", "same_contacts"}
-)
-
 
 class ActionError(Exception):
     """Отказ действия: код + человеческое сообщение + подсказки модели."""
@@ -39,27 +32,6 @@ class ActionError(Exception):
         result = {"error": self.code, "detail": self.message}
         result.update(self.hints)
         return result
-
-
-class PrepareBlockCard(BaseModel):
-    """Вход подготовки блокировки карты (исполнение — отдельный шаг)."""
-
-    mask: str = Field(description="последние 4 цифры карты, как их назвал пользователь")
-
-
-class PrepareSetLimit(BaseModel):
-    """Вход подготовки изменения лимита переводов."""
-
-    mask: str = Field(description="последние 4 цифры карты")
-    period: str = Field(description="период лимита: дневной или месячный")
-    amount: int = Field(description="новая сумма лимита в рублях, целым числом без пробелов")
-
-
-class PrepareContacts(BaseModel):
-    """Вход подготовки обновления контактных данных."""
-
-    phone: str | None = Field(default=None, description="новый телефон или null")
-    email: str | None = Field(default=None, description="новая почта или null")
 
 
 def normalize_mask(raw: str, cards: list[dict]) -> dict:

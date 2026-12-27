@@ -417,8 +417,8 @@ async def run_scenario(http_client, scenario: dict) -> dict:
         from inference import router
 
         message = scenario["message"]
-        track = (await router.classify_with_model(message)
-                 if routing_mode == "prompt" else router.classify(message))
+        track = (await router.choose_track_with_model(message)
+                 if routing_mode == "prompt" else router.choose_track_by_rules(message))
         outcome_result["track"] = track
         outcome_result["track_ok"] = track == expect["track"]
 
@@ -465,7 +465,7 @@ def aggregate(results: list[dict], scenarios: list[dict]) -> dict:
 def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str = "", *,
               run_start: dict) -> Path:
     """runs/<дата_метка>/: manifest + metrics.json + report.md; копия в runs/last."""
-    from inference import PROVIDERS
+    from inference import PROVIDERS, get_model_version
 
     provider = PROVIDERS[0] if PROVIDERS else None
     run_dir = RUNS_DIR / f"{datetime.now().strftime('%Y-%m-%d_%H%M')}_{label}"
@@ -489,7 +489,7 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
         # The model layer as the lesson on versions defines it: a diff of two
         # manifests names the components a change touched.
         "layer": run_start["layer"],
-        "model_version": __import__("inference").version_of(provider) if provider else "",
+        "model_version": get_model_version(provider) if provider else "",
         "label": label,
         "notes": notes,
         "run": run_dir.name,  # runs/last — копия, release берёт отсюда настоящий каталог
@@ -569,9 +569,9 @@ async def main_async(args: argparse.Namespace) -> int:
         print("нет сценариев")
         return 1
 
-    from inference import setup_pool
+    from inference import setup_model_providers
 
-    setup_pool()
+    setup_model_providers()
     from app import sessions  # noqa: F401 — контур должен быть поднят
 
     # Taken before the first scenario: code edited during the run isn't the run's code.

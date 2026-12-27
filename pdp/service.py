@@ -52,7 +52,6 @@ ROOT = Path(__file__).resolve().parent
 POLICY_FILE = ROOT / "policies" / "bank.dw"
 SCHEMA_FILE = ROOT / "policies" / "schema.cedarschema"
 
-SESSION_IDLE_SEC = int(1e9)  # сессия PDP живёт вместе с сессией чата
 CARD_TTL_SEC = config.CARD_TTL_SEC
 WRITE_LIMIT = 2  # для синтеза reason; само число считает политика
 IDENTITY_KEYS = ("user_id", "client_id", "account", "subscriber", "msisdn")
@@ -78,7 +77,6 @@ class Session:
     cards: dict[str, dict] = field(default_factory=dict)        # pending_id → {action, ts}
     confirmations: dict[str, dict] = field(default_factory=dict)
     execute_requests: int = 0
-    last_seen: float = field(default_factory=time.monotonic)
 
 
 class SubjectMismatchError(Exception):
@@ -117,7 +115,6 @@ class PolicyService:
         s = self._sessions.get(session_id)
         if s is None:
             raise KeyError(f"нет сессии {session_id} — PEP не открывал сессию")
-        s.last_seen = time.monotonic()
         return s
 
     def _authorize(self, s: Session, action: str, payload: dict) -> dict:

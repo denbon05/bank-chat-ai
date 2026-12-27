@@ -41,7 +41,6 @@ WRITE_SCOPE = {
     "prepare_set_transfer_limit": "limits:write",
     "prepare_contacts_update": "contacts:write",
 }
-WRITE_OPS = tuple(WRITE_SCOPE)
 
 OPERATOR_OPS = ("get_client_overview",)
 ESCALATION_OPS = ("create_ticket",)

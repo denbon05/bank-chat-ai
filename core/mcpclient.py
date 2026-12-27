@@ -32,7 +32,7 @@ def _client_factory(headers=None, timeout=None, auth=None, **kwargs):
 class McpPool:
     """Соединения сессии с набором MCP-серверов (resource_key → сервер)."""
 
-    def __init__(self, tokens, resource_keys: tuple[str, ...] = ("crm", "billing", "kb", "actions")) -> None:
+    def __init__(self, tokens, resource_keys: tuple[str, ...]) -> None:
         self.tokens = tokens
         self.resource_keys = resource_keys
         self._servers: dict[str, MCPServerStreamableHttp] = {}

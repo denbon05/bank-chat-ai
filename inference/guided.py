@@ -121,9 +121,3 @@ async def ask_model_for_json(messages: list[dict], schema: dict, *, max_tokens: 
         limit = f"max_tokens={max_tokens}" if max_tokens else "the server's token limit"
         raise AnswerCutOffError(f"the answer stopped at {limit}")
     return parse_json_object(choice.message.content or "")
-
-
-# POST-QA: drop the old names; Hexlet's smoke tests import them.
-guided_chat = ask_model_for_json
-_client_config = read_model_endpoint
-_loads = parse_json_object

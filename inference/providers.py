@@ -155,12 +155,6 @@ def setup_model_providers() -> list[Provider]:
     return PROVIDERS
 
 
-# POST-QA: remove, nothing calls it.
-def enabled() -> bool:
-    """Return whether any provider has been set up."""
-    return bool(PROVIDERS)
-
-
 def order_providers(trace_id: str) -> list[Provider]:
     """Return the providers to try for a turn's request, best first.
 
@@ -174,11 +168,6 @@ def order_providers(trace_id: str) -> list[Provider]:
     turn_provider_name = TRACE_PROVIDERS.get(trace_id)
     # The sort is stable: the turn's provider comes first, the rest keep their order.
     return sorted(candidates, key=lambda provider: provider.name != turn_provider_name)
-
-
-def resolve(trace_id: str, agent_id: str = "") -> Provider:
-    """Return the provider that the turn's next request goes to."""
-    return order_providers(trace_id)[0]
 
 
 async def route_turn_by_track(
@@ -213,17 +202,18 @@ def forget_turn_provider(trace_id: str) -> None:
     TRACE_PROVIDERS.pop(trace_id, None)
 
 
-# POST-QA: rename to get_model_version, with its callers.
-def version_of(provider: Provider) -> str:
-    """Версия модельного слоя для провайдера (выпуск: из versions.json)."""
+def get_model_version(provider: Provider) -> str:
+    """Return the current release's version when that release runs on this provider, or ''."""
     try:
-        data = json.loads((ROOT / "versions.json").read_text(encoding="utf-8"))
-        release = data.get("releases", {}).get(data.get("current", ""), {})
-        if release.get("provider", {}).get("name") == provider.name:
-            return data.get("current", "")
-    except (OSError, ValueError):
-        pass
-    return ""
+        versions = json.loads((ROOT / "versions.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        # The version only labels the call, so an unreadable file doesn't fail the turn.
+        logger.warning("model_version_unknown", file="versions.json", error=repr(error))
+        return ""
+    current_version = versions.get("current", "")
+    current_release = versions.get("releases", {}).get(current_version, {})
+    is_released_provider = current_release.get("provider", {}).get("name") == provider.name
+    return current_version if is_released_provider else ""
 
 
 def is_worth_switching(error: APIError) -> bool:
@@ -267,7 +257,7 @@ class FailoverModel(Model):
 
     def __init__(self, trace_id: str) -> None:
         self.trace_id = trace_id
-        self.last_provider = resolve(trace_id)
+        self.last_provider = order_providers(trace_id)[0]
 
     async def get_response(
         self,
@@ -327,7 +317,6 @@ async def run(
     run_input: str | list[TResponseInputItem],
     *,
     trace_id: str = "",
-    agent_id: str = "",
 ) -> tuple[RunResult, Provider]:
     """Run an agent; return the result and the provider that answered last."""
     model = FailoverModel(trace_id)
@@ -335,8 +324,3 @@ async def run(
         replace(agent, model=model), run_input, run_config=RunConfig(tracing_disabled=True)
     )
     return result, model.last_provider
-
-
-# POST-QA: drop the old name; the template's orchestrator and step text name it.
-# The template's route_turn was synchronous: a call without await pins nothing.
-route_turn = route_turn_by_track

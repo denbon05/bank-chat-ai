@@ -15,6 +15,8 @@ import argparse
 import sys
 from pathlib import Path
 
+import httpx2 as httpx
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from core import config, db  # config loads .env, as the backend does
@@ -75,15 +77,13 @@ def report(hours: int, *, local_rub_per_1m: float) -> None:
 def server_metrics(base_url: str) -> None:
     """Живые счётчики llama-server (/metrics, prometheus-текст); иначе skip."""
     try:
-        import httpx
-
         with httpx.Client(trust_env=False, timeout=5) as client:
             r = client.get(f"{base_url.rstrip('/')}/metrics")
         if r.status_code != 200:
             print(f"\n/metrics недоступен на {base_url} (стек без prometheus-эндпоинта) — skip")
             return
-    except Exception:  # noqa: BLE001
-        print(f"\n/metrics недоступен на {base_url} — skip")
+    except (httpx.HTTPError, httpx.InvalidURL) as error:
+        print(f"\n/metrics недоступен на {base_url} — skip: {error!r}")
         return
     interesting = {}
     for line in r.text.splitlines():

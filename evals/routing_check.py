@@ -171,7 +171,7 @@ def describe_mode(mode: str, cases: list[RoutingCase], chosen_tracks: list[Chose
             f"{model_calls:<12} {failed_calls:<7} {median_ms:.1f}")
 
 
-def describe_misses(mode: str, cases: list[RoutingCase], chosen_tracks: list[ChosenTrack]) -> list[str]:
+def describe_misses(cases: list[RoutingCase], chosen_tracks: list[ChosenTrack]) -> list[str]:
     """Return a line per phrase the mode put on the wrong track."""
     return [
         f"  {'held-out' if case.is_held_out else 'seen    '}  {case.text!r} -> "
@@ -192,7 +192,7 @@ async def main_async(modes: list[str]) -> None:
     for mode in modes:
         print(describe_mode(mode, cases, chosen_by_mode[mode]))
     for mode in modes:
-        if misses := describe_misses(mode, cases, chosen_by_mode[mode]):
+        if misses := describe_misses(cases, chosen_by_mode[mode]):
             print(f"\nmisses, {mode}:")
             print("\n".join(misses))
 

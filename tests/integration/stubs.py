@@ -19,7 +19,7 @@ class StubMcpPool(McpPool):
     """An action server that blocks a card on every call and remembers the calls."""
 
     def __init__(self) -> None:
-        super().__init__(Tokens(ANNA.login))
+        super().__init__(Tokens(ANNA.login), resource_keys=())
         self.called_tool_names: list[str] = []
 
     async def call(self, resource_key: str, tool_name: str, args: dict | None = None) -> dict:

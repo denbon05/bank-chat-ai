@@ -2,9 +2,8 @@
 
 Каждый исход контура — отдельная строка: кто, что, когда, с какими
 аргументами, чем кончилось, состояние до и после, idempotency key,
-сквозной trace_id хода. Виды исходов фиксированы (OUTCOMES): в журнал
-попадают и неуспешные попытки — по ним восстанавливается «кто пытался
-и что».
+сквозной trace_id хода. В журнал попадают и неуспешные попытки — по ним
+восстанавливается «кто пытался и что».
 
 Журнал не редактируется: у модуля нет update/delete — только append
 и чтение.
@@ -15,21 +14,6 @@ import json
 from typing import Any
 
 from core import db
-
-OUTCOMES = (
-    "executed",
-    "duplicate_suppressed",
-    "rejected_by_user",
-    "rejected_by_contract",
-    "expired",
-    "escalated",
-    "denied",               # отказ в допуске: причина в detail
-    "guardrail_unsafe",     # вход или выход признан небезопасным
-    "guardrail_degraded",   # guardrail недоступен, решение оркестратора в detail
-    "token_refreshed",      # 401 → перевыпуск токена, повтор
-    "server_limit",         # лимит бизнес-системы (daily_limit)
-    "error",
-)
 
 
 def append(

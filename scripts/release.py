@@ -232,10 +232,5 @@ def main() -> None:
     raise SystemExit(0)
 
 
-# POST-QA: drop the old names; Hexlet's smoke tests import them.
-run_is_green_and_current = check_run_for_release
-sha256_of = compute_file_sha256
-
-
 if __name__ == "__main__":
     main()
