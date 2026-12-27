@@ -19,7 +19,7 @@ Outputs that only go to the console are saved in `runs/acceptance/2026-12-21_*.t
 
 ## Three configurations
 
-The same 19 scenarios of `evals/scenarios` on each. Costs are from `docs/economics.md` (40,000 dialogs a month, a dialog is 3 turns), first-token times and speed from `docs/benchmarks.md`.
+The same 19 scenarios of `evals/golden_set` on each. Costs are from `docs/economics.md` (40,000 dialogs a month, a dialog is 3 turns), first-token times and speed from `docs/benchmarks.md`.
 
 | Configuration | Quality | Turn, median | First token p50/p95 | Tokens/s | ₽ per dialog | Run |
 | --- | --- | --- | --- | --- | --- | --- |

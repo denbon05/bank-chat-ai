@@ -120,7 +120,7 @@ async def admin_reset(request: Request) -> JSONResponse:
 async def admin_fixtures(request: Request) -> JSONResponse:
     """POST /mock/admin/fixtures {"sub", "cards"?, "limits"?, "contacts"?}.
 
-    Адресные изменения состояния перед сценарием eval-батареи: статус
+    Адресные изменения состояния перед сценарием golden set: статус
     карты, лимиты, контакты. Каждый прогон начинается с reset + fixtures —
     сценарии не зависят от порядка запуска.
     """

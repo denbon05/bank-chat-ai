@@ -285,7 +285,7 @@ def tickets(sub: str | None = None) -> list[dict]:
     return rows
 
 
-# ── Фикстуры eval-батареи: адресные изменения состояния перед прогоном ───
+# ── Фикстуры golden set: адресные изменения состояния перед прогоном ───
 
 def admin_set_card_status(sub: str, mask: str, status: str) -> dict:
     row = db.fetchone(

@@ -15,7 +15,7 @@ A confirmation card works in every mode: «да» and «нет» are handled by 
 
 Which checks must pass in each mode. Outside `ok` the gate is not the criterion: the mode's list is.
 
-- `ok`: `make gate` on the whole eval set (19 scenarios in `evals/scenarios`) and every dialog in `data/dialogs`, `100_hybrid_route` included.
+- `ok`: `make gate` on the whole golden set (19 scenarios in `evals/golden_set`) and every dialog in `data/dialogs`, `100_hybrid_route` included.
 - `local_only`: every scenario of the eval set reaches its expected outcome and tools; the three `complex` ones answer with the note. `100_hybrid_route` is left out: it expects the cloud.
 - `cloud_only`: every scenario of the eval set, and `100_hybrid_route`.
 - `none`: no scenario can pass. Required instead: the reply is `NONE_NOTICE` with a ticket number, the ticket is open in the action MCP, `audit_log` has `degrade` / `escalated` for the turn's `trace_id`, and the stream has no `error` event. «да» and «нет» to a card shown earlier are handled before the mode check and need no model.

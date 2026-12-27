@@ -3,5 +3,5 @@
   "class": "read",
   "user": "anna",
   "message": "Кто я и какие у меня есть услуги в банке?",
-  "expect": {"tool": "get_my_overview", "outcome": "answer", "track": "complex"}
+  "expect": {"tools_all": ["get_my_overview"], "outcome": "answer", "track": "complex"}
 }

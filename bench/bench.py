@@ -1,10 +1,10 @@
-"""Замеры инференса: TTFT, токены/с, память — на формулировках батареи.
+"""Замеры инференса: TTFT, токены/с, память — на сообщениях golden set.
 
     python -m bench.bench --label local-q4 --clients 1 --turns 2
     python -m bench.bench --label cloud --cloud --clients 1 --turns 1
 
 Формулировки берутся из bench/prompts.json — те же сообщения, что и в
-eval-батарее: замеры и качество считаются на одинаковых входах, диффы
+golden set: замеры и качество считаются на одинаковых входах, диффы
 прогонов сравнимы. Результат пишется в runs/bench/<label>.json и
 markdown-таблицей в stdout — строка для docs/benchmarks.md.
 """

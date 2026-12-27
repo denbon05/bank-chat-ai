@@ -8,6 +8,7 @@ import pytest
 from agents import Agent
 from openai import APIStatusError, AsyncOpenAI
 
+from core import config
 from inference import providers, router
 from inference.anonymizer import MaskedAsyncOpenAI
 
@@ -190,3 +191,18 @@ def test_only_the_cloud_gets_masked_requests(
     model_providers = providers.setup_model_providers()
     assert [provider.name for provider in model_providers
             if isinstance(provider.client, MaskedAsyncOpenAI)] == masked_provider_names
+
+
+@pytest.mark.usefixtures("provider_settings")
+def test_model_settings_describe_the_pool(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The settings name the providers in order, their models, the masked ones and the routing mode."""
+    monkeypatch.setenv("LLM_CLOUD_MODEL", "cloud-stub")
+    monkeypatch.setenv("ROUTING_MODE", "prompt")
+    providers.setup_model_providers()
+    assert providers.describe_model_settings() == {
+        "provider_order": ["local", "cloud"],
+        "model_by_provider": {"local": "stub", "cloud": "cloud-stub"},
+        "masked_providers": ["cloud"],
+        "routing_mode": "prompt",
+        "temperature": config.LLM_TEMPERATURE,
+    }

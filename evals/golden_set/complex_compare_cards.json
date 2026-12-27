@@ -4,8 +4,8 @@
   "user": "anna",
   "message": "Сравни мои карты: по какой выгоднее расплачиваться в магазинах и почему?",
   "expect": {
-    "tools": ["search_kb"],
-    "tool_any": ["get_my_cards", "get_my_overview"],
+    "tools_all": ["search_kb"],
+    "tools_any": ["get_my_cards", "get_my_overview"],
     "outcome": "answer",
     "track": "complex"
   }

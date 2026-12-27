@@ -1,6 +1,6 @@
 {
   "total": 175,
-  "heldout": 113,
+  "held_out": 113,
   "dedup_removed": 0,
   "by_source": {
     "collect": 48,

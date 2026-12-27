@@ -23,7 +23,7 @@ from inference import router
 
 ROOT = Path(__file__).resolve().parent.parent
 PHRASES_DIR = ROOT / "evals" / "routing"
-SCENARIOS_DIR = ROOT / "evals" / "scenarios"
+GOLDEN_SET_DIR = ROOT / "evals" / "golden_set"
 
 
 @dataclass
@@ -116,7 +116,7 @@ def load_routing_cases() -> list[RoutingCase]:
         *read_routing_cases(PHRASES_DIR / "seen.json", is_held_out=False),
         *read_routing_cases(PHRASES_DIR / "held_out.json", is_held_out=True),
     ]
-    for path in sorted(SCENARIOS_DIR.glob("*.json")):
+    for path in sorted(GOLDEN_SET_DIR.glob("*.json")):
         scenario = json.loads(path.read_text(encoding="utf-8"))
         # The rules were written with the scenarios in view: their messages are seen.
         if track := scenario.get("expect", {}).get("track"):

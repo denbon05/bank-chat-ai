@@ -5,6 +5,7 @@
   POST /api/session                      {"user": "anna"} → открыть сессию
   POST /api/chat                         {"session_id", "message"} → SSE-поток хода
   POST /api/cards/{pending_id}/decision  подтверждение карточки (с контрактов)
+  GET  /api/settings                     какие модели отвечают и как выбирается модель хода
 
 События SSE хода: plan / card / reply / error / done.
 """
@@ -21,7 +22,7 @@ from fastapi.responses import StreamingResponse
 from app import orchestrator, permissions, sessions
 from core import config
 from core.logging import get_logger
-from inference import forget_turn_provider, setup_model_providers
+from inference import describe_model_settings, forget_turn_provider, setup_model_providers
 
 logger = get_logger(__name__)
 
@@ -45,6 +46,12 @@ app.add_middleware(
 @app.get("/api/health")
 async def health() -> dict:
     return {"status": "ok", "service": "backend"}
+
+
+@app.get("/api/settings")
+async def get_model_settings() -> dict:
+    """Return which models answer the turns and how a turn's model is chosen."""
+    return describe_model_settings()
 
 
 @app.post("/api/session")
