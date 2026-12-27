@@ -1,14 +1,4 @@
-"""Запуск локального сервера по versions.json: конфигурация как код.
-
-    python -m scripts.launch_local           # текущая версия (releases[current])
-    python -m scripts.launch_local v0.1      # конкретная версия
-
-Берёт путь GGUF из models, контекст и порт из .env (LLM_LOCAL_CTX,
-LLM_LOCAL_BASE_URL) и дописывает к llama-server флаги вашего стека из
-releases[<версия>].launch.args; для LM Studio / Ollama печатает подсказку,
-vLLM не поднимает. Ждёт /v1/models и зовёт check_version: подъём без
-подтверждения версии трафик не получает.
-"""
+"""Starts the local model server with the model and the flags of a released version."""
 from __future__ import annotations
 
 import argparse
@@ -24,14 +14,14 @@ sys.path.insert(0, str(ROOT))
 
 import httpx2 as httpx
 
-# The stack, the context and the port come from .env, as the backend reads them.
+# The import loads .env, which has the stack, the context and the port.
 from core import config  # noqa: F401
 
 VERSIONS_FILE = ROOT / "versions.json"
 
 
 def wait_models(base_url: str, timeout_s: int = 120) -> bool:
-    """Ждать /v1/models: сервер считается поднятым, когда отвечает."""
+    """Wait until the server answers on /v1/models; return False when the time runs out."""
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         try:
@@ -39,7 +29,7 @@ def wait_models(base_url: str, timeout_s: int = 120) -> bool:
                 r = client.get(f"{base_url.rstrip('/')}/models")
             if r.status_code == 200:
                 return True
-        except Exception:  # noqa: BLE001, S110 — сервер ещё не поднялся
+        except Exception:  # noqa: BLE001, S110 — the server isn't up yet
             pass
         time.sleep(2)
     return False
@@ -47,34 +37,36 @@ def wait_models(base_url: str, timeout_s: int = 120) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("version", nargs="?", default=None)
-    parser.add_argument("--check", action="store_true", help="после подъёма запустить check_version")
+    parser.add_argument("version", nargs="?", default=None, help="the current version by default")
+    parser.add_argument("--check", action="store_true",
+                        help="run check_version after the start and stop the server if it fails")
     args = parser.parse_args()
 
     data = json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
     version = args.version or data.get("current", "")
     release = data.get("releases", {}).get(version)
     if not release:
-        print(f"версия {version or '(пусто)'} не найдена в versions.json")
+        print(f"version {version or '(empty)'} isn't in versions.json")
         raise SystemExit(1)
     if release.get("model") == "cloud-baseline":
-        print(f"{version} — облачная: запуск локального сервера не требуется")
+        print(f"{version} is a cloud version: there is no local server to start")
         raise SystemExit(0)
 
     stack = os.environ.get("LLM_LOCAL_STACK", "llama.cpp")
     if stack.lower() == "vllm":
-        print("launch (vllm): этот скрипт vLLM не поднимает, запустите сервер сами")
+        print("launch (vllm): this script doesn't start vLLM, start the server yourself")
         raise SystemExit(0)
 
     model = data["models"][release["model"]]
     path = model.get("path") or os.environ.get("LLM_LOCAL_MODEL_PATH", "")
     if not path or not Path(path).exists():
-        print(f"GGUF не найден: {path} — проверьте versions.json / LLM_LOCAL_MODEL_PATH")
+        print(f"no GGUF at {path}: check versions.json and LLM_LOCAL_MODEL_PATH")
         raise SystemExit(1)
 
     base_url = os.environ.get("LLM_LOCAL_BASE_URL", "http://127.0.0.1:8081/v1")
     if stack == "llama.cpp":
-        # контекст и порт — под машину: LLM_LOCAL_CTX, порт из LLM_LOCAL_BASE_URL
+        # The context and the port come from this machine's .env, not from the release.
+        # check_version still expects the context of the release's run.
         port = base_url.rsplit(":", 1)[-1].split("/")[0] or "8081"
         if not port.isdigit():
             port = "8081"
@@ -91,20 +83,20 @@ def main() -> None:
         print("launch (llama.cpp):", " ".join(cmd))
         proc = subprocess.Popen(cmd)
     elif stack == "ollama":
-        print("launch (ollama): создайте Modelfile FROM " + path)
-        print("  ollama create <имя> -f Modelfile && ollama serve")
+        print("launch (ollama): write a Modelfile with FROM " + path)
+        print("  ollama create <name> -f Modelfile && ollama serve")
         raise SystemExit(0)
     else:  # lmstudio
-        print("launch (lmstudio): загрузите модель в LM Studio и запустите сервер;")
-        print(f"  файл: {path}")
+        print("launch (lmstudio): load the model in LM Studio and start its server;")
+        print(f"  file: {path}")
         raise SystemExit(0)
 
-    print(f"ждём {base_url}/models …")
+    print(f"waiting for {base_url}/models …")
     if not wait_models(base_url):
-        print("сервер не поднялся за таймаут")
+        print("the server didn't start in time")
         proc.terminate()
         raise SystemExit(1)
-    print(f"сервер поднялся (pid {proc.pid})")
+    print(f"the server is up (pid {proc.pid})")
 
     # The script stays in the foreground with its server, like the other
     # services: Ctrl-C and make down stop the server too.
@@ -118,7 +110,7 @@ def main() -> None:
             except SystemExit as check_exit:
                 if check_exit.code:
                     # A server whose version isn't confirmed gets no traffic.
-                    print("версия не подтверждена: сервер остановлен")  # I18N: the message.
+                    print("the version is not confirmed: the server is stopped")
                     proc.terminate()
                     proc.wait()
                     raise

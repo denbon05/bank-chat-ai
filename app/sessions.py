@@ -1,10 +1,4 @@
-"""Сессии чата: identity, соединения с MCP, история планировщика.
-
-Одна сессия = один пользователь чата. При открытии сессии backend —
-доверенный клиент — выпускает у издателя токены для всех MCP-серверов
-(по одному на resource, RFC 8707) и держит открытые соединения; claims
-токена определяют, какие инструменты увидит модель.
-"""
+"""The open chat sessions and what each one keeps from turn to turn."""
 from __future__ import annotations
 
 import uuid
@@ -24,13 +18,13 @@ class Session:
     tokens: Tokens
     pool: McpPool
     allowlist: permissions.Allowlist
-    claims: dict = field(default_factory=dict)   # claims токена сессии
-    thread: list = field(default_factory=list)   # история планировщика
-    trace_id: str = ""                           # сквозной id текущего хода
-    planner: object | None = None                # собирается лениво на первом ходе
-    pending_card: object | None = None           # живая карточка подтверждения
-    pep: Pep | None = None                       # клиент PDP, заводится лениво
-    guard_state: dict = field(default_factory=lambda: {"ok": True})  # verdikt guardrail хода
+    claims: dict = field(default_factory=dict)   # of the session's token
+    thread: list = field(default_factory=list)   # the planner's history
+    trace_id: str = ""                           # the current turn's id in audit_log, llm_calls and tool_calls
+    planner: object | None = None                # built on the first turn
+    pending_card: object | None = None           # the card that waits for an answer
+    pep: Pep | None = None                       # made when first needed
+    guard_state: dict = field(default_factory=lambda: {"ok": True})  # the guardrail's verdict on the turn
     session_id: str = field(default_factory=lambda: f"sess_{uuid.uuid4().hex[:8]}")
 
 
@@ -40,7 +34,7 @@ SESSIONS: dict[str, Session] = {}
 async def open_session(login: str) -> Session:
     user = config.USERS.get(login)
     if user is None:
-        raise KeyError(f"неизвестный пользователь: {login}")
+        raise KeyError(f"unknown user: {login}")
 
     tokens = Tokens(login)
     claims = await tokens.claims("accounts")
@@ -60,7 +54,7 @@ async def open_session(login: str) -> Session:
 
 
 def pep_of(session: Session) -> Pep:
-    """Клиент PDP сессии (лениво): субъектные факты — из claims токена."""
+    """Return the session's policy enforcement point (PEP), made on the first call."""
     if session.pep is None:
         session.pep = Pep(session.session_id, session.claims, session.guard_state)
     return session.pep

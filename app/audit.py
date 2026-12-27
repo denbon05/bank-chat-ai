@@ -1,13 +1,4 @@
-"""Аудит: append-only журнал в Postgres — основа разбора инцидентов.
-
-Каждый исход контура — отдельная строка: кто, что, когда, с какими
-аргументами, чем кончилось, состояние до и после, idempotency key,
-сквозной trace_id хода. В журнал попадают и неуспешные попытки — по ним
-восстанавливается «кто пытался и что».
-
-Журнал не редактируется: у модуля нет update/delete — только append
-и чтение.
-"""
+"""The append-only audit journal: who did what and how it ended, refused attempts included."""
 from __future__ import annotations
 
 import json
@@ -41,7 +32,7 @@ def append(
 
 
 def trace(trace_id: str) -> list[dict]:
-    """Все записи одного хода в хронологическом порядке."""
+    """Return the rows of one turn in the order they were written."""
     return db.fetchall("select * from audit_log where trace_id = %s order by id", (trace_id,))
 
 

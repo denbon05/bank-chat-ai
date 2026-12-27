@@ -1,10 +1,4 @@
-"""REST-интерфейс моков бизнес-систем (готовое).
-
-Единственный вход для изменений данных клиента: action-MCP-инструменты
-вызывают эти endpoints, страница оператора читает тикет-очередь.
-Аутентификации нет — это внутренний сегмент сети стенда; границей
-доверия в контуре служит action-MCP с проверкой JWT.
-"""
+"""The mock bank's REST API."""
 from __future__ import annotations
 
 from starlette.requests import Request
@@ -15,11 +9,13 @@ from services import store
 
 
 def _sub_of(request: Request) -> str:
+    # Nothing here checks who is calling: such an API sits on a bank's inner
+    # network, behind the action server, which does check the token.
     return request.query_params.get("sub", "")
 
 
 async def clients_get(request: Request) -> JSONResponse:
-    """GET /mock/clients?sub=... — профиль и контакты клиента."""
+    """Return a client's name and contacts."""
     sub = _sub_of(request)
     record = store.client(sub)
     if record is None:
@@ -33,22 +29,22 @@ async def clients_get(request: Request) -> JSONResponse:
 
 
 async def accounts_list(request: Request) -> JSONResponse:
-    """GET /mock/accounts?sub=... — счета с балансами."""
+    """Return a client's accounts with their balances."""
     return JSONResponse({"accounts": store.accounts(_sub_of(request))})
 
 
 async def cards_list(request: Request) -> JSONResponse:
-    """GET /mock/cards?sub=... — карты со статусами."""
+    """Return a client's cards with their statuses."""
     return JSONResponse({"cards": store.cards(_sub_of(request))})
 
 
 async def limits_list(request: Request) -> JSONResponse:
-    """GET /mock/limits?sub=... — лимиты карт."""
+    """Return the transfer limits of a client's cards."""
     return JSONResponse({"limits": store.card_limits(_sub_of(request))})
 
 
 async def contacts_update(request: Request) -> JSONResponse:
-    """POST /mock/contacts {"sub", "phone"?, "email"?} — обновить контакты."""
+    """Change a client's phone, email or both."""
     body = await request.json()
     result = store.set_contacts(
         body.get("sub", ""), phone=body.get("phone"), email=body.get("email")
@@ -57,22 +53,18 @@ async def contacts_update(request: Request) -> JSONResponse:
 
 
 async def transactions_list(request: Request) -> JSONResponse:
-    """GET /mock/transactions?sub=&limit= — последние операции."""
+    """Return a client's latest transactions."""
     limit = min(int(request.query_params.get("limit", "10")), 30)
     return JSONResponse({"transactions": store.recent_transactions(_sub_of(request), limit)})
 
 
 async def commission_rules_list(request: Request) -> JSONResponse:
-    """GET /mock/commission-rules?product= — правила комиссий."""
+    """Return the commission rules; with a product, only the ones that apply to it."""
     return JSONResponse({"rules": store.commission_rules(request.query_params.get("product") or None)})
 
 
 async def cards_block(request: Request) -> JSONResponse:
-    """POST /mock/cards/block {"sub", "card_id", "idempotency_key"}.
-
-    Идемпотентность — на стороне бизнес-системы: даже скомпрометированный
-    вызывающий не обойдёт её оркестратором.
-    """
+    """Block a client's card."""
     body = await request.json()
     result = store.block_card(
         sub=body.get("sub", ""),
@@ -83,7 +75,7 @@ async def cards_block(request: Request) -> JSONResponse:
 
 
 async def limits_set(request: Request) -> JSONResponse:
-    """POST /mock/limits/set {"sub", "card_id", "period", "amount", "idempotency_key"}."""
+    """Change the daily or monthly transfer limit of a client's card."""
     body = await request.json()
     result = store.set_card_limit(
         sub=body.get("sub", ""),
@@ -96,12 +88,12 @@ async def limits_set(request: Request) -> JSONResponse:
 
 
 async def tickets_list(request: Request) -> JSONResponse:
-    """GET /mock/tickets?sub= — очередь обращений (страница оператора)."""
+    """Return the tickets of one client, or of everyone."""
     return JSONResponse({"tickets": store.tickets(_sub_of(request) or None)})
 
 
 async def tickets_create(request: Request) -> JSONResponse:
-    """POST /mock/tickets/create {"sub", "subject", "note"} — создать обращение."""
+    """Create a ticket for the operators."""
     body = await request.json()
     result = store.create_ticket(
         body.get("sub", ""), body.get("subject", ""), body.get("note", "")
@@ -110,7 +102,7 @@ async def tickets_create(request: Request) -> JSONResponse:
 
 
 async def admin_reset(request: Request) -> JSONResponse:
-    """POST /mock/admin/reset — вернуть демо-данные в исходное состояние."""
+    """Bring the demo data back to its original state."""
     from core import seed as seed_mod
 
     stats = seed_mod.seed()
@@ -118,12 +110,7 @@ async def admin_reset(request: Request) -> JSONResponse:
 
 
 async def admin_fixtures(request: Request) -> JSONResponse:
-    """POST /mock/admin/fixtures {"sub", "cards"?, "limits"?, "contacts"?}.
-
-    Адресные изменения состояния перед сценарием golden set: статус
-    карты, лимиты, контакты. Каждый прогон начинается с reset + fixtures —
-    сценарии не зависят от порядка запуска.
-    """
+    """Set the card statuses, limits and contacts a scenario starts with."""
     body = await request.json()
     sub = body.get("sub", "")
     if not sub:

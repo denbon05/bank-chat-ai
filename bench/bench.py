@@ -1,13 +1,4 @@
-"""Замеры инференса: TTFT, токены/с, память — на сообщениях golden set.
-
-    python -m bench.bench --label local-q4 --clients 1 --turns 2
-    python -m bench.bench --label cloud --cloud --clients 1 --turns 1
-
-Формулировки берутся из bench/prompts.json — те же сообщения, что и в
-golden set: замеры и качество считаются на одинаковых входах, диффы
-прогонов сравнимы. Результат пишется в runs/bench/<label>.json и
-markdown-таблицей в stdout — строка для docs/benchmarks.md.
-"""
+"""Measures a model provider: time to the first token (TTFT), tokens per second and the server's memory."""
 
 from __future__ import annotations
 
@@ -38,7 +29,7 @@ from inference.providers import use_google_key_header
 load_dotenv(ROOT / ".env")
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
-    # консоль Windows: «ток/с» в cp1251 не печатаются
+    # The encoding of a Windows console may have no «→» and «×», and printing them would fail.
     sys.stdout.reconfigure(encoding="utf-8")  # pyright: ignore[reportAttributeAccessIssue]
 
 GEN_TEMPERATURE = 0.1
@@ -51,7 +42,7 @@ BENCH_DIR = ROOT / "runs" / "bench"
 
 
 def _provider_config(cloud: bool) -> tuple[str, str, str, str]:
-    """(base_url, api_key, model, provider_name) из .env."""
+    """Return the base URL, API key, model and name of the measured provider."""
     if cloud:
         return (
             os.environ.get("LLM_CLOUD_BASE_URL", ""),
@@ -96,7 +87,7 @@ async def measure_request(client: AsyncOpenAI, model: str, messages: list[ChatCo
         if not chunk.choices:
             continue
         delta = chunk.choices[0].delta
-        # reasoning-модель сначала стримит рассуждение в reasoning_content
+        # A reasoning model streams its reasoning first, in reasoning_content.
         text = delta.content or getattr(delta, "reasoning_content", None)
         if not text:
             continue
@@ -104,8 +95,8 @@ async def measure_request(client: AsyncOpenAI, model: str, messages: list[ChatCo
             ttft_s = time.perf_counter() - t0
         chunks += 1
     t_end = time.perf_counter()
-    # в куске потока бывает несколько токенов: точное число даёт usage,
-    # без него остаётся оценка по кускам
+    # A chunk can hold several tokens: usage has the exact number, and without it
+    # the number of chunks is an estimate.
     out_tokens = usage_tokens or chunks
     if out_tokens == 0 or ttft_s is None:
         return {"ttft_s": ttft_s, "tok_s": None, "out_tokens": out_tokens}
@@ -113,10 +104,10 @@ async def measure_request(client: AsyncOpenAI, model: str, messages: list[ChatCo
 
 
 def _num_gb(value) -> float | None:
-    """Число из значения утилиты: байты, МБ или ГБ → ГБ."""
+    """Return a GPU tool's memory value in GB, or None if it isn't a number."""
     if isinstance(value, (int, float)):
         num = float(value)
-        # число без единицы: rocm-smi отдаёт байты, МБ-значения на порядки меньше
+        # A number without a unit: rocm-smi gives bytes, and megabytes are never this large.
         return num / 1024 ** 3 if num > 10 ** 7 else num / 1024
     m = re.match(r"^([\d.]+)\s*(mib|mb|gb|b)?", str(value).strip().lower())
     if not m:
@@ -130,7 +121,7 @@ def _num_gb(value) -> float | None:
 
 
 def _vram_json_gb(out: str) -> float | None:
-    """VRAM из JSON amd-smi/rocm-smi: первое значение вида «used … vram/memory»."""
+    """Return the first used-memory value in the JSON of rocm-smi or amd-smi, in GB."""
     data = json.loads(out)
 
     def walk(node):
@@ -154,7 +145,7 @@ def _vram_json_gb(out: str) -> float | None:
     return walk(data)
 
 
-# VRAM-проба: первый успешный ответ определяет вендора (NVIDIA / AMD ROCm)
+# NVIDIA's tool, then AMD's two: the first that answers is this machine's.
 VRAM_PROBES = [
     (["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
      lambda out: int(out.strip().splitlines()[0]) / 1024),
@@ -164,7 +155,7 @@ VRAM_PROBES = [
 
 
 def _run_probe(cmd: list[str], parse) -> float | None:
-    """Любая неудача утилиты (нет команды, таймаут, незнакомый формат) — None."""
+    """Return the GPU memory the tool reports, in GB, or None if it is missing or fails."""
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=5, check=False)
         if out.returncode != 0 or not out.stdout.strip():
@@ -176,7 +167,7 @@ def _run_probe(cmd: list[str], parse) -> float | None:
 
 
 def probe_memory() -> dict:
-    """RAM серверов инференса из psutil; VRAM из GPU-утилиты, если есть."""
+    """Return the RAM of the model servers and the used GPU memory (VRAM), in GB."""
     ram_gb = 0.0
     for proc in psutil.process_iter(["name", "cmdline", "memory_info"]):
         try:
@@ -230,13 +221,14 @@ async def run_client(client: AsyncOpenAI, model: str, system: str, prompts: list
         rec.ttft_s, rec.tok_s, rec.out_tokens = m["ttft_s"], m["tok_s"], m["out_tokens"]
         result.records.append(rec)
         state = "ok" if rec.tok_s else "FAIL"
-        print(f"  клиент {client_id} ход {turn}: ttft={fmt(rec.ttft_s, 3)}s  {fmt(rec.tok_s)} ток/с  ({state})")
+        print(f"  client {client_id} turn {turn}: ttft={fmt(rec.ttft_s, 3)}s  "
+              f"{fmt(rec.tok_s)} tokens/s  ({state})")
 
 
 async def main_async(args: argparse.Namespace) -> int:
     base_url, api_key, model, provider_name = _provider_config(args.cloud)
     if not base_url or not model:
-        print("нет провайдера в .env: задайте LLM_LOCAL_* (или LLM_CLOUD_* с --cloud)")
+        print("no provider in .env: set LLM_LOCAL_* (or LLM_CLOUD_* for --cloud)")
         return 1
 
     system, prompts = load_suite()
@@ -248,13 +240,13 @@ async def main_async(args: argparse.Namespace) -> int:
     )
     result = Result()
 
-    print(f"endpoint: {base_url}   model: {model}   клиентов: {args.clients}   ходов: {args.turns}")
+    print(f"endpoint: {base_url}   model: {model}   clients: {args.clients}   turns: {args.turns}")
     if args.warmup:
-        print("прогрев (в метрики не входит)…")
+        print("warm-up (not measured)…")
         await measure_request(client, model, build_messages(system, prompts[0]))
 
     result.memory.append(probe_memory())
-    print("прогон:")
+    print("measuring:")
     t0 = time.perf_counter()
     await asyncio.gather(*(run_client(client, model, system, prompts, i, args.turns, result)
                            for i in range(1, args.clients + 1)))
@@ -289,26 +281,27 @@ async def main_async(args: argparse.Namespace) -> int:
 
     print()
     print(f"label: {args.label} → {out_file.relative_to(ROOT)}")
-    print("| метрика | значение |")
+    print("| metric | value |")
     print("|---|---|")
-    print(f"| провайдер | {provider_name} ({model}) |")
-    print(f"| клиентов × ходов | {args.clients} × {args.turns} |")
-    print(f"| TTFT p50, с | {fmt(artifact['ttft_p50_s'], 3)} |")
-    print(f"| TTFT p95, с | {fmt(artifact['ttft_p95_s'], 3)} |")
-    print(f"| токенов/с (среднее по запросам) | {fmt(artifact['tok_s_avg'])} |")
-    print(f"| стенка-время прогона, с | {fmt(wall)} |")
-    print(f"| память RAM сервера, ГБ | {fmt(ram or None)} |")
-    print(f"| память VRAM, ГБ | {fmt(vram or None)} |")
+    print(f"| provider | {provider_name} ({model}) |")
+    print(f"| clients × turns | {args.clients} × {args.turns} |")
+    print(f"| TTFT p50, s | {fmt(artifact['ttft_p50_s'], 3)} |")
+    print(f"| TTFT p95, s | {fmt(artifact['ttft_p95_s'], 3)} |")
+    print(f"| tokens/s, average of the requests | {fmt(artifact['tok_s_avg'])} |")
+    print(f"| time from start to end, s | {fmt(wall)} |")
+    print(f"| RAM of the server, GB | {fmt(ram or None)} |")
+    print(f"| VRAM, GB | {fmt(vram or None)} |")
     return 0
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--clients", type=int, default=1)
-    parser.add_argument("--turns", type=int, default=2)
-    parser.add_argument("--warmup", type=int, default=1)
-    parser.add_argument("--label", default="run")
-    parser.add_argument("--cloud", action="store_true", help="мерить облачного провайдера из LLM_CLOUD_*")
+    parser.add_argument("--clients", type=int, default=1, help="clients that ask at the same time")
+    parser.add_argument("--turns", type=int, default=2, help="requests of each client")
+    parser.add_argument("--warmup", type=int, default=1, help="send one request before the measuring; 0 turns it off")
+    parser.add_argument("--label", default="run", help="name of the result file in runs/bench")
+    parser.add_argument("--cloud", action="store_true",
+                        help="measure the cloud provider, LLM_CLOUD_*, instead of the local one")
     args = parser.parse_args()
     raise SystemExit(asyncio.run(main_async(args)))
 

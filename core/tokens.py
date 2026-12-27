@@ -1,14 +1,4 @@
-"""Токены сессии: по одному на каждый MCP-сервер (resource), с перевыпуском.
-
-Один токен на все серверы нарушал бы привязку к адресату (RFC 8707):
-клиент не должен отправлять серверу чужие для него токены, сервер
-обязан такие отвергать. Поэтому на сессию — по токену на каждый ресурс;
-TTL у всех один, жизнь токена — жизнь сессии.
-
-Токен истёк к середине диалога → следующий запрос получает 401 →
-клиент перевыпускает токен у издателя и повторяет; пользователь
-ничего не замечает.
-"""
+"""A session's access tokens, one per MCP server."""
 from __future__ import annotations
 
 import httpx2 as httpx
@@ -18,27 +8,28 @@ from core import config
 
 
 class Tokens:
-    """Кэш токенов сессии: resource_key → access token."""
+    """The access tokens of one user, by resource key."""
 
     def __init__(self, user_name: str) -> None:
         self.user_name = user_name
+        # With one token for all, any server could call the others as the user.
         self._tokens: dict[str, str] = {}
         self._claims: dict[str, dict] = {}
 
     async def claims(self, resource_key: str) -> dict:
-        """Claims токена сессии — из них собран allowlist."""
+        """Return the claims of the token for this server."""
         if resource_key not in self._claims:
             await self.get(resource_key)
         return self._claims[resource_key]
 
     async def get(self, resource_key: str) -> str:
-        """Токен для конкретного сервера; выпускается при первом запросе."""
+        """Return the token for this server, requesting it on the first call."""
         if resource_key not in self._tokens:
             await self._request(resource_key)
         return self._tokens[resource_key]
 
     async def refresh(self, resource_key: str) -> str:
-        """Перевыпуск после 401: старый токен больше не используется."""
+        """Replace the token for this server and return the new one."""
         self._tokens.pop(resource_key, None)
         self._claims.pop(resource_key, None)
         token = await self.get(resource_key)

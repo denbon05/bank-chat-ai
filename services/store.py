@@ -1,10 +1,4 @@
-"""Состояние моков бизнес-систем: SQL-слой поверх Postgres.
-
-В проде это АБС банка, карточный процессинг и система обращений — со
-своими хранилищами. Один и тот же слой обслуживает read-MCP-инструменты
-и REST-интерфейс моков; эффект действий сразу виден в read-запросах:
-заблокированная карта видна в get_my_cards, новый лимит — в лимитах.
-"""
+"""The mock bank's data in Postgres; a real bank keeps it in several systems."""
 from __future__ import annotations
 
 import json
@@ -14,13 +8,9 @@ from core import db
 
 LIMIT_COLUMNS: dict[str, LiteralString] = {"daily": "daily_limit", "monthly": "monthly_limit"}
 
-# Исполнение write-операций идёт через idempotency-таблицу: повтор с тем
-# же ключом не выполняет операцию второй раз (защита дублей на стороне
-# бизнес-системы, а не только оркестратора).
-
 
 def _dict_row(cur) -> dict | None:
-    """Строка курсора → словарь: голый курсор psycopg возвращает кортежи."""
+    """Return the cursor's next row as a dict, or None when there is none."""
     row = cur.fetchone()
     if row is None:
         return None
@@ -28,14 +18,14 @@ def _dict_row(cur) -> dict | None:
     return dict(zip(cols, row))
 
 
-# ── Клиенты и контакты ───────────────────────────────────────────────────
+# ── Clients and contacts ─────────────────────────────────────────────────
 
 def client(sub: str) -> dict | None:
     return db.fetchone("SELECT * FROM clients WHERE sub = %s", (sub,))
 
 
 def clients_all_names() -> list[str]:
-    """Имена всех клиентов: словарь для PII-анонимизатора."""
+    """Return the names of all clients."""
     return [r["name"] for r in db.fetchall("SELECT name FROM clients ORDER BY name")]
 
 
@@ -51,7 +41,7 @@ def set_contacts(sub: str, *, phone: str | None, email: str | None) -> dict:
             "email": row["email"] if row else None}
 
 
-# ── Счета, карты, лимиты ─────────────────────────────────────────────────
+# ── Accounts, cards, limits ──────────────────────────────────────────────
 
 def accounts(sub: str) -> list[dict]:
     return db.fetchall(
@@ -93,7 +83,7 @@ def card_limits(sub: str) -> list[dict]:
 def _execute_idempotent(
     cur, *, key: str, sub: str, action: str, view: dict
 ) -> dict:
-    """Запись результата идемпотентной операции: известный ключ → duplicate."""
+    """Store the result under its key; for a known key return the stored one as a duplicate."""
     known = cur.execute(
         "SELECT result FROM idempotency WHERE key = %s", (key,)
     ).fetchone()
@@ -107,12 +97,7 @@ def _execute_idempotent(
 
 
 def block_card(*, sub: str, card_id: str, idempotency_key: str) -> dict:
-    """Исполнение блокировки карты: идемпотентно.
-
-    Исходы: executed / duplicate / card_already_blocked / not_found.
-    Идемпотентность проверяется первой: повтор с тем же ключом —
-    duplicate, даже если состояние уже изменила первая попытка.
-    """
+    """Block a card; the outcome is executed, duplicate, card_already_blocked or not_found."""
     with db.connect() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT mask, product, status FROM cards WHERE card_id = %s AND sub = %s",
@@ -122,6 +107,8 @@ def block_card(*, sub: str, card_id: str, idempotency_key: str) -> dict:
         if card is None:
             return {"outcome": "not_found"}
         if card["status"] == "blocked":
+            # Perhaps this request's own first attempt blocked it: then this is a
+            # repeat, not a refusal.
             known = cur.execute(
                 "SELECT result FROM idempotency WHERE key = %s", (idempotency_key,)
             ).fetchone()
@@ -141,12 +128,7 @@ def block_card(*, sub: str, card_id: str, idempotency_key: str) -> dict:
 def set_card_limit(
     *, sub: str, card_id: str, period: str, amount: float, idempotency_key: str
 ) -> dict:
-    """Исполнение изменения лимита: идемпотентно.
-
-    period — daily | monthly. Исходы: executed / duplicate /
-    same_limit / not_found. unknown_period отсекается контрактами.
-    Идемпотентность проверяется первой — как в block_card.
-    """
+    """Change a card's limit; the outcome is executed, duplicate, same_limit, unknown_period or not_found."""
     column = LIMIT_COLUMNS.get(period)
     if column is None:
         return {"outcome": "unknown_period", "available": ["daily", "monthly"]}
@@ -161,6 +143,7 @@ def set_card_limit(
         if card is None:
             return {"outcome": "not_found"}
         if float(card["current"]) == float(amount):
+            # As in block_card: the first attempt may have set it.
             known = cur.execute(
                 "SELECT result FROM idempotency WHERE key = %s", (idempotency_key,)
             ).fetchone()
@@ -180,7 +163,7 @@ def set_card_limit(
         return result
 
 
-# ── Операции ─────────────────────────────────────────────────────────────
+# ── Transactions ─────────────────────────────────────────────────────────
 
 def recent_transactions(sub: str, limit: int = 10) -> list[dict]:
     return db.fetchall(
@@ -196,11 +179,9 @@ def find_transactions(
     merchant: str | None = None, amount_min: float | None = None,
     amount_max: float | None = None, direction: str | None = None, limit: int = 20,
 ) -> list[dict]:
-    """Поиск операций по фильтрам; все условия опциональны, кроме субъекта.
-
-    Фильтры мягкие: категория и магазин ищутся по подстроке без учёта
-    регистра, период — префиксом («2026-09» ловит весь месяц).
-    """
+    """Return the client's latest transactions that match every given filter."""
+    # The filters come from a model: a part of a category or a shop's name is
+    # enough, in upper or lower case.
     where: list[LiteralString] = ["sub = %s"]
     params: list[Any] = [sub]
     if period:
@@ -231,7 +212,7 @@ def find_transactions(
 
 
 def transaction(sub: str, txn_id: str) -> dict | None:
-    """Операция строго своего субъекта: чужой txn_id → not_found."""
+    """Return the client's transaction; an id of someone else's finds nothing."""
     return db.fetchone(
         "SELECT txn_id, to_char(ts, 'YYYY-MM-DD HH24:MI') AS ts, amount, direction,"
         " merchant, category, description, status"
@@ -242,6 +223,7 @@ def transaction(sub: str, txn_id: str) -> dict | None:
 
 def commission_rules(product: str | None = None) -> list[dict]:
     if product:
+        # I18N: 'все' is the demo data's word for a rule of every product.
         rows = db.fetchall(
             "SELECT rule_id, product, code, description, amount_rub"
             " FROM commission_rules WHERE product = %s OR product = 'все' ORDER BY rule_id",
@@ -255,7 +237,7 @@ def commission_rules(product: str | None = None) -> list[dict]:
     return rows
 
 
-# ── Обращения ────────────────────────────────────────────────────────────
+# ── Tickets ──────────────────────────────────────────────────────────────
 
 def create_ticket(sub: str, subject: str, note: str) -> dict:
     row = db.fetchone(
@@ -264,7 +246,7 @@ def create_ticket(sub: str, subject: str, note: str) -> dict:
         " returning id",
         (sub, subject, note),
     )
-    assert row is not None  # insert ... returning всегда отдаёт строку
+    assert row is not None  # insert ... returning always gives a row
     return {"ticket_id": row["id"], "status": "open"}
 
 
@@ -285,7 +267,7 @@ def tickets(sub: str | None = None) -> list[dict]:
     return rows
 
 
-# ── Фикстуры golden set: адресные изменения состояния перед прогоном ───
+# ── Fixtures: the state a golden set scenario starts with ────────────────
 
 def admin_set_card_status(sub: str, mask: str, status: str) -> dict:
     row = db.fetchone(
@@ -313,7 +295,7 @@ def admin_set_contacts(sub: str, phone: str | None = None, email: str | None = N
 
 
 def apply_fixtures(sub: str, fixtures: dict) -> dict:
-    """Применить блок fixtures сценария: cards/limits/contacts."""
+    """Give the client's cards, limits and contacts the values from fixtures."""
     applied = {}
     for card in fixtures.get("cards", []):
         applied[f"card:{card['mask']}"] = admin_set_card_status(sub, str(card["mask"]), card["status"])

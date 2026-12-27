@@ -97,9 +97,8 @@ def test_report_names_the_compared_run_and_warns_about_other_routing(
         manifest=build_manifest(), metrics={"outcome_pass": 1.0}, compared_run=compared_run)
     assert "| outcome_pass | 0.5 | 1.0 |" in report
     assert "prompt:planner" in report
-    # I18N: the report's words.
-    assert "| метрика | 2026-12-20_1533_v0.6-hybrid |" in report
-    assert "read_balance НЕТ → да" in report
+    assert "| metric | 2026-12-20_1533_v0.6-hybrid |" in report
+    assert "read_balance NO → yes" in report
     assert ("⚠" in report) is is_warned
 
 

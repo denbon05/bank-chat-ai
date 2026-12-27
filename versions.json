@@ -130,7 +130,7 @@
       }
     }
   },
-  "_comment": "Заполняется scripts/release.py (выпуск). current — выпущенная версия; models — GGUF вне git с sha256; releases — версия = модель + промпты (git rev) + параметры инференса + прогон-доказательство.",
+  "_comment": "Written by scripts/release.py and scripts/rollback.py. current: the version in use. models: the GGUF files, kept outside git, with their sha256. releases: a version is a model, a commit with its code and prompts, launch flags and the run that proves it.",
   "_rollbacks": [
     {
       "date": "2026-12-18T15:51:24",

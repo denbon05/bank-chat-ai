@@ -1,20 +1,11 @@
-"""Доменные агенты сессии: узкие наборы инструментов из read-MCP.
-
-Вместо одного агента со всеми инструментами ассистент собран из
-узкоспециализированных: агент данных не может искать в базе знаний,
-агент операций не может тронуть карту. Какого агента каким шагом
-запустить — решает оркестратор по плану (и гейту), не сами агенты.
-
-Набор инструментов каждого агента задаётся кодом при сборке (build_workers):
-это тот же allowlist-принцип, что и в барьере 1, только на уровне агента.
-"""
+"""The agents that carry out a plan, each with only the tools of its own field."""
 from __future__ import annotations
 
 from app import llm
 from app.sessions import Session
 from app.wrap import wrap_tools
 
-# id → (русское имя для плана, инструменты домена)
+# agent id → its title in the editor's prompt and in llm_calls, and its tools
 CATALOG: dict[str, dict] = {
     "data": {
         "title": "агент данных клиента",
@@ -44,7 +35,7 @@ CATALOG: dict[str, dict] = {
     },
 }
 
-# агенты, чей запуск может изменить данные (действие под карточку/аудит)
+# The agents that can change something: they prepare cards or create tickets.
 ACTION_AGENTS = ("actions", "tickets")
 
 DATA_PROMPT = """\
@@ -147,12 +138,7 @@ READ_DEFAULT = ("data", "ops", "kb")
 
 
 def build_workers(session: Session, agent_ids: tuple[str, ...] = READ_DEFAULT) -> dict:
-    """Собрать доменных агентов сессии из перечисленных id.
-
-    В набор каждого агента попадают только инструменты его домена
-    (из MCP-пула сессии, уже с JWT-соединениями) — allowlist на уровне
-    сборки агента.
-    """
+    """Return the agents with these ids, each with those of its tools that the session may use."""
     workers = {}
     for agent_id in agent_ids:
         spec = CATALOG.get(agent_id)
@@ -161,7 +147,9 @@ def build_workers(session: Session, agent_ids: tuple[str, ...] = READ_DEFAULT) -
         tools = wrap_tools(session, spec["tools"])
         prompt = PROMPTS[agent_id]
         if agent_id == "actions" and "prepare_block_card" not in {t.name for t in tools}:
-            prompt = ACTIONS_NO_WRITE_PROMPT  # барьер 1 убрал prepare — агент это знает
+            # The usual prompt orders the model to call the prepare tools. The demo's
+            # users have all of them or none, so one tool tells which.
+            prompt = ACTIONS_NO_WRITE_PROMPT
         workers[agent_id] = llm.build_agent(
             f"{spec['title']} ({session.login})", prompt, tools=tools,
         )

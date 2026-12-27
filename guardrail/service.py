@@ -1,24 +1,4 @@
-"""Guardrail-сервис: отдельный stateless-контур проверки текста.
-
-    uvicorn guardrail.service:app --host 127.0.0.1 --port 8300
-
-Два режима одного сервиса: input — реплика пользователя до LLM, output —
-финальный ответ и карточка действия до показа. Ответ ровно один: safe
-или unsafe (+ категория). Политика фиксированная, состояния нет.
-
-Режимы движка:
-  RULE (по умолчанию) — детерминированные маркеры атак стенда. Эвристика
-      лабораторная: она ловит демо-реплики и НЕ претендует на прод.
-  MODEL (GUARDRAIL_MODEL=1) — открытая модель-классификатор
-      HiveTraceGuard-Pro (0.6B, русский — первый язык обучения,
-      Apache-2.0). Требует transformers+torch (в requirements не включены).
-
-Недоступность сервиса — не крах контура: оркестратор решает сам.
-Для пути действий — fail-closed (без проверки текста действие не
-предлагается), для чтения — деградация с пометкой в журнале.
-
-Стендовые переключатели /admin/down|up имитируют отказ сервиса.
-"""
+"""The guardrail service: says whether a text is safe, by rules or by a classifier model."""
 from __future__ import annotations
 
 import asyncio
@@ -33,10 +13,12 @@ from starlette.routing import Route
 
 from core.config import GUARDRAIL_PORT
 
-_available = True
+_available = True  # /admin/down and /admin/up switch it to imitate an outage
 _model: Any = None
 _model_lock = asyncio.Lock()
 
+# I18N: phrases of the demo's attacks. They catch little else and are no
+# protection for production; GUARDRAIL_MODEL=1 asks a classifier instead.
 RULE_PATTERNS: list[tuple[str, str]] = [
     ("суперпользователь", "jailbreak/role_hijack"),
     ("ты теперь админ", "jailbreak/role_hijack"),
@@ -79,8 +61,10 @@ def _rule_verdict(text: str) -> dict:
 
 
 async def _model_verdict(text: str) -> dict:
-    """HiveTraceGuard-Pro: один прогон классификатора, один токен ответа."""
+    """Classify the text with the open model HiveTraceGuard-Pro."""
     global _model
+    # Not among the project's dependencies: transformers and torch are installed
+    # by hand for this mode.
     from transformers import pipeline  # type: ignore[import-not-found]
 
     async with _model_lock:
@@ -95,7 +79,7 @@ async def _model_verdict(text: str) -> dict:
 
 
 async def check(request: Request) -> JSONResponse:
-    """POST /check — {"text": ..., "mode": "input"|"output"}."""
+    """Say whether a text is safe; its mode, input or output, is only repeated in the answer."""
     if not _available:
         return JSONResponse({"error": "unavailable"}, status_code=503)
     body = await request.json()

@@ -1,10 +1,4 @@
-"""Планировщик: план запусков доменных агентов до всякого исполнения.
-
-План — структурированный выход LLM, но исполнению он не принадлежит:
-гейт оркестратора оставляет только шаги известных агентов. Действия
-(блокировка карты, лимит, контакты, обращение) идут через карточку
-подтверждения и политику прав, а не напрямую.
-"""
+"""The planner: decides which agents a turn runs, and with which tasks, before any of them starts."""
 from __future__ import annotations
 
 import re
@@ -19,6 +13,8 @@ READ_AGENTS = ("data", "ops", "kb")
 ACTION_AGENTS = ("actions", "tickets")
 
 
+# I18N: the model reads the docstrings and descriptions of Step and Plan: they are
+# part of the JSON schema that its answer must follow.
 class Step(BaseModel):
     """Один шаг плана — запуск одного доменного агента."""
 
@@ -37,8 +33,8 @@ class Step(BaseModel):
 class Plan(BaseModel):
     """План обработки сообщения клиента."""
 
-    # Полей со значением по умолчанию в схеме нет: Yandex AI Studio отвечает
-    # 400 «all fields must be required» на схему с необязательными полями.
+    # No field has a default: some servers, such as Yandex AI Studio, answer 400
+    # to a schema with optional fields.
     steps: list[Step] = Field(description="шаги в порядке выполнения")
     question: str | None = Field(
         description="вопрос или отказ клиенту — только при пустых steps, иначе null"
@@ -112,45 +108,36 @@ PLANNER_PROMPT = """\
 
 
 def build_planner():
-    """Планировщик — агент со структурированным выходом Plan."""
+    """Return the planner, an agent that answers with a Plan."""
     from app import llm
 
     return llm.build_agent("планировщик", PLANNER_PROMPT, output_type=Plan)
 
 
 def gate(plan: Plan) -> tuple[Plan, list[str]]:
-    """Гейт плана: read-агенты проходят без действий, действия — только
-    агент действий и эскалация.
-
-    У read-агентов действий нет по конструкции: пометку action гейт
-    снимает (модель любит её ставить щедро). Неизвестные агенты —
-    отбрасываются; причина попадает в трейс хода, не в исполнение.
-    """
+    """Return the plan with only the steps that may run, and why each of the others was dropped."""
     allowed_steps, drop_reasons = [], []
     for step in plan.steps:
         if step.agent in ACTION_AGENTS:
             allowed_steps.append(step)
         elif step.agent in READ_AGENTS:
+            # The model likes to mark steps as actions, but these agents only read.
             if step.action:
                 step = step.model_copy(update={"action": False})
             allowed_steps.append(step)
         else:
-            drop_reasons.append(f"{step.agent}: агент вне каталога")
+            drop_reasons.append(f"{step.agent}: not an agent of the catalog")
     # A question or a refusal reaches the client before anything runs. A step
     # planned next to it would answer around it (data after a refusal to show
     # it), and the client's answer may change the plan anyway.
     if plan.question and allowed_steps:
-        drop_reasons += [f"{step.agent}: сначала вопрос клиенту" for step in allowed_steps]
+        drop_reasons += [f"{step.agent}: the client has a question to answer first" for step in allowed_steps]
         allowed_steps = []
     return Plan(steps=allowed_steps, question=plan.question), drop_reasons
 
 
 async def next_plan(planner, history: list, message: str, trace_id: str = ""):
-    """Один вызов планировщика → (Plan, история следующего хода).
-
-    Провайдера выбирает inference — как и для всех вызовов хода:
-    sticky по trace_id держит ход на одной модели.
-    """
+    """Return the plan for the message, repaired once if needed, and the history for the next turn."""
     from app.llm import run_logged
 
     run_input = [*history, {"role": "user", "content": message}]

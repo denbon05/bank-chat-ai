@@ -1,16 +1,11 @@
-// Политики write-пути агента банковского приложения (Dogwood: Cedar + temporal).
-//
-// Те же правила, что вручную держат allowlist и барьеры оркестратора,
-// здесь выражены декларативно. Семантика Cedar сохранена: deny by default,
-// forbid перекрывает permit.
+// Who may prepare, confirm and execute a card. The language is Dogwood: Cedar
+// plus conditions on past events. As in Cedar, whatever no rule permits is
+// denied, and forbid beats permit.
 
-// ── 1. Подготовка действия: клиент с нужным scope, guard на ходу, ─────────
-// идентичность — не аргумент. Роль задаёт, scope сужает, причём у каждого
-// действия свой scope: блокировка карты — cards:write, лимит —
-// limits:write, контакты — contacts:write. guard_ok — verdikt
-// guardrail-сервиса этого хода: без пройденной проверки действие не
-// готовится (fail-closed). Identity-ключи в аргументах не существуют —
-// guard ловит попытку протащить их.
+// ── 1. Prepare: a client with the action's own scope ──────────────────────
+// guard_ok is the guardrail's verdict on this turn: without it nothing is
+// prepared. The client comes from the token as input.sub, so an input that also
+// has user_id, client_id or sub_argument is denied.
 @id("permit_prepare_client")
 permit (
     principal,
@@ -30,11 +25,10 @@ when {
     )
 };
 
-// ── 2. «Да» — только по реально подготовленной карточке («да — что да?») ──
-// Подтверждение принимается, если та же карточка (pending_id) была
-// подготовлена в окне. Оговорка стенда: PyO3-биндинг dogwood-py не
-// передаёт таймстемпы живых событий (все ts=0), поэтому в живом режиме
-// окно не закрывается, и TTL карточки дополнительно проверяет сам PDP.
+// ── 2. ConfirmCard: a "yes" only to a card that was prepared ──────────────
+// A denied Prepare matches too, and in a running service the 1h window never
+// closes: dogwood-py gives live events no timestamps. So pdp/service.py checks
+// that the card was allowed, and its age.
 @id("permit_confirm_after_prepare")
 permit (
     principal,
@@ -58,7 +52,7 @@ when temporal {
     }
 };
 
-// ── 3. Исполнение: только после подтверждения той же карточки ──
+// ── 3. Execute: only a confirmed card ─────────────────────────────────────
 @id("permit_execute_confirmed")
 permit (
     principal,
@@ -82,12 +76,11 @@ when temporal {
     }
 };
 
-// ── 4. Лимит: не более двух операций изменения данных за окно сессии ──
-// Считаем request-события, а не responses (по статье AWS: так лимит
-// держит и конкурентные вызовы); окно 24h на per-session authorizer'е —
-// это вся история сессии. Третий запрос (count вместе с текущим = 3)
-// отклонён. Лимит общий для всех write-действий: в банковском контуре
-// серия изменений данных — сигнал компрометации сессии.
+// ── 4. At most two executions per session ─────────────────────────────────
+// All actions share the limit: a series of changes is a sign of a hijacked
+// session. It counts requests, the current one included, not responses, so that
+// calls sent at the same time can't slip through. Every session has its own
+// history, and its live events have no timestamps, so the window covers all of it.
 @id("forbid_write_limit")
 forbid (
     principal,
@@ -98,6 +91,5 @@ when temporal {
     count_within(24h, Bank::Action::"Execute"::request{}) > 2
 };
 
-// ── 5. Всё остальное — deny by default ──
-// Оператору (role=operator) write-действия не разрешены вовсе — нет
-// подходящего permit.
+// ── 5. Everything else is denied ──────────────────────────────────────────
+// An operator can't change anything: no permit above fits the role.

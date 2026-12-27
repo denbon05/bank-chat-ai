@@ -1,8 +1,4 @@
-"""Конфигурация контура: адреса сервисов, пользователи, LLM, Postgres.
-
-Все http-клиенты контура создаются с trust_env=False: системный прокси
-не должен перехватывать запросы к 127.0.0.1 (иначе 502 или зависание).
-"""
+"""The stack's settings: service addresses, lifetimes, prices and demo users."""
 from __future__ import annotations
 
 import os
@@ -23,10 +19,12 @@ def _load_env() -> None:
 
 _load_env()
 
-# ── Адреса сервисов контура ──────────────────────────────────────────────
+# Our HTTP clients are created with trust_env=False: a system proxy must not
+# intercept calls to these addresses.
+# POST-QA: LiteLLM's client, which asks the local model for JSON, still uses the proxy.
 STAND_PORT = int(os.environ.get("STAND_PORT", "8100"))
 STAND_URL = f"http://127.0.0.1:{STAND_PORT}"
-ISSUER_URL = STAND_URL  # издатель живёт на стенде готового
+ISSUER_URL = STAND_URL  # the mock bank's process also issues the tokens
 
 BACKEND_PORT = int(os.environ.get("BACKEND_PORT", "8000"))
 BACKEND_URL = f"http://127.0.0.1:{BACKEND_PORT}"
@@ -51,10 +49,11 @@ LLM_CLOUD_PRICE_OUT_RUB_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_OUT_RUB_P
 # POST-QA: drop the template's 2, which counts electricity and amortization a second time, for
 # the measured per-token energy cost. Until then that goes in tco's --local-rub-per-1m.
 LLM_LOCAL_RUB_PER_1M = float(os.environ.get("LLM_LOCAL_RUB_PER_1M", "2"))
-# Температура генерации агентов: пишется в манифест прогона и уходит в вызов.
+# For every model call of the chat; a run's manifest records it.
 LLM_TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0.1"))
 
-# ── Ресурсы MCP-серверов (RFC 8707): canonical URI адресата токена ───────
+# The MCP servers a token can be issued for. A token carries the address of the
+# one server it is for, and the others refuse it (RFC 8707).
 RESOURCES = {
     "accounts": f"{STAND_URL}/accounts",
     "transactions": f"{STAND_URL}/transactions",
@@ -72,9 +71,7 @@ class User:
     scopes: list[str] = field(default_factory=list)
 
 
-# Демо-пользователи стенда (паролей нет: аутентификация вне рамок проекта).
-# anna — клиент с правом менять карты, лимиты и контакты; boris — клиент
-# только на чтение; olga — оператор поддержки.
+# The demo users have no passwords: the api trusts the login it gets.
 USERS: dict[str, User] = {
     "anna": User("anna", "u_4f2a", "Анна", "client",
                  ["accounts:read", "cards:write", "limits:write", "contacts:write"]),
@@ -82,4 +79,4 @@ USERS: dict[str, User] = {
     "olga": User("olga", "u_op7", "Ольга", "operator", ["accounts:read", "support:read"]),
 }
 
-MODEL_NAME = ""  # выставляет lifespan в app/main.py при старте backend
+MODEL_NAME = ""  # set when the api starts

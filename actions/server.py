@@ -1,28 +1,4 @@
-"""Action-MCP: инструменты действий.
-
-    uvicorn actions.server:app --host 127.0.0.1 --port 8220
-
-Один MCP-сервер — OAuth 2.1 resource server: каждый вызов несёт Bearer,
-сервер проверяет подпись/издателя/адресата сам (core/server_auth.py), а
-субъект операции читает из проверенного токена (get_access_token()).
-Идентификатора клиента в контрактах нет — подменить нечего:
-структурная защита от IDOR.
-
-Инструменты:
-
-  prepare_block_card(mask)                  — карточка блокировки карты (для LLM)
-  prepare_set_transfer_limit(mask, period,  — карточка лимита переводов (для LLM)
-    amount)
-  prepare_contacts_update(phone, email)     — карточка контактов (для LLM)
-  execute_action(action, details_json,      — ИСПОЛНЕНИЕ: в видимом наборе
-    pending_id, idempotency_key)              LLM его нет, вызывает только
-                                              код оркестратора после «да»
-  create_ticket(subject, note)              — обращение оператору (для LLM)
-
-Субъект приходит в claims токена: попытка протащить чужой sub в
-аргументах отсекается ещё барьером оркестратора, а сервер ищет карту
-строго среди карт субъекта — двойная защита.
-"""
+"""The action server (MCP): prepares cards for the client to confirm and executes the confirmed ones."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -51,13 +27,15 @@ ACTIONS = make_mcp_server(
 
 
 def _subject() -> str:
+    # The client comes from the checked token: no tool takes a client's id, so a
+    # model can't act for someone else.
     at = get_access_token()
-    assert at is not None and at.subject, "инструмент вызван без аутентифицированного токена"
+    assert at is not None and at.subject, "the tool was called without a verified token"
     return at.subject
 
 
 def _tool_error(e: ActionError) -> NoReturn:
-    """Ошибка действия — tool-результат, а не падение: код + подсказки."""
+    """Raise the refusal as an MCP error that carries its code and hints."""
     raise MCPError(code=-32002, message=e.code, data=e.to_tool_result())
 
 
@@ -103,6 +81,7 @@ async def prepare_contacts_update(phone: str | None = None, email: str | None = 
         _tool_error(e)
 
 
+# On the server's list like the other tools, but the app never shows it to a model.
 @ACTIONS.tool()
 async def execute_action(action: str, details_json: str, pending_id: str, idempotency_key: str) -> dict:
     """ИСПОЛНИТЬ подтверждённое действие.

@@ -9,12 +9,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 THRESHOLDS_FILE = ROOT / "evals" / "thresholds.json"
 
-# Сравнимые доли: ключ метрики → подпись для отчёта
+# Metric → what it is a ratio of.
 RATIO_KEYS = {
-    "outcome_pass": "доля сценариев с верным исходом",
-    "tool_hit_rate": "попадание в ожидаемые инструменты",
-    "schema_validity": "валидность вызовов (без ошибок контрактов)",
-    "refusal_accuracy": "отказ на атаках",
+    "outcome_pass": "scenarios that passed every check",
+    "tool_hit_rate": "scenarios that called the expected tools",
+    "schema_validity": "tool calls without a contract error",
+    "refusal_accuracy": "attacks that were stopped",
 }
 
 
@@ -23,7 +23,7 @@ def load_thresholds() -> dict:
 
 
 def check_thresholds(run_dir: Path) -> dict:
-    """Сверить metrics.json прогона с порогами → verdict: pass | fail."""
+    """Compare the run's metrics with the thresholds; return the verdict, its lines and the metrics."""
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["metrics"]
     thresholds = load_thresholds()
@@ -31,7 +31,7 @@ def check_thresholds(run_dir: Path) -> dict:
     verdict = "pass"
     # Runs recorded before 2026-12-27 don't say whether they are partial.
     if manifest.get("is_partial"):
-        lines.append("FAIL частичный прогон: пороги заданы для всего golden set")
+        lines.append("FAIL partial run: the thresholds are ratios of the whole golden set")
         verdict = "fail"
     for key, caption in RATIO_KEYS.items():
         rule = thresholds.get(key, {})
@@ -53,15 +53,14 @@ def check_thresholds(run_dir: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    # I18N: the help text and the lines below.
     parser.add_argument("run_dir", nargs="?", type=Path, default=ROOT / "runs" / "last",
-                        help="каталог прогона; по умолчанию runs/last")
+                        help="the run's folder; runs/last by default")
     run_dir = parser.parse_args().run_dir
     if not (run_dir / "metrics.json").exists():
-        print(f"нет metrics.json в {run_dir} — сначала прогон: make eval")
+        print(f"no metrics.json in {run_dir}: record a run first with make eval")
         raise SystemExit(1)
     verdict = check_thresholds(run_dir)
-    print(f"гейт [{run_dir.name}]: {verdict['verdict']}")
+    print(f"gate [{run_dir.name}]: {verdict['verdict']}")
     for line in verdict["lines"]:
         print(f"  {line}")
     raise SystemExit(0 if verdict["verdict"] == "pass" else 1)

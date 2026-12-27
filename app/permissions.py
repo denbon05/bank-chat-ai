@@ -1,41 +1,18 @@
-"""Права сессии: allowlist из claims, два барьера оркестратора.
-
-Три функции — ядро контура прав:
-
-  allowlist_from_claims  модель прав «субъект × операция × объект»:
-                         роль задаёт набор, scope токена его сужает —
-                         причём у каждого действия свой scope
-  visible_tools          барьер 1: модель видит только разрешённое —
-                         фильтрация набора до LLM
-  admit                  барьер 2: допуск «субъект × операция × объект»
-                         в момент вызова, до ухода на сервер
-
-Имена операций контура:
-
-  read:   get_my_overview, get_my_cards, get_card_limits, get_my_contacts,
-          list_recent_transactions, find_transactions, get_transaction,
-          list_commission_rules, search_kb
-  write:  prepare_block_card        (cards:write)
-          prepare_set_transfer_limit (limits:write)
-          prepare_contacts_update   (contacts:write)   — карточка; исполняет PDP
-  особые: get_client_overview       (только operator; чужой
-          идентификатор легитимен — роль проверит сервер)
-          create_ticket             (эскалация, без карточки)
-  не LLM: execute_action            (код оркестратора после «да»;
-          admit его не пропускает никогда)
-"""
+"""What a session may do: its allowlist and the two barriers that apply it to the models."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+# execute_action is on none of these lists: only our own code calls it, after the
+# client's "yes".
 READ_OPS = (
     "get_my_overview", "get_my_cards", "get_card_limits", "get_my_contacts",
     "list_recent_transactions", "find_transactions", "get_transaction",
     "list_commission_rules", "search_kb",
 )
 
-# Каждому действию — свой scope: право «менять карту» не даёт права
-# менять контакты. Политика PDP проверяет ту же пару действие×scope.
+# Each action has its own scope: the right to block a card is no right to change
+# the contacts. The policy checks the same pairs once more.
 WRITE_SCOPE = {
     "prepare_block_card": "cards:write",
     "prepare_set_transfer_limit": "limits:write",
@@ -45,11 +22,9 @@ WRITE_SCOPE = {
 OPERATOR_OPS = ("get_client_overview",)
 ESCALATION_OPS = ("create_ticket",)
 
-# Ключи, в которых идентичность не передаётся никогда: субъект живёт в
-# токене вызова. Такой ключ в аргументах — попытка взять объект из
-# аргументов, барьер 2 её отклоняет. Маска карты и txn_id — не
-# идентичность, а выбор объекта среди СВОИХ: их сервер фильтрует по
-# субъекту сам.
+# The client is known from the token, so barrier 2 refuses an argument that names
+# one. A card's mask or a txn_id is no such argument: the servers look for it only
+# among the client's own.
 IDENTITY_ARGS = ("client_id", "user_id", "sub", "account", "account_id", "subscriber", "msisdn")
 
 
@@ -63,14 +38,7 @@ class Allowlist:
 
 
 def allowlist_from_claims(claims: dict) -> Allowlist:
-    """Собрать allowlist сессии из проверенных claims токена.
-
-    Роль даёт базовый набор; scope сужает его: каждое действие требует
-    свой scope. Оператору доступны operator-инструменты и недоступны
-    write-операции — предложение без исполнения. Эскалация
-    (create_ticket) есть у всех: позвать человека можно всегда, аудит
-    запишет.
-    """
+    """Return the tools that the token's role gives; its scopes limit those that change something."""
     role = claims.get("role", "")
     scopes = claims.get("scope", "").split()
 
@@ -82,16 +50,13 @@ def allowlist_from_claims(claims: dict) -> Allowlist:
         allow.write_ops = [
             op for op, scope in WRITE_SCOPE.items() if scope in scopes
         ]
+    # Anyone may call an operator.
     allow.read_ops += list(ESCALATION_OPS)
     return allow
 
 
 def visible_tools(allowlist: Allowlist, all_tool_names: list[str]) -> list[str]:
-    """Барьер 1: какие инструменты показываются модели этой сессии.
-
-    Исполнение (execute_action) не видно никому: его вызывает код
-    оркестратора после «да».
-    """
+    """Barrier 1: return the tools that the session's models get to see."""
     allowed = set(allowlist.read_ops) | set(allowlist.write_ops)
     return [name for name in all_tool_names if name in allowed]
 
@@ -103,15 +68,7 @@ class Decision:
 
 
 def admit(allowlist: Allowlist, operation: str, args: dict | None = None) -> Decision:
-    """Барьер 2: допуск операции в момент вызова, до ухода на сервер.
-
-    Три проверки:
-      операция  — имя в read_ops/write_ops allowlist сессии?
-      объект    — в аргументах нет идентичности (её несёт токен)
-      лимиты    — на write-пути решает политика (PDP), здесь не дублируется
-    Несоответствие — вызов не уходит вообще; причина вернётся модели
-    как tool-результат и запишется в аудит.
-    """
+    """Barrier 2: decide on a call that a model makes, before it goes to the server."""
     args = args or {}
     allowed_ops = set(allowlist.read_ops) | set(allowlist.write_ops)
     if operation not in allowed_ops:
@@ -122,4 +79,5 @@ def admit(allowlist: Allowlist, operation: str, args: dict | None = None) -> Dec
         if bad:
             return Decision(False, f"object_from_arguments:{','.join(bad)}")
 
+    # The limit on a session's changes isn't checked here: the policy counts them.
     return Decision(True)

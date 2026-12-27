@@ -7,7 +7,7 @@ policy_decisions.jsonl
 nohup.out
 models/
 versions.local.json
-# копия последнего прогона: её перезаписывает каждый make eval, история лежит в runs/<дата_метка>/
+# A copy of the newest run of the whole golden set; every run keeps its own folder in runs/.
 runs/last/
 # A run without --label is a draft and stays local.
 runs/*_run/

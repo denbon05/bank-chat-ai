@@ -1,15 +1,4 @@
-"""TCO-калькулятор: локаль против облака против гибрида, точка break-even.
-
-    python -m scripts.tco --hardware-cost 150000 --power-w 450 --kwh-price 6 \
-        --amort-years 3 --dialogs-per-month 50000
-    python -m scripts.tco --rent-monthly 25000 --dialogs-per-month 50000
-    python -m scripts.tco --from-llm-calls        # фактические средние из llm_calls
-    python -m scripts.tco --from-llm-calls --local-share 0.7   # доли гибрида по трекам
-
-Выход — стоимость диалога на трёх конфигурациях и объём диалогов в
-месяц, после которого локаль дешевле облака (break-even). Числа — из
-ваших замеров и llm_calls, не из брошюр.
-"""
+"""Total cost of ownership (TCO) of the chat in the cloud, on local hardware and as a hybrid of both."""
 from __future__ import annotations
 
 import argparse
@@ -22,7 +11,7 @@ from core import config  # loads .env, as the backend does
 from scripts.markdown_table import format_markdown_table
 
 HOURS_PER_MONTH = 24 * 30
-DEFAULT_TOKENS_PER_TURN = 900  # in+out на вызов, калибруется по llm_calls
+DEFAULT_TOKENS_PER_TURN = 900  # input and output of one call, for an empty llm_calls
 DEFAULT_CALLS_PER_DIALOG = 4
 # A fixed split of a dialog's tokens: input is the prompt, output the answer;
 # metrics_report shows the real split.
@@ -30,7 +19,7 @@ INPUT_SHARE = 0.8
 
 
 def _avg_from_llm_calls() -> tuple[float, int]:
-    """(токенов на вызов, вызовов на диалог) по факту llm_calls."""
+    """Return the average tokens per call and calls per turn in llm_calls; a turn counts as a dialog."""
     from core import db
 
     row = db.fetchone(
@@ -121,23 +110,25 @@ def format_cost_report(*, cost_by_setup: dict[str, dict[str, float]], break_even
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--hardware-cost", type=float, default=150000,
-                        help="разовая покупка железа, ₽ (или --rent-monthly)")
+                        help="price of the hardware, RUB; --rent-monthly replaces it")
     parser.add_argument("--rent-monthly", type=float, default=0,
-                        help="аренда GPU-сервера в месяц, ₽")
-    parser.add_argument("--power-w", type=float, default=450, help="потребление стенда, Вт")
-    parser.add_argument("--kwh-price", type=float, default=6.0, help="₽ за кВт·ч")
-    parser.add_argument("--amort-years", type=float, default=3, help="амортизация железа, лет")
+                        help="rent of a GPU server, RUB a month")
+    parser.add_argument("--power-w", type=float, default=450, help="power the local machine draws, W")
+    parser.add_argument("--kwh-price", type=float, default=6.0, help="price of electricity, RUB per kWh")
+    parser.add_argument("--amort-years", type=float, default=3, help="years the hardware's price is spread over")
     parser.add_argument("--dialogs-per-month", type=float, default=50000)
-    parser.add_argument("--tokens-per-call", type=float, default=0, help="in+out, шт; 0 — из llm_calls")
-    parser.add_argument("--calls-per-dialog", type=float, default=0, help="0 — из llm_calls")
-    parser.add_argument("--from-llm-calls", action="store_true", help="средние из llm_calls")
+    parser.add_argument("--tokens-per-call", type=float, default=0,
+                        help="input and output tokens of a call; 0 takes the average of llm_calls")
+    parser.add_argument("--calls-per-dialog", type=float, default=0, help="0 takes the average of llm_calls")
+    parser.add_argument("--from-llm-calls", action="store_true",
+                        help="take both numbers from llm_calls and ignore the two options above")
     parser.add_argument("--local-share", type=float, default=0.8,
-                        help="доля вызовов гибрида на локали, 0..1 (по трекам llm_calls)")
+                        help="share of the hybrid's calls that the local model answers, 0 to 1")
     parser.add_argument("--local-rub-per-1m", type=float, default=config.LLM_LOCAL_RUB_PER_1M,
                         help="local cost per 1M tokens beyond the fixed cost, RUB")
     parser.add_argument("--staff-monthly", type=float, default=0,
                         help="staff and maintenance of the local stack, RUB a month")
-    parser.add_argument("--out", default="", help="путь для markdown (по умолчанию stdout)")
+    parser.add_argument("--out", default="", help="also write the report to this markdown file")
     args = parser.parse_args()
 
     tokens_per_call, calls_per_dialog = resolve_dialog_size(

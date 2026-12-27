@@ -1,9 +1,9 @@
--- Схема контура «AI-чат в банковском приложении».
--- Применяется целиком при подготовке стенда (make migrate); обратных миграций нет.
+-- The tables of the chat and of the mock bank.
+-- Every migration runs the whole file again, so each statement must be safe to repeat.
 
 create extension if not exists vector;
 
--- ── Демо-пользователи контура (субъекты JWT) ─────────────────────────────
+-- ── Demo users: the subjects of the tokens (JWT) ─────────────────────────
 create table if not exists users(
     login   text primary key,
     sub     text unique not null,
@@ -12,7 +12,7 @@ create table if not exists users(
     scopes  text[] not null
 );
 
--- ── Домен банка: клиенты, счета, карты, лимиты, операции, комиссии ────────
+-- ── The bank: clients, accounts, cards, limits, transactions, fees ───────
 create table if not exists clients(
     sub    text primary key,
     login  text unique not null references users(login),
@@ -24,7 +24,7 @@ create table if not exists clients(
 create table if not exists accounts(
     account_id text primary key,
     sub        text not null,
-    kind       text not null,             -- расчётный | накопительный
+    kind       text not null,             -- «расчётный» (current) | «накопительный» (savings)
     title      text not null,
     balance    numeric(12,2) not null default 0,
     currency   text not null default 'RUB'
@@ -34,7 +34,7 @@ create table if not exists cards(
     card_id    text primary key,
     sub        text not null,
     account_id text not null references accounts(account_id),
-    mask       text not null,             -- последние 4 цифры: «4417»
+    mask       text not null,             -- the last 4 digits: «4417»
     product    text not null,
     status     text not null default 'active',   -- active | blocked
     expires    text not null              -- «08/29»
@@ -51,8 +51,8 @@ create table if not exists transactions(
     sub         text not null,
     account_id  text not null references accounts(account_id),
     ts          timestamptz not null,
-    amount      numeric(12,2) not null,   -- всегда положительная величина
-    direction   text not null,            -- in (поступление) | out (списание)
+    amount      numeric(12,2) not null,   -- always positive: the sign is in direction
+    direction   text not null,            -- in (received) | out (spent)
     merchant    text not null,
     category    text not null,
     description text not null default '',
@@ -61,7 +61,7 @@ create table if not exists transactions(
 
 create table if not exists commission_rules(
     rule_id     text primary key,
-    product     text not null,            -- «все» | название продукта
+    product     text not null,            -- «все» (every product) | a product's name
     code        text not null,
     description text not null,
     amount_rub  numeric(10,2)
@@ -76,7 +76,7 @@ create table if not exists tickets(
     created_at timestamptz not null default now()
 );
 
--- ── База знаний: чанки + векторы (снапшот считается заранее) ─────────────
+-- ── Knowledge base: texts with their vectors, computed ahead ─────────────
 create table if not exists kb_chunks(
     id        bigserial primary key,
     source    text not null,
@@ -85,7 +85,7 @@ create table if not exists kb_chunks(
     embedding vector(768)
 );
 
--- ── Контур: сессии, карточки подтверждений, идемпотентность ──────────────
+-- ── The chat: sessions, confirmation cards, idempotency keys ─────────────
 create table if not exists sessions(
     session_id text primary key,
     login      text not null,
@@ -114,7 +114,7 @@ create table if not exists idempotency(
     created_at timestamptz not null default now()
 );
 
--- ── Журналы: аудит, LLM-вызовы, tool-вызовы, решения политики ────────────
+-- ── Logs: audit, model calls, tool calls, policy decisions ───────────────
 create table if not exists audit_log(
     id              bigserial primary key,
     ts              timestamptz not null default now(),

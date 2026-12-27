@@ -1,16 +1,4 @@
-"""PEP: оркестратор спрашивает PDP — сам решений о write-пути не принимает.
-
-Три запроса к политике на каждый карточный цикл:
-
-  prepare(card)   карточка создаётся → Prepare (Allow фиксирует карточку
-                  в журнале PDP; Deny — карточки не существует)
-  confirm(card)   «да» пользователя → ConfirmCard (Allow открывает окно
-                  для Execute; TTL карточки проверяет PDP по wall clock)
-  execute(card)   исполнение → Execute (окно formerly ConfirmCard + лимит)
-
-Недоступность PDP — fail-closed для write-пути: без решения действие
-не происходит; чтение продолжает работать.
-"""
+"""The policy enforcement point (PEP): asks the policy decision point (PDP) about each step of a card."""
 from __future__ import annotations
 
 import json
@@ -33,17 +21,18 @@ class Decision:
 
 
 class Pep:
-    """Клиент PDP для одной сессии чата."""
+    """Asks the PDP for one chat session."""
 
     def __init__(self, session_id: str, claims: dict, guard_state: dict | None = None) -> None:
         self.session_id = session_id
-        # субъектные факты из проверенного токена: sub/role + scopes списком
+        # From the token the issuer gave the session, never from the chat.
         self.subject = {
             "sub": claims.get("sub", ""),
             "role": claims.get("role", ""),
             "scopes": claims.get("scope", "").split(),
         }
-        self.guard_state = guard_state or {"ok": True}  # verdikt guardrail текущего хода
+        # The session's own dict: every turn writes the guardrail's verdict there.
+        self.guard_state = guard_state or {"ok": True}
         self._opened = False
 
     async def _open(self) -> None:
@@ -62,6 +51,7 @@ class Pep:
     async def _ask(self, path: str, action: str, card) -> Decision:
         if not self._opened:
             await self._open()
+            # No decision means no action. Reading needs none and goes on.
             if not self._opened:
                 return Decision(False, "pdp_unavailable")
         payload = {

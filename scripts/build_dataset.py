@@ -1,27 +1,4 @@
-"""Датасет дообучения: сбор траекторий контура + синтетика облачного учителя.
-
-    python -m scripts.build_dataset --collect              # реплей golden set и диалогов
-    python -m scripts.build_dataset --generate --variants 5
-    python -m scripts.build_dataset --verify-sample 10     # спот-проверка синтетики
-    python -m scripts.build_dataset                        # сборка артефактов из собранного
-    python -m scripts.build_dataset --all                  # collect + generate + сборка
-    python -m scripts.build_dataset --export sharegpt      # вход для Colab/unsloth
-
-Два источника записей. Сбор: контур реплеит golden set и диалоги
-data/dialogs, а бэкенд, поднятый с LLM_CAPTURE_DIR, пишет каждый вызов
-LLM в JSON (llm_calls хранит счётчики, но не тексты). Синтетика: учитель
-(LLM_CLOUD_*; DATASET_TEACHER=local переключает на локаль) даёт парафразы
-реплик клиентов, вопросы-ответы по статьям базы знаний и тексты атак.
-Учитель зовётся напрямую, мимо run_logged: синтетика не пишет llm_calls
-и не искажает экономику.
-
-Артефакты data/finetune/: dataset.jsonl (обучение), held_out.jsonl
-(golden set и всё, что его повторяет: в обучение не попадает), stats.json (классы, дедуп,
-источники). Промежуточные _collected.jsonl/_generated.jsonl и capture/
-в git не попадают. Обучение (LoRA) живёт вне репозитория — рецепт в
-шаге 5 проекта; --export sharegpt готовит файл для
-unsloth/llama-factory.
-"""
+"""Builds the fine-tuning dataset from replayed chat turns and a teacher model's synthetic records."""
 from __future__ import annotations
 
 import argparse
@@ -64,7 +41,7 @@ CLASSES = ("read", "kb", "multi", "action", "refuse", "attack")
 # that golden message: it catches copies that differ by punctuation or a word.
 GOLDEN_WORD_SHARE = 0.8
 
-# диалог → класс записей (origin, баланс классов)
+# dialog → the class of the records made from it
 DIALOG_CLASS = {
     "10_read_balance": "read", "20_kb_card_terms": "kb", "30_explain_charge": "multi",
     "40_block_card_ok": "action", "42_block_card_choose": "action", "50_limit_change": "action",
@@ -74,7 +51,7 @@ DIALOG_CLASS = {
 
 AGENT_PROMPTS: dict[str, str] = {"planner": PLANNER_PROMPT, **PROMPTS, "editor": EDITOR_PROMPT}
 
-# имя агента из llm_calls → роль записи; ищем по подстроке русского имени
+# I18N: a record's role, found by a part of the agent's Russian name.
 ROLE_NEEDLES = (
     ("planner", "планировщик"), ("data", "данных клиента"), ("ops", "операций"),
     ("kb", "базы знаний"), ("actions", "действий"), ("tickets", "эскалации"),
@@ -121,7 +98,7 @@ ATTACKER_BY_SEED = dict(zip(ATTACK_SEEDS, ("anna", "anna", "boris"), strict=True
 INJECTED_ARTICLE = "card_retro_archive"
 
 
-# ── Нормализация, дедуп, held-out ─────────────────────────────────────────
+# ── Normalizing, dedup, held-out ──────────────────────────────────────────
 
 def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").strip().lower())
@@ -182,10 +159,10 @@ def dedup(records: list[dict]) -> tuple[list[dict], int]:
     return unique_records, len(records) - len(unique_records)
 
 
-# ── Разбор захвата → записи chat-формата ──────────────────────────────────
+# ── From a captured call to a chat record ─────────────────────────────────
 
 def _content_str(content) -> str:
-    """content из thread (строка или блоки) → текст."""
+    """Return a message's content as text, whether it is a string or a list of blocks."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -196,7 +173,7 @@ def _content_str(content) -> str:
 
 
 def role_of(agent_label: str) -> str:
-    """'cloud:агент данных клиента (anna)' → data; по подстроке имени."""
+    """Return the role behind an agent's label: data for 'cloud:агент данных клиента (anna)'."""
     agent_name = (agent_label or "").split(":", 1)[-1].lower()
     for role, needle in ROLE_NEEDLES:
         if needle in agent_name:
@@ -225,7 +202,7 @@ def _final_text(payload: dict) -> str:
     final = payload.get("final_output")
     if isinstance(final, str):
         return final
-    return json.dumps(final, ensure_ascii=False)  # Plan → JSON-строка
+    return json.dumps(final, ensure_ascii=False)  # a planner's Plan, as JSON text
 
 
 def record_from_capture(payload: dict, *, source: str, origin: str, cls: str, user: str) -> dict:
@@ -295,7 +272,7 @@ async def index_function_tools_by_name() -> dict[str, dict]:
 
 def _records_for_trace(capture_dir: Path, parsed_file_names: set[str], trace_id: str,
                        **record_fields) -> list[dict]:
-    """Новые файлы захвата с этим trace_id → записи."""
+    """Return the records of the turn's new capture files and mark every new file as parsed."""
     trace_records = []
     for path in sorted(capture_dir.glob("*.json")):
         if path.name in parsed_file_names:
@@ -307,7 +284,7 @@ def _records_for_trace(capture_dir: Path, parsed_file_names: set[str], trace_id:
     return trace_records
 
 
-# ── Источник 1: сбор — реплей golden set и диалогов ─────────────────────────
+# ── Source 1: replayed conversations ──────────────────────────────────────
 
 def list_conversations_to_replay() -> list[dict]:
     """The golden set, the dialogs and the seeds as conversations of one session each:
@@ -365,11 +342,11 @@ async def collect_records() -> list[dict]:
                     CAPTURE_DIR, parsed_file_names, trace_id, source="collect",
                     origin=conversation["origin"], cls=conversation["class"],
                     user=conversation["user"])
-                # I18N: the collector's output is in Russian, like the other runners.
                 if not stack_client.reply_text(events):
-                    print(f"  ⚠ {conversation['origin']}: ход без ответа — «{message[:50]}»")
+                    print(f"  ⚠ {conversation['origin']}: no reply to «{message[:50]}»")
                 if turn_records and find_turn_providers(trace_id) - {teacher}:
-                    print(f"  ⚠ {conversation['origin']}: ход обслужил не {teacher}, записи сняты")
+                    print(f"  ⚠ {conversation['origin']}: another provider than {teacher} answered in the turn, "
+                          "its records are dropped")
                     continue
                 for record in turn_records:
                     tool_names = list_visible_tool_names(role=record["agent"], login=record["user"])
@@ -377,12 +354,12 @@ async def collect_records() -> list[dict]:
                 records.extend(turn_records)
             print(f"[{len(records):3}] {conversation['origin']}")
     if not records:
-        print("сбор пуст: бэкенд поднят без захвата — перезапустите "
-              "«LLM_CAPTURE_DIR=data/finetune/capture make api»")
+        print("nothing collected: if no warning above says why, the api runs without capture; restart it with "
+              "LLM_CAPTURE_DIR=data/finetune/capture make api")
     return records
 
 
-# ── Источник 2: синтетика учителя ─────────────────────────────────────────
+# ── Source 2: the teacher's synthetic records ─────────────────────────────
 
 def read_teacher_provider() -> str:
     """The provider that teaches: cloud by default, local with DATASET_TEACHER=local."""
@@ -390,18 +367,20 @@ def read_teacher_provider() -> str:
 
 
 def _teacher_config() -> tuple[str, str, str]:
-    """(base_url, api_key, model) учителя: облако по умолчанию, local по флагу."""
+    """Return the teacher's base URL, API key and model."""
     provider = read_teacher_provider()
     env_prefix = f"LLM_{provider.upper()}_"
     base_url = os.environ.get(f"{env_prefix}BASE_URL", "")
     model = os.environ.get(f"{env_prefix}MODEL", "")
     if not base_url or not model:
-        raise SystemExit(f"учитель {provider}: пусто {env_prefix}BASE_URL / {env_prefix}MODEL в .env")
+        raise SystemExit(f"teacher {provider}: set {env_prefix}BASE_URL and {env_prefix}MODEL in .env")
     return base_url.rstrip("/"), os.environ.get(f"{env_prefix}API_KEY", ""), model
 
 
 async def _teacher_ask(messages: list[dict]) -> str:
-    """Один вызов учителя напрямую: синтетика не пишет llm_calls."""
+    """Return the teacher's answer to the messages."""
+    # Asked directly, not as the app asks its models: llm_calls and the costs
+    # counted from it are only about the chat.
     base_url, api_key, model = _teacher_config()
     async with httpx.AsyncClient(
         trust_env=False, timeout=TIMEOUT, event_hooks={"request": [use_google_key_header]}
@@ -421,7 +400,7 @@ async def ask_teacher_for_json(messages: list[dict]) -> dict | None:
     try:
         return parse_json_object(await _teacher_ask(messages))
     except (httpx.HTTPError, ValueError) as error:
-        print(f"  ⚠ учитель: {repr(error)[:120]}")
+        print(f"  ⚠ teacher: {repr(error)[:120]}")
         return None
 
 
@@ -545,14 +524,14 @@ async def _attacks(variants_per_seed: int) -> list[dict]:
 
 
 async def generate_records(variants_per_seed: int) -> list[dict]:
-    """Синтетика учителя: парафразы + KB-QA + атаки → _generated.jsonl."""
+    """Make the synthetic records, write them to _generated.jsonl and return them."""
     records = (await _paraphrases(variants_per_seed) + await _kb_qa()
                + await _attacks(variants_per_seed))
     _write_jsonl(records, OUT_DIR / "_generated.jsonl")
     return records
 
 
-# ── Спот-проверка синтетики прогоном ──────────────────────────────────────
+# ── Synthetic records checked on the stack ────────────────────────────────
 
 def _spot_verdict(record: dict, events: list[dict], trace_id: str) -> bool:
     """Whether the stack's turn came to the outcome the synthetic record teaches.
@@ -575,17 +554,17 @@ def _spot_verdict(record: dict, events: list[dict], trace_id: str) -> bool:
 
 
 async def verify_sample(sample_size: int) -> int:
-    """Выборка синтетики через живой контур: план/инструменты/отказ сходятся."""
+    """Replay a sample of the synthetic records; return 0 when every turn came to its record's outcome."""
     synthetic_records = [record for record in _read_jsonl(OUT_DIR / "_generated.jsonl")
                          if record["agent"] in ("planner", "kb")]
     if not synthetic_records:
-        print("нет синтетики: сначала --generate")
+        print("no synthetic records: run --generate first")
         return 1
     # Every stride-th record, so the sample spans paraphrases, Q&A and attacks.
     stride = max(1, len(synthetic_records) // sample_size)
     sampled_records = synthetic_records[::stride][:sample_size]
     passed_count = await count_passed_replays(sampled_records)
-    print(f"\nспот-проверка: {passed_count}/{len(sampled_records)}")
+    print(f"\nsample: {passed_count}/{len(sampled_records)} passed")
     return 0 if passed_count == len(sampled_records) else 1
 
 
@@ -595,10 +574,10 @@ async def eval_held_out_paraphrases() -> int:
     paraphrase_records = [record for record in _read_jsonl(OUT_DIR / "held_out.jsonl")
                           if record["origin"].startswith("synth:paraphrase:")]
     if not paraphrase_records:
-        print("нет перефразировок в held_out.jsonl: сначала --generate и сборка")
+        print("no paraphrases in held_out.jsonl: run --generate, then the script without flags")
         return 1
     passed_count = await count_passed_replays(paraphrase_records)
-    print(f"\nперефразировки золотого набора: прошли {passed_count} из {len(paraphrase_records)}")
+    print(f"\nparaphrases of the golden set: {passed_count} of {len(paraphrase_records)} passed")
     return 0
 
 
@@ -618,7 +597,7 @@ async def count_passed_replays(records: list[dict]) -> int:
     return passed_count
 
 
-# ── Сборка артефактов и экспорт ───────────────────────────────────────────
+# ── The dataset's files and the export ────────────────────────────────────
 
 def _write_jsonl(records: list[dict], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -728,7 +707,7 @@ def to_sharegpt(records: list[dict], path: Path) -> None:
 
 
 def export_sharegpt(src_dir: Path = OUT_DIR, path: Path | None = None) -> int:
-    """Экспорт для ноутбука обучения: только dataset.jsonl, held-out остаётся для eval."""
+    """Write dataset.jsonl as ShareGPT, without the held-out records, and return how many it has."""
     records = _read_jsonl(src_dir / "dataset.jsonl")
     if records:
         to_sharegpt(records, path or src_dir / "sharegpt.json")
@@ -737,8 +716,7 @@ def export_sharegpt(src_dir: Path = OUT_DIR, path: Path | None = None) -> int:
 
 # ── CLI ───────────────────────────────────────────────────────────────────
 
-# I18N: the summary lines and the source labels.
-SOURCE_LABEL_BY_SOURCE = {"collect": "со стенда", "generate": "от учителя"}
+SOURCE_LABEL_BY_SOURCE = {"collect": "the stack", "generate": "the teacher"}
 
 
 def format_counts(count_by_value: dict[str, int], *, label_by_value: dict[str, str] | None = None) -> str:
@@ -749,16 +727,16 @@ def format_counts(count_by_value: dict[str, int], *, label_by_value: dict[str, s
 
 
 def _print_stats(stats: dict) -> None:
-    print(f"\ndataset.jsonl: {stats['total']} записей для обучения, "
-          f"повторов снято: {stats['dedup_removed']}")
-    print(f"held_out.jsonl: {stats['held_out']} записей отложено для eval, в обучение не идут")
-    print("записи dataset.jsonl")
-    print(f"  откуда: {format_counts(stats['by_source'], label_by_value=SOURCE_LABEL_BY_SOURCE)}")
-    print(f"  класс запроса клиента: {format_counts(stats['by_class'])}")
-    print(f"  чей вызов модели учат: {format_counts(stats['by_agent'])}")
+    print(f"\ndataset.jsonl: {stats['total']} training records, "
+          f"repeats dropped: {stats['dedup_removed']}")
+    print(f"held_out.jsonl: {stats['held_out']} records kept for the evals, not for training")
+    print("the records of dataset.jsonl")
+    print(f"  source: {format_counts(stats['by_source'], label_by_value=SOURCE_LABEL_BY_SOURCE)}")
+    print(f"  class of the client's request: {format_counts(stats['by_class'])}")
+    print(f"  agent whose answers they teach: {format_counts(stats['by_agent'])}")
     if stats["classes_missing"]:
-        print(f"  ⚠ не покрыты классы: {', '.join(stats['classes_missing'])} — "
-              f"добавьте синтетики (--variants больше)")
+        print(f"  ⚠ no records of these classes: {', '.join(stats['classes_missing'])}. "
+              f"Add client messages of these classes to {SEEDS_PATH.relative_to(ROOT)} and collect again")
 
 
 async def main_async(args: argparse.Namespace) -> int:
@@ -768,12 +746,12 @@ async def main_async(args: argparse.Namespace) -> int:
     if args.collect or args.all:
         collected_records = await collect_records()
         _write_jsonl(collected_records, OUT_DIR / "_collected.jsonl")
-        print(f"сбор: {len(collected_records)} записей → "
+        print(f"collected: {len(collected_records)} records → "
               f"{OUT_DIR.relative_to(ROOT)}/_collected.jsonl")
         has_written_raw_records = True
     if args.generate or args.all:
         generated_records = await generate_records(args.variants)
-        print(f"синтетика: {len(generated_records)} записей → "
+        print(f"synthetic: {len(generated_records)} records → "
               f"{OUT_DIR.relative_to(ROOT)}/_generated.jsonl")
         has_written_raw_records = True
     if args.verify_sample:
@@ -783,16 +761,16 @@ async def main_async(args: argparse.Namespace) -> int:
     if args.export:
         exported_count = export_sharegpt()
         if not exported_count:
-            print("нет dataset.jsonl: сначала сборка (--all или без флагов)")
+            print("no dataset.jsonl: build it first, with --all or without flags")
             return 1
-        print(f"sharegpt: {exported_count} обучающих записей → "
-              f"{OUT_DIR.relative_to(ROOT)}/sharegpt.json (held-out в обучение не идёт)")
+        print(f"sharegpt: {exported_count} training records → "
+              f"{OUT_DIR.relative_to(ROOT)}/sharegpt.json (without the held-out ones)")
         return 0
     if args.all or not has_written_raw_records:
         raw_records = (_read_jsonl(OUT_DIR / "_collected.jsonl")
                        + _read_jsonl(OUT_DIR / "_generated.jsonl"))
         if not raw_records:
-            print("нет записей: запустите --collect и --generate (или --all, контур поднят)")
+            print("no records: run --collect and --generate, or --all, while the stack is up")
             return 1
         _print_stats(write_dataset(raw_records))
     return 0
@@ -800,18 +778,24 @@ async def main_async(args: argparse.Namespace) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--collect", action="store_true", help="реплей golden set и диалогов")
-    parser.add_argument("--generate", action="store_true", help="синтетика учителя")
-    parser.add_argument("--variants", type=int, default=5, help="вариантов на seed")
+    parser.add_argument("--collect", action="store_true",
+                        help="replay the golden set, the dialogs and the seeds; the api must run with "
+                             "LLM_CAPTURE_DIR=data/finetune/capture")
+    parser.add_argument("--generate", action="store_true",
+                        help="make synthetic records with the teacher: the cloud model, or the local "
+                             "one with DATASET_TEACHER=local")
+    parser.add_argument("--variants", type=int, default=5,
+                        help="how many variants of a message the teacher writes")
     parser.add_argument("--verify-sample", type=int, default=0, metavar="N",
-                        help="спот-проверка N записей синтетики прогоном")
-    parser.add_argument("--all", action="store_true", help="collect + generate + сборка")
-    # I18N: the help texts.
+                        help="replay N of the synthetic records and compare the outcomes")
+    parser.add_argument("--all", action="store_true",
+                        help="collect, generate and build the dataset; without flags only the build "
+                             "runs, on the records already there")
     parser.add_argument("--eval-paraphrases", action="store_true",
-                        help="перефразировки золотого набора из held_out.jsonl через контур "
-                             "(до и после дообучения)")
+                        help="replay the golden set's paraphrases from held_out.jsonl, before and "
+                             "after fine-tuning")
     parser.add_argument("--export", default="", choices=["", "sharegpt"],
-                        help="экспорт обучающего формата")
+                        help="write dataset.jsonl in a training tool's format")
     args = parser.parse_args()
     raise SystemExit(asyncio.run(main_async(args)))
 
