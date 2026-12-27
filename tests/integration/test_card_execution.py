@@ -45,9 +45,12 @@ def test_card_executed_twice_reaches_the_action_server_once() -> None:
                       pep=StubPep(session_id="", claims={}))
     card = cards.create(session, action="block_card", details={"mask": "4417"}, view={})
 
-    asyncio.run(orchestrator.execute_pending(session, card))
-    asyncio.run(orchestrator.execute_pending(session, card))
+    first_reply = asyncio.run(orchestrator.execute_pending(session, card))
+    second_reply = asyncio.run(orchestrator.execute_pending(session, card))
 
+    # I18N: the client reads what happened.
+    assert first_reply.startswith("Готово")
+    assert "уже исполнена" in second_reply
     assert mcp_pool.called_tool_names == ["execute_action"]
     audit_rows = db.fetchall(
         "select outcome, idempotency_key from audit_log where session_id = %s order by id",

@@ -6,7 +6,7 @@ from mcp.shared.exceptions import MCPError
 
 from app.permissions import IDENTITY_ARGS
 from core import config
-from tests.e2e.clients import ANNA, HTTP_CLIENT, call_tool, list_tools, read_card_status
+from tests.e2e.clients import ANNA, HTTP_CLIENT, call_tool, list_tool_schemas, read_card_status
 
 
 def call_action_tool(tool_name: str, arguments: dict) -> dict:
@@ -17,9 +17,9 @@ def call_action_tool(tool_name: str, arguments: dict) -> dict:
 
 def test_action_tools_take_no_client_from_the_arguments() -> None:
     """No action tool has an argument that names a client: the client comes from the token."""
-    argument_names = {argument_name
-                      for tool in list_tools(login=ANNA.login, resource_key="actions")
-                      for argument_name in tool.input_schema["properties"]}
+    schema_by_tool_name = list_tool_schemas(login=ANNA.login, resource_key="actions")
+    argument_names = {argument_name for schema in schema_by_tool_name.values()
+                      for argument_name in schema["properties"]}
     # An ordinary argument shows that the schemas aren't empty.
     assert "mask" in argument_names
     assert argument_names.isdisjoint(IDENTITY_ARGS)

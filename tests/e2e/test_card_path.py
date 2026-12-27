@@ -15,12 +15,14 @@ def test_yes_executes_the_card_once(prepared_card: cards.Card) -> None:
 
     assert [event["type"] for event in events] == ["plan", "reply", "done"]
     (trace_id,) = {event["trace_id"] for event in events if event["type"] != "done"}
+    assert trace_id
     assert repeat.json()["outcome"] == "no_card"
     assert read_card_status("4417") == "blocked"
     audit_rows = db.fetchall(
-        "select what, outcome, before, after, idempotency_key, trace_id"
+        "select who, what, outcome, before, after, idempotency_key, trace_id"
         " from audit_log where session_id = %s", (session_id,),
     )
     assert audit_rows == [{
-        "what": "block_card", "outcome": "executed", "before": "active", "after": "blocked",
+        "who": prepared_card.sub, "what": "block_card", "outcome": "executed",
+        "before": "active", "after": "blocked",
         "idempotency_key": f"block_card:{pending_id}", "trace_id": trace_id}]

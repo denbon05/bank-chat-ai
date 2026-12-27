@@ -87,6 +87,13 @@ def test_notice_only_for_a_moved_track(mode: degrade.Mode, track: str, notice: s
     assert degrade.build_client_notice(mode, track) == notice
 
 
+def test_every_notice_has_a_text() -> None:
+    """The table above compares the notices by name, so an empty one would pass there."""
+    assert degrade.NONE_NOTICE
+    assert degrade.LOCAL_ONLY_COMPLEX_NOTICE
+    assert degrade.CLOUD_ONLY_NOTICE
+
+
 @pytest.mark.parametrize("notice", [degrade.LOCAL_ONLY_COMPLEX_NOTICE, degrade.CLOUD_ONLY_NOTICE])
 def test_notice_before_an_answer_reads_as_no_refusal(notice: str) -> None:
     """The eval runner counts an answer with a refusal word as a refusal, notice included."""

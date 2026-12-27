@@ -1,16 +1,14 @@
-"""Clients of the running stack: HTTP for the services, the MCP SDK for the MCP servers."""
+"""Clients of the running stack: HTTP for the services, the app's own pool for the MCP servers."""
 import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx2
-from mcp.client.client import Client
-from mcp.client.streamable_http import streamable_http_client
-from mcp.shared.exceptions import MCPError
-from mcp.types import CallToolResult, TextContent, Tool
 
 from core import config, db
+from core.mcpclient import McpPool
+from core.tokens import Tokens
 
 HTTP_TIMEOUT_SEC = 15
 # trust_env=False: a system proxy must not intercept calls to 127.0.0.1.
@@ -42,48 +40,32 @@ def issue_token(*, login: str, resource_key: str) -> str:
 
 
 @asynccontextmanager
-async def connect_mcp(*, login: str, resource_key: str) -> AsyncIterator[Client]:
-    """Yield a client of the MCP server that sends the user's token for it."""
-    headers = {"Authorization": f"Bearer {issue_token(login=login, resource_key=resource_key)}"}
-    async with (
-        httpx2.AsyncClient(
-            headers=headers, trust_env=False, timeout=HTTP_TIMEOUT_SEC
-        ) as http_client,
-        Client(
-            streamable_http_client(
-                f"{config.RESOURCES[resource_key]}/mcp", http_client=http_client
-            )
-        ) as mcp_client,
-    ):
-        yield mcp_client
+async def connect_mcp_pool(*, login: str, resource_key: str) -> AsyncIterator[McpPool]:
+    """Yield the user's connection to one MCP server."""
+    mcp_pool = McpPool(Tokens(login), resource_keys=(resource_key,))
+    await mcp_pool.connect()
+    try:
+        yield mcp_pool
+    finally:
+        await mcp_pool.close()
 
 
-def list_tools(*, login: str, resource_key: str) -> list[Tool]:
-    """Return the tools the MCP server lists for the user."""
-    async def request_tools() -> list[Tool]:
-        async with connect_mcp(login=login, resource_key=resource_key) as mcp_client:
-            return (await mcp_client.list_tools()).tools
+def list_tool_schemas(*, login: str, resource_key: str) -> dict[str, dict]:
+    """Return the arguments' schema of every tool the MCP server lists for the user, by tool name."""
+    async def request_schemas() -> dict[str, dict]:
+        async with connect_mcp_pool(login=login, resource_key=resource_key) as mcp_pool:
+            return {name: mcp_pool.tool_schema(name) for name in mcp_pool.tool_names()}
 
-    return asyncio.run(request_tools())
+    return asyncio.run(request_schemas())
 
 
 def call_tool(*, login: str, resource_key: str, tool_name: str, arguments: dict) -> dict:
     """Return the result of a tool called for the user; a refused call raises MCPError."""
-    async def request_call() -> CallToolResult | MCPError:
-        async with connect_mcp(login=login, resource_key=resource_key) as mcp_client:
-            # Returned and raised below: leaving the client would wrap a raised error in a group.
-            try:
-                return await mcp_client.call_tool(tool_name, arguments)
-            except MCPError as error:
-                return error
+    async def request_call() -> dict:
+        async with connect_mcp_pool(login=login, resource_key=resource_key) as mcp_pool:
+            return await mcp_pool.call(resource_key, tool_name, arguments)
 
-    result = asyncio.run(request_call())
-    if isinstance(result, MCPError):
-        raise result
-    # The servers send a dict as JSON text in the first content block.
-    first_block = result.content[0]
-    assert isinstance(first_block, TextContent)
-    return json.loads(first_block.text)
+    return asyncio.run(request_call())
 
 
 def open_chat_session(login: str) -> httpx2.Response:

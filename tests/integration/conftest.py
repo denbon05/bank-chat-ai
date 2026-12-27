@@ -10,14 +10,15 @@ from core import db
 POSTGRES_IMAGE = "pgvector/pgvector:pg16"
 
 
-@pytest.fixture(name="postgres", scope="session", autouse=True)
+# Not for the whole run: the e2e tests read the running stack's database.
+@pytest.fixture(name="postgres", scope="package", autouse=True)
 def start_postgres() -> Iterator[None]:
     """Start Postgres, point core.db at it and create the tables."""
     # Without a driver the address is a plain postgresql://, which psycopg reads.
     with (
         PostgresContainer(POSTGRES_IMAGE, driver=None) as container,
-        pytest.MonkeyPatch.context() as session_monkeypatch,
+        pytest.MonkeyPatch.context() as package_monkeypatch,
     ):
-        session_monkeypatch.setattr(db, "PG_DSN", container.get_connection_url())
+        package_monkeypatch.setattr(db, "PG_DSN", container.get_connection_url())
         db.migrate()
         yield

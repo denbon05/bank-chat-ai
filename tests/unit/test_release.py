@@ -58,7 +58,7 @@ def test_local_run_proves_model_file(tmp_path: Path, pool_head: str, served_file
 
 
 def test_current_version_is_a_release_with_a_known_model() -> None:
-    """In the committed versions.json, current names a release and models describes its model."""
+    """In the committed versions.json, current names a release, and its model is described or the cloud's."""
     versions = json.loads(release.VERSIONS_FILE.read_text(encoding="utf-8"))
     current_release = versions["releases"][versions["current"]]
-    assert current_release["model"] in versions["models"]
+    assert current_release["model"] in {*versions["models"], "cloud-baseline"}

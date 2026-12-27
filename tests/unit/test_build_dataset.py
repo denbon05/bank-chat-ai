@@ -176,6 +176,8 @@ def test_committed_stats_count_the_committed_records() -> None:
     records = read_training_records(build_dataset.OUT_DIR)
     stats = json.loads((build_dataset.OUT_DIR / "stats.json").read_text(encoding="utf-8"))
     assert stats["total"] == len(records)
+    # A build that lost most of its sources still writes a valid file.
+    assert len(records) >= 40
     assert stats["by_class"] == dict(Counter(record["class"] for record in records))
     assert set(stats["by_class"]) == set(build_dataset.CLASSES)
 

@@ -72,7 +72,12 @@ def list_card_stages(action: str) -> list[tuple[str, str]]:
     ("anna", True, [("ConfirmCard", "block_card")], "Deny", "card_not_prepared"),
     ("anna", True, [("Prepare", "block_card"), ("Execute", "block_card")],
      "Deny", "confirmation_missing"),
-    # The third write of a session, whatever the actions.
+    # The "yes" was to another card.
+    ("anna", True, [*list_card_stages("block_card"), ("Prepare", "set_transfer_limit"),
+                    ("Execute", "set_transfer_limit")], "Deny", "confirmation_missing"),
+    # A session has two writes, whatever the actions; the third is refused.
+    ("anna", True, [*list_card_stages("block_card"), *list_card_stages("set_transfer_limit")],
+     "Allow", ""),
     ("anna", True, [*list_card_stages("block_card"), *list_card_stages("set_transfer_limit"),
                     *list_card_stages("contacts_update")], "Deny", "session_limit"),
     # The guardrail didn't check the turn's text.

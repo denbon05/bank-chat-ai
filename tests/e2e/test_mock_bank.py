@@ -1,7 +1,14 @@
 """The mock bank: its demo data, the token issuer and the MCP servers behind it."""
 import pytest
 
-from tests.e2e.clients import ANNA, call_tool, fetch_bank_data, list_tools
+from core import config
+from tests.e2e.clients import (
+    ANNA,
+    HTTP_CLIENT,
+    call_tool,
+    fetch_bank_data,
+    list_tool_schemas,
+)
 
 
 def test_mocks_serve_the_demo_data() -> None:
@@ -13,9 +20,12 @@ def test_mocks_serve_the_demo_data() -> None:
         limit["mask"]: limit["monthly_limit"] for limit in fetch_bank_data("limits")["limits"]}
     assert monthly_limit_by_mask["4417"] == 200_000
     assert len(fetch_bank_data("transactions")["transactions"]) >= 10
-    assert fetch_bank_data("commission-rules")["rules"]
+    assert len(fetch_bank_data("commission-rules")["rules"]) >= 4
     ticket_ids = {ticket["id"] for ticket in fetch_bank_data("tickets")["tickets"]}
     assert ticket_ids == {"t_1001", "t_1002"}
+    # The operator's page asks for the whole queue, without a client.
+    queue = HTTP_CLIENT.get(f"{config.STAND_URL}/mock/tickets").json()["tickets"]
+    assert {ticket["id"] for ticket in queue} == ticket_ids
 
 
 @pytest.mark.parametrize(("resource_key", "tool_names"), [
@@ -29,8 +39,7 @@ def test_mocks_serve_the_demo_data() -> None:
 ])
 def test_token_opens_the_server_it_was_issued_for(resource_key: str, tool_names: set[str]) -> None:
     """The server checks the token with the issuer's published keys and lists its tools."""
-    tools = list_tools(login=ANNA.login, resource_key=resource_key)
-    assert {tool.name for tool in tools} == tool_names
+    assert set(list_tool_schemas(login=ANNA.login, resource_key=resource_key)) == tool_names
 
 
 def test_kb_search_finds_the_article() -> None:
