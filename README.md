@@ -18,9 +18,8 @@ Clients write in Russian, so the chat answers in Russian.
 
 - Python 3.12 and [uv](https://docs.astral.sh/uv/)
 - Docker for Postgres with pgvector
-- [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) and a GGUF of the model; the measured one is Gemma 4 E4B, Q4_K_M
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) and two GGUF files: the chat model (the measured one is Gemma 4 E4B, Q4_K_M) and EmbeddingGemma 300M for the knowledge base search
 - tmux, if the services should start with one command
-- optional: [LM Studio](https://lmstudio.ai/) or any server of OpenAI-compatible embeddings on port 1234, with EmbeddingGemma 300M (`lmstudio-community/embeddinggemma-300m-qat-GGUF` in LM Studio's search); without it the knowledge base search ranks articles by words instead of meaning
 
 ## Setup
 
@@ -32,12 +31,14 @@ cp .env.example .env
 make infra migrate seed         # Postgres in Docker, schema, demo data
 ```
 
-Download the local model; git ignores `models/`. The URL names the repository's commit, not `main`: the file on `main` was uploaded four times, and the released version pins this one by its sha256:
+Download the models; git ignores `models/`. The URLs name the repository's commit, not `main`: the chat model's file on `main` was uploaded four times, and the released version pins this one by its sha256:
 
 ```bash
 mkdir -p models
 curl -fL -o models/gemma-4-E4B-it-Q4_K_M.gguf \
   https://huggingface.co/lmstudio-community/gemma-4-E4B-it-GGUF/resolve/99210a71094c6aa8559f764e0cadedd7d89de94d/gemma-4-E4B-it-Q4_K_M.gguf
+curl -fL -o models/embeddinggemma-300m-qat-Q4_0.gguf \
+  https://huggingface.co/lmstudio-community/embeddinggemma-300m-qat-GGUF/resolve/e5f35b9a4eb9c87c376c4139ae5229a9e2ba6bc9/embeddinggemma-300m-qat-Q4_0.gguf
 ```
 
 In `.env`, fill in the providers:
@@ -54,14 +55,15 @@ In `.env`, fill in the providers:
 ## Run
 
 ```bash
-make up      # the local model and five services in tmux session "bank"
+make up      # the two model servers and five services in tmux session "bank"
 make down    # stop them; the database keeps running
 ```
 
 The web chat opens on http://127.0.0.1:8100. To run the services one by one, start each in its own terminal:
 
 ```bash
-make llm         # llama-server on :8081, reasoning off
+make llm         # the chat model on llama-server, :8081, reasoning off
+make embeddings  # the embedding model on llama-server, :8082; without it the search ranks articles by words
 make stand       # mock bank and web chat, :8100
 make api         # backend and orchestrator, BACKEND_PORT
 make actions     # action server, :8220

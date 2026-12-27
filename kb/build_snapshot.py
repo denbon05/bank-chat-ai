@@ -30,8 +30,8 @@ OUT_FILE = Path(__file__).resolve().parent / "vectors.json"
 
 # Сервер эмбеддингов из .env; значения по умолчанию — конфигурация,
 # которой собран приложенный kb/vectors.json.
-EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-embeddinggemma-300m-qat")
-EMBED_URL = os.environ.get("EMBED_URL", "http://127.0.0.1:1234/v1/embeddings")
+EMBED_MODEL = os.environ.get("EMBED_MODEL", "embeddinggemma-300m-qat")
+EMBED_URL = os.environ.get("EMBED_URL", "http://127.0.0.1:8082/v1/embeddings")
 
 # Префиксы — контракт модели эмбеддингов: разные для запроса и документа.
 QUERY_PREFIX = os.environ.get("EMBED_QUERY_PREFIX", "task: search result | query: ")
