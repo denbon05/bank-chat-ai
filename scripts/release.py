@@ -67,16 +67,11 @@ def is_ignored_by_git(path: str) -> bool:
 
 
 # I18N: the reasons below are printed to the person releasing, in Russian like the rest.
-def check_last_run_for_release(*, run_dir: Path | None = None,
-                               head_rev: str | None = None) -> tuple[bool, str]:
+def check_run_for_release(*, run_dir: Path, head_rev: str) -> tuple[bool, str]:
     """Return whether the run may prove a release, and a line that says why.
 
     The run must pass the gate and be taken on the commit being released.
-    Without arguments it checks runs/last against HEAD.
     """
-    # Looked up on each call, not bound as defaults: smoke 9 swaps RUNS_LAST and git_rev.
-    run_dir = run_dir or RUNS_LAST
-    head_rev = head_rev or git_rev()
     try:
         manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
         metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["metrics"]
@@ -101,11 +96,10 @@ def resolve_from_root(path: str | Path) -> Path:
     return (ROOT / path).resolve()
 
 
-def describe_local_run_problem(*, model_path: Path, run_dir: Path | None = None) -> str:
-    """Return why the run (runs/last without an argument) can't prove a release
-    of the local model file, or ''."""
+def describe_local_run_problem(*, model_path: Path, run_dir: Path) -> str:
+    """Return why the run can't prove a release of the local model file, or ''."""
     try:
-        manifest = json.loads(((run_dir or RUNS_LAST) / "manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return "runs/last/manifest.json не читается — перезапустите батарею: make eval LABEL=<метка>"
     head = (manifest.get("provider") or {}).get("name", "")
@@ -146,7 +140,7 @@ def main() -> None:
                         help="откуда файл модели: hf://<репозиторий>@<тег или коммит>")
     args = parser.parse_args()
 
-    ok, why = check_last_run_for_release()
+    ok, why = check_run_for_release(run_dir=RUNS_LAST, head_rev=git_rev())
     print(why)
     if not ok:
         print("выпуск блокирован гейтом: тег не ставится")
@@ -170,7 +164,7 @@ def main() -> None:
         if not model_path_setting or not Path(model_path_setting).exists():
             print("LLM_LOCAL_MODEL_PATH не задан или файла нет — sha256 не посчитать")
             raise SystemExit(1)
-        if problem := describe_local_run_problem(model_path=Path(model_path_setting)):
+        if problem := describe_local_run_problem(model_path=Path(model_path_setting), run_dir=RUNS_LAST):
             print(problem)
             raise SystemExit(1)
 
@@ -239,7 +233,7 @@ def main() -> None:
 
 
 # POST-QA: drop the old names; Hexlet's smoke tests import them.
-run_is_green_and_current = check_last_run_for_release
+run_is_green_and_current = check_run_for_release
 sha256_of = compute_file_sha256
 
 

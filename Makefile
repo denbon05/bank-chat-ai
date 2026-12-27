@@ -23,9 +23,6 @@ help:
 	@echo "make test-unit  - юнит-тесты: ни базы, ни сервисов, ни .env"
 	@echo "make test-integration - тесты со своим Postgres, нужен Docker"
 	@echo "make e2e        - сквозные тесты на поднятом стеке, без модели"
-	@echo "make smoke      - проверки по шагам; G=N - одна группа:"
-	@echo "                  0-5 контур, 6 провайдеры, 7 батарея, 8 guided decoding, 9 выпуск,"
-	@echo "                  10 малые модели, 11 гибрид и деградация, 12 экономика, 13 датасет"
 	@echo "make eval       - прогон eval-батареи в runs/; LABEL=метка (без неё черновик)"
 	@echo "make gate       - прогон батареи и сверка с thresholds.json"
 	@echo "make gate-last  - сверка последнего прогона (runs/last), без нового прогона"
@@ -112,11 +109,6 @@ lint:
 
 typecheck:
 	uv run basedpyright
-
-# G picks one smoke group; without it every group runs.
-G ?=
-smoke:
-	uv run python tests/smoke.py $(G)
 
 # LABEL=v0.2-base names the run: git ignores runs without a label (runs/*_run/),
 # and a release needs a run it can commit.

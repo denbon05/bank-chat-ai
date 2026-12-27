@@ -36,7 +36,7 @@ def test_last_run_check(tmp_path: Path, run_rev: str, metrics: dict | None,
     """A run proves a release only when it passed the gate on the committed HEAD."""
     write_run(tmp_path, manifest={"git_rev": run_rev, "run": "2026-12-18_1200_v0.2-base"},
               metrics=metrics)
-    is_green, reason = release.check_last_run_for_release(run_dir=tmp_path, head_rev="abc1234")
+    is_green, reason = release.check_run_for_release(run_dir=tmp_path, head_rev="abc1234")
     assert is_green is is_releasable
     assert reason
 
