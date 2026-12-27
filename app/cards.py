@@ -19,11 +19,17 @@ from core import config, db
 
 # I18N: the words of an answer to a card.
 YES_WORDS = {
-    "да", "ага", "угу", "давай", "давайте", "конечно", "верно",
+    "да", "ага", "угу", "давай", "давайте", "конечно", "верно", "делай", "делайте",
     "подтверждаю", "подтверди", "подтвердите", "продолжай", "продолжайте",
 }
 # Words that may come with a yes: «да, всё верно», «я подтверждаю, спасибо».
 YES_FILLER_WORDS = {"я", "это", "всё", "все", "пожалуйста", "спасибо"}
+# So may the card's own command, but no other: «да, заблокируй» doesn't confirm a new limit.
+COMMAND_WORDS_BY_ACTION = {
+    "block_card": {"блокируй", "блокируйте", "заблокируй", "заблокируйте", "карту", "её", "ее"},
+    "set_transfer_limit": {"меняй", "меняйте", "измени", "измените", "поменяй", "поменяйте", "лимит"},
+    "contacts_update": {"меняй", "меняйте", "измени", "измените", "обнови", "обновите", "контакты"},
+}
 # Whole words: «другую» has «угу» in it, and «передай» has «да».
 NO_PATTERN = re.compile(r"\b(?:нет|стоп|откажись|отмен\w*|не (?:надо|нужно|подтверждаю))\b")
 OPERATOR_PATTERN = re.compile(r"\b(?:оператор|человек|поддержк|менеджер|специалист)\w*")
@@ -94,8 +100,8 @@ def settle(session, card: Card, state: str) -> None:
         session.pending_card = None
 
 
-def classify_answer(message: str) -> str:
-    """Return what a message says about the live card: yes, no, operator or topic."""
+def classify_answer(message: str, *, action: str) -> str:
+    """Return what a message says about the live card of an action: yes, no, operator or topic."""
     message = message.lower()
     # A question is never an answer, even with «да» in it: the agents take it and the card waits.
     if "?" in message:
@@ -105,7 +111,8 @@ def classify_answer(message: str) -> str:
         return "no"
     # Nothing but a yes: «да, но другую карту» asks for something else.
     words = set(re.findall(r"\w+", message))
-    if words & YES_WORDS and words <= YES_WORDS | YES_FILLER_WORDS:
+    command_words = COMMAND_WORDS_BY_ACTION.get(action, set())
+    if words & YES_WORDS and words <= YES_WORDS | YES_FILLER_WORDS | command_words:
         return "yes"
     if OPERATOR_PATTERN.search(message):
         return "operator"

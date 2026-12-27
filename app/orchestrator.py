@@ -193,7 +193,7 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
 
 async def _handle_card(session: Session, card, message: str, emit: Emit) -> bool:
     """«Да — что да?»: классифицирует код; True — ход обслуживан без LLM."""
-    answer = cards.classify_answer(message)
+    answer = cards.classify_answer(message, action=card.action)
     if answer == "yes":
         await emit({"type": "plan", "agents": [f"исполнение подтверждённого: {card.action}"], "dropped": []})
         await emit({"type": "reply", "text": await execute_pending(session, card), "sources": []})

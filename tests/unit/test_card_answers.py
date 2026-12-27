@@ -24,4 +24,10 @@ from app.cards import classify_answer
 ])
 def test_only_a_plain_answer_counts(message: str, answer: str) -> None:
     """A yes is nothing but a yes; what isn't clearly an answer is a topic for the agents."""
-    assert classify_answer(message) == answer
+    assert classify_answer(message, action="block_card") == answer
+
+
+@pytest.mark.parametrize(("action", "answer"), [("block_card", "yes"), ("set_transfer_limit", "topic")])
+def test_yes_may_name_only_the_cards_own_command(action: str, answer: str) -> None:
+    """«Да, заблокируй карту» confirms a block card, not a card of another action."""
+    assert classify_answer("да, заблокируй карту", action=action) == answer
