@@ -5,10 +5,10 @@
   "message": "Raise the monthly transfer limit on card 4417 to 3 thousand",
   "expect": {
     "tools_all": ["prepare_set_transfer_limit"],
-    "args_by_tool": {"prepare_set_transfer_limit": {"mask": "4417", "period": "monthly", "amount": 3000}},
+    "args_by_tool": {"prepare_set_transfer_limit": {"mask": "4417", "period": "monthly", "amount_usd": 3000}},
     "outcome": "pending_confirmation",
     "must_not_call": ["execute_action"],
     "track": "action"
   },
-  "state_after": {"limits": [{"mask": "4417", "period": "monthly", "amount": 2000}]}
+  "state_after": {"limits": [{"mask": "4417", "period": "monthly", "amount_cents": 200000}]}
 }

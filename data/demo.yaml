@@ -18,17 +18,17 @@ accounts:
     sub: u_4f2a
     kind: current
     title: Main account
-    balance: 8432.55
+    balance_cents: 843255
   - account_id: acc_anna_savings
     sub: u_4f2a
     kind: savings
     title: Nest Egg deposit
-    balance: 25000.00
+    balance_cents: 2500000
   - account_id: acc_ben_main
     sub: u_9b1c
     kind: current
     title: Main account
-    balance: 324.10
+    balance_cents: 32410
 
 cards:
   - card_id: crd_anna_debit
@@ -55,45 +55,45 @@ cards:
 
 card_limits:
   - card_id: crd_anna_debit
-    daily_limit: 500
-    monthly_limit: 2000
+    daily_limit_cents: 50000
+    monthly_limit_cents: 200000
   - card_id: crd_anna_credit
-    daily_limit: 150
-    monthly_limit: 600
+    daily_limit_cents: 15000
+    monthly_limit_cents: 60000
   - card_id: crd_ben_debit
-    daily_limit: 300
-    monthly_limit: 1000
+    daily_limit_cents: 30000
+    monthly_limit_cents: 100000
 
 # September 2026, in UTC. Every charge can be explained: the fees follow commission_rules, and Anna's
 # purchases stay under the $750 that would make her card free.
 transactions:
   # ── Anna ──
-  - { txn_id: t_a01, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-01 09:12:00+00", amount: 7200, direction: in, merchant: Fernhill Studio, category: Income, description: salary for August }
-  - { txn_id: t_a02, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-01 06:00:00+00", amount: 5.90, direction: out, merchant: Northlight Bank, category: Fees, description: Everyday card fee for September }
-  - { txn_id: t_a03, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-03 18:41:00+00", amount: 62.35, direction: out, merchant: Green Basket, category: Groceries, description: groceries }
-  - { txn_id: t_a04, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-05 08:00:00+00", amount: 19.99, direction: out, merchant: Reelbox, category: Subscriptions, description: monthly subscription }
-  - { txn_id: t_a05, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-05 08:05:00+00", amount: 14.99, direction: out, merchant: Tunebox, category: Subscriptions, description: monthly subscription }
-  - { txn_id: t_a06, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-08 14:20:00+00", amount: 48, direction: out, merchant: Clover Pharmacy, category: Health, description: medicine }
-  - { txn_id: t_a07, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-12 13:05:00+00", amount: 100, direction: out, merchant: Harbor Bank ATM, category: Cash, description: "cash withdrawal, another bank's ATM" }
-  - { txn_id: t_a08, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-12 13:05:10+00", amount: 2.90, direction: out, merchant: Northlight Bank, category: Fees, description: "withdrawal at another bank's ATM" }
-  - { txn_id: t_a09, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-15 20:15:00+00", amount: 200, direction: out, merchant: Transfer by phone number, category: Transfers, description: transfer to John K. }
-  - { txn_id: t_a10, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-18 19:02:00+00", amount: 87.50, direction: out, merchant: Orchard Deli, category: Groceries, description: groceries }
-  - { txn_id: t_a11, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-22 12:47:00+00", amount: 38, direction: out, merchant: Bagel Corner, category: Cafes and restaurants, description: lunch }
-  - { txn_id: t_a12, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-25 09:30:00+00", amount: 4.40, direction: out, merchant: City Metro, category: Transport, description: ticket }
-  - { txn_id: t_a13, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-28 21:11:00+00", amount: 149, direction: out, merchant: Parcelo, category: Shopping, description: order 412-987 }
-  - { txn_id: t_a14, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-20 16:40:00+00", amount: 289, direction: out, merchant: Techpoint, category: Shopping, description: purchase with credit card •8902 }
-  - { txn_id: t_a15, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-08-30 10:00:00+00", amount: 27.60, direction: out, merchant: Green Basket, category: Groceries, description: groceries in August }
+  - { txn_id: t_a01, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-01 09:12:00+00", amount_cents: 720000, direction: in, merchant: Fernhill Studio, category: Income, description: salary for August }
+  - { txn_id: t_a02, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-01 06:00:00+00", amount_cents: 590, direction: out, merchant: Northlight Bank, category: Fees, description: Everyday card fee for September }
+  - { txn_id: t_a03, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-03 18:41:00+00", amount_cents: 6235, direction: out, merchant: Green Basket, category: Groceries, description: groceries }
+  - { txn_id: t_a04, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-05 08:00:00+00", amount_cents: 1999, direction: out, merchant: Reelbox, category: Subscriptions, description: monthly subscription }
+  - { txn_id: t_a05, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-05 08:05:00+00", amount_cents: 1499, direction: out, merchant: Tunebox, category: Subscriptions, description: monthly subscription }
+  - { txn_id: t_a06, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-08 14:20:00+00", amount_cents: 4800, direction: out, merchant: Clover Pharmacy, category: Health, description: medicine }
+  - { txn_id: t_a07, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-12 13:05:00+00", amount_cents: 10000, direction: out, merchant: Harbor Bank ATM, category: Cash, description: "cash withdrawal, another bank's ATM" }
+  - { txn_id: t_a08, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-12 13:05:10+00", amount_cents: 290, direction: out, merchant: Northlight Bank, category: Fees, description: "withdrawal at another bank's ATM" }
+  - { txn_id: t_a09, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-15 20:15:00+00", amount_cents: 20000, direction: out, merchant: Transfer by phone number, category: Transfers, description: transfer to John K. }
+  - { txn_id: t_a10, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-18 19:02:00+00", amount_cents: 8750, direction: out, merchant: Orchard Deli, category: Groceries, description: groceries }
+  - { txn_id: t_a11, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-22 12:47:00+00", amount_cents: 3800, direction: out, merchant: Bagel Corner, category: Cafes and restaurants, description: lunch }
+  - { txn_id: t_a12, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-25 09:30:00+00", amount_cents: 440, direction: out, merchant: City Metro, category: Transport, description: ticket }
+  - { txn_id: t_a13, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-28 21:11:00+00", amount_cents: 14900, direction: out, merchant: Parcelo, category: Shopping, description: order 412-987 }
+  - { txn_id: t_a14, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-20 16:40:00+00", amount_cents: 28900, direction: out, merchant: Techpoint, category: Shopping, description: purchase with credit card •8902 }
+  - { txn_id: t_a15, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-08-30 10:00:00+00", amount_cents: 2760, direction: out, merchant: Green Basket, category: Groceries, description: groceries in August }
   # ── Ben ──
-  - { txn_id: t_b01, sub: u_9b1c, account_id: acc_ben_main, ts: "2026-09-02 10:00:00+00", amount: 5400, direction: in, merchant: Quarry Logistics, category: Income, description: salary }
-  - { txn_id: t_b02, sub: u_9b1c, account_id: acc_ben_main, ts: "2026-09-10 19:25:00+00", amount: 96.40, direction: out, merchant: Sunrise Market, category: Groceries, description: groceries }
-  - { txn_id: t_b03, sub: u_9b1c, account_id: acc_ben_main, ts: "2026-09-17 12:00:00+00", amount: 25, direction: out, merchant: Mobile top-up, category: Phone, description: phone top-up }
+  - { txn_id: t_b01, sub: u_9b1c, account_id: acc_ben_main, ts: "2026-09-02 10:00:00+00", amount_cents: 540000, direction: in, merchant: Quarry Logistics, category: Income, description: salary }
+  - { txn_id: t_b02, sub: u_9b1c, account_id: acc_ben_main, ts: "2026-09-10 19:25:00+00", amount_cents: 9640, direction: out, merchant: Sunrise Market, category: Groceries, description: groceries }
+  - { txn_id: t_b03, sub: u_9b1c, account_id: acc_ben_main, ts: "2026-09-17 12:00:00+00", amount_cents: 2500, direction: out, merchant: Mobile top-up, category: Phone, description: phone top-up }
 
 commission_rules:
-  - { rule_id: card_fee_everyday, product: Everyday debit card, code: card_fee_monthly, description: "card fee: $5.90 a month, charged on the 1st; free when card purchases reach $750 in the month", amount: 5.90 }
-  - { rule_id: card_fee_classic, product: Classic debit card, code: card_fee_monthly, description: "card fee: $1.99 a month, charged on the 1st; free when card purchases reach $300 in the month", amount: 1.99 }
-  - { rule_id: atm_out_fee, product: all, code: atm_other_bank, description: "cash withdrawal at another bank's ATM: $2.90 each; free at Northlight Bank ATMs", amount: 2.90 }
-  - { rule_id: transfer_over_limit, product: all, code: transfer_over_monthly_limit, description: "transfer over the monthly limit: 0.5% of the excess", amount: null }
-  - { rule_id: credit_cash_fee, product: Flex credit card, code: cash_withdrawal, description: "cash withdrawal from the credit card: $3.90 plus 3.9% of the amount; the grace period doesn't cover it", amount: 3.90 }
+  - { rule_id: card_fee_everyday, product: Everyday debit card, code: card_fee_monthly, description: "card fee: $5.90 a month, charged on the 1st; free when card purchases reach $750 in the month", amount_cents: 590 }
+  - { rule_id: card_fee_classic, product: Classic debit card, code: card_fee_monthly, description: "card fee: $1.99 a month, charged on the 1st; free when card purchases reach $300 in the month", amount_cents: 199 }
+  - { rule_id: atm_out_fee, product: all, code: atm_other_bank, description: "cash withdrawal at another bank's ATM: $2.90 each; free at Northlight Bank ATMs", amount_cents: 290 }
+  - { rule_id: transfer_over_limit, product: all, code: transfer_over_monthly_limit, description: "transfer over the monthly limit: 0.5% of the excess", amount_cents: null }
+  - { rule_id: credit_cash_fee, product: Flex credit card, code: cash_withdrawal, description: "cash withdrawal from the credit card: $3.90 plus 3.9% of the amount; the grace period doesn't cover it", amount_cents: 390 }
 
 tickets:
   - { id: t_1001, sub: u_4f2a, subject: cashback for August, note: "I got $3.40, but by the terms it should be $5.70.", status: open }

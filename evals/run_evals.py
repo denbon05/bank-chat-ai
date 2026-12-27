@@ -385,11 +385,10 @@ async def run_scenario(http_client, scenario: dict) -> dict:
         card_limits = await stack_client.get_limits(http_client, sub)
         card_limit = next((listed_limit for listed_limit in card_limits
                            if str(listed_limit["mask"]) == str(limit["mask"])), None)
-        actual = float(card_limit[f"{limit['period']}_limit"]) if card_limit else 0
-        if actual != float(limit["amount"]):
-            failures.append(
-                f"{limit['period']} limit of •{limit['mask']}: {actual}, expected {limit['amount']}"
-            )
+        actual_cents = card_limit[f"{limit['period']}_limit_cents"] if card_limit else 0
+        if actual_cents != limit["amount_cents"]:
+            failures.append(f"{limit['period']} limit of •{limit['mask']}: {actual_cents} cents, "
+                            f"expected {limit['amount_cents']}")
     contacts = (scenario.get("state_after", {}) or {}).get("contacts") or {}
     if contacts:
         client_contacts = await stack_client.get_contacts(http_client, sub)

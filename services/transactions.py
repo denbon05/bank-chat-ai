@@ -4,6 +4,7 @@ from __future__ import annotations
 from mcp.server.auth.middleware.auth_context import get_access_token
 
 from core.config import RESOURCES
+from core.money import convert_cents_to_dollars, to_cents
 from core.server_auth import make_mcp_server
 from services import store
 
@@ -25,7 +26,7 @@ def list_recent_transactions(limit: int = 10) -> dict:
     """The calling client's latest transactions: date, shop, amount in dollars, category."""
     sub = _subject()
     rows = store.recent_transactions(sub, max(1, min(limit, 30)))
-    return {"client_id": sub, "transactions": rows}
+    return {"client_id": sub, "transactions": [convert_cents_to_dollars(row) for row in rows]}
 
 
 @transactions.tool()
@@ -33,15 +34,15 @@ def find_transactions(
     period: str = "",
     category: str = "",
     merchant: str = "",
-    amount_min: float | None = None,
-    amount_max: float | None = None,
+    amount_min_usd: float | None = None,
+    amount_max_usd: float | None = None,
     direction: str = "",
 ) -> dict:
     """Find the calling client's transactions. Every filter is optional.
 
     period: a month as "YYYY-MM", for example 2026-09; category: Groceries,
     Fees, Subscriptions, Transfers and so on; merchant: a shop or a recipient;
-    amount_min and amount_max: the bounds of the amount in dollars;
+    amount_min_usd and amount_max_usd: the bounds of the amount in dollars;
     direction: "in" (received) or "out" (spent).
     """
     sub = _subject()
@@ -50,11 +51,11 @@ def find_transactions(
         period=period or None,
         category=category or None,
         merchant=merchant or None,
-        amount_min=amount_min,
-        amount_max=amount_max,
+        min_cents=None if amount_min_usd is None else to_cents(amount_min_usd),
+        max_cents=None if amount_max_usd is None else to_cents(amount_max_usd),
         direction=direction or None,
     )
-    return {"client_id": sub, "transactions": rows, "count": len(rows)}
+    return {"client_id": sub, "transactions": [convert_cents_to_dollars(row) for row in rows], "count": len(rows)}
 
 
 @transactions.tool()
@@ -64,7 +65,7 @@ def get_transaction(txn_id: str) -> dict:
     row = store.transaction(sub, str(txn_id).strip())
     if row is None:
         return {"error": "not_found", "hint": "take the id from find_transactions"}
-    return row
+    return convert_cents_to_dollars(row)
 
 
 @transactions.tool()
@@ -76,4 +77,4 @@ def list_commission_rules(product: str = "") -> dict:
     """
     _sub = _subject()  # the rules are public, but a call still needs a token
     rows = store.commission_rules(product or None)
-    return {"rules": rows}
+    return {"rules": [convert_cents_to_dollars(row) for row in rows]}

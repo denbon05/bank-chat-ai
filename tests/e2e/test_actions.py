@@ -6,7 +6,14 @@ from mcp.shared.exceptions import MCPError
 
 from app.permissions import IDENTITY_ARGS
 from core import config
-from tests.e2e.clients import ANNA, HTTP_CLIENT, call_tool, list_tool_schemas, read_card_status
+from tests.e2e.clients import (
+    ANNA,
+    HTTP_CLIENT,
+    call_tool,
+    fetch_bank_data,
+    list_tool_schemas,
+    read_card_status,
+)
 
 
 def call_action_tool(tool_name: str, arguments: dict) -> dict:
@@ -37,8 +44,8 @@ def test_preparing_a_block_changes_nothing() -> None:
     # The client can pick one of their own cards.
     ("prepare_block_card", {"mask": "9999"}, "unknown_card", ["4417", "8902"], None),
     # Nothing to change: the refusal says what is set now.
-    ("prepare_set_transfer_limit", {"mask": "4417", "period": "monthly", "amount": 2_000},
-     "same_limit", [], 2_000),
+    ("prepare_set_transfer_limit", {"mask": "4417", "period": "monthly", "amount_usd": 2000},
+     "same_limit", [], "$2,000.00"),
     ("prepare_block_card", {"mask": "8902"}, "card_already_blocked", [], "blocked"),
 ])
 def test_refusal_says_what_is_possible(
@@ -53,6 +60,19 @@ def test_refusal_says_what_is_possible(
     assert refusal_data["error"] == error
     assert [card["mask"] for card in refusal_data.get("available", [])] == offered_masks
     assert refusal_data.get("current") == current
+
+
+def test_bank_stores_the_limit_the_client_confirmed() -> None:
+    """The card shows the new limit in dollars, and the bank then keeps the same amount in cents."""
+    prepared = call_action_tool(
+        "prepare_set_transfer_limit", {"mask": "4417", "period": "monthly", "amount_usd": 3000.5})
+    assert prepared["view"]["to"] == "$3,000.50"
+    call_action_tool("execute_action", {
+        "action": prepared["action"], "pending_id": "p_limit", "idempotency_key": "set_transfer_limit:p_limit",
+        "details_json": json.dumps(prepared["details"])})
+    monthly_limit_by_mask = {
+        limit["mask"]: limit["monthly_limit_cents"] for limit in fetch_bank_data("limits")["limits"]}
+    assert monthly_limit_by_mask["4417"] == 300_050
 
 
 def test_used_key_does_not_execute_again() -> None:

@@ -9,4 +9,4 @@ turns:
   - say: "yes"
     expect:
       reply_contains: ["done:"]
-      state: { limit: { mask: "4417", period: monthly, amount: 3000 } }
+      state: { limit: { mask: "4417", period: monthly, amount_cents: 300000 } }
