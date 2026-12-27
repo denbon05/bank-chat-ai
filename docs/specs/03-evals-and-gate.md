@@ -1,6 +1,6 @@
 # Evals and gate
 
-`evals/`. A scenario is one chat turn with machine checks; the runner and the expect keys are described in the docstring of `evals/run_evals.py`. `make eval` runs every scenario, `make gate` runs them and compares the metrics with `evals/thresholds.json`, `make gate-last` compares the last recorded run (`runs/last`) without a new one, and the `pre-push` hook in `.githooks/` runs `make gate` (enabled with `make hooks`, skipped with `SKIP_GATE=1`).
+`evals/`. A scenario is one chat turn with machine checks; the runner and the expect keys are described in the docstring of `evals/run_evals.py`. `make eval` runs every scenario, `make gate` runs them and compares the metrics with `evals/thresholds.json`, and `make gate-last` compares the last recorded run (`runs/last`) without a new one. A release needs a green gate; the `pre-push` hook in `.githooks/` runs only lint, typecheck and the unit tests.
 
 ## Scenarios
 

@@ -28,7 +28,7 @@ Clients write in Russian, so the chat answers in Russian.
 ```bash
 git clone https://github.com/denbon05/bank-chat-ai.git
 cd bank-chat-ai
-make install                    # uv sync and requirements.txt
+make install                    # uv sync, requirements.txt and the pre-push hook
 cp .env.example .env
 make infra migrate seed         # Postgres in Docker, schema, demo data
 ```
@@ -80,7 +80,7 @@ make gate            # every eval scenario on the running stack, compared with e
 make scenarios       # multi-turn dialogs on the running stack
 ```
 
-`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` and `ROUTING_MODE=off` to measure that provider. `make hooks` makes `git push` run the gate first.
+`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` and `ROUTING_MODE=off` to measure that provider. The pre-push hook runs only lint, typecheck and the unit tests; `git push --no-verify` skips it.
 
 ## Fine-tuning
 

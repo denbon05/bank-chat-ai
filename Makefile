@@ -7,7 +7,7 @@ UV := $(shell command -v uv 2>/dev/null)
 RUN := $(if $(UV),uv run,)
 
 help:
-	@echo "make install    - зависимости (uv sync) и requirements.txt"
+	@echo "make install    - зависимости (uv sync), requirements.txt и pre-push хук"
 	@echo "make setup      - install + migrate + seed (так готовит базу автопроверка)"
 	@echo "make infra      - postgres+pgvector (docker compose)"
 	@echo "make migrate    - применить db/*.sql"
@@ -27,7 +27,6 @@ help:
 	@echo "make smoke      - проверки по шагам; G=N - одна группа:"
 	@echo "                  0-5 контур, 6 провайдеры, 7 батарея, 8 guided decoding, 9 выпуск,"
 	@echo "                  10 малые модели, 11 гибрид и деградация, 12 экономика, 13 датасет"
-	@echo "make hooks      - подключить .githooks (pre-push гоняет гейт)"
 	@echo "make eval       - прогон eval-батареи в runs/; LABEL=метка (без неё черновик)"
 	@echo "make gate       - прогон батареи и сверка с thresholds.json"
 	@echo "make gate-last  - сверка последнего прогона (runs/last), без нового прогона"
@@ -49,6 +48,7 @@ install:
 ifdef UV
 	uv sync
 	uv export --quiet --frozen --no-default-groups --no-emit-project --no-hashes --format requirements-txt -o requirements.txt
+	git config core.hooksPath .githooks
 else
 	python -m pip install -r requirements.txt
 endif
@@ -116,9 +116,6 @@ typecheck:
 G ?=
 smoke:
 	$(RUN) python tests/smoke.py $(G)
-
-hooks:
-	git config core.hooksPath .githooks
 
 # LABEL=v0.2-base names the run: git ignores runs without a label (runs/*_run/),
 # and a release needs a run it can commit.

@@ -35,5 +35,4 @@ v0.6 from `versions.json`: the base Gemma 4 E4B Q4_K_M on llama.cpp, `LLM_PROVID
 - `make trace` shows one turn, and a card spans two: the card's turn has the model and tool calls, the «да» turn only the `audit_log` record; nothing links the two (445's `make trace` follows the idempotency key).
 - `make verify`'s `sha256_matches` hashes the file at the released path, not the one the server loaded: with another path served it stays green, and the server's model file and chat template catch the change.
 - `make verify` still runs its smoke evals after a file check failed (`# POST-QA:` in `scripts/check_version.py`).
-- The pre-push hook's gate runs with the pushing shell's settings: `.env`'s, unless the two variables are exported.
 - On 2026-12-21 single cloud calls took up to 57 s: the acceptance run took 340.9 s against 230.2 s for v0.6's proving run, with the same calls and scores.
