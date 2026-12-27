@@ -1,6 +1,5 @@
 # Bank chat on a local model
 
-[![hexlet-check](https://github.com/denbon05/bank-chat-ai/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/denbon05/bank-chat-ai/actions)
 [![ci](https://github.com/denbon05/bank-chat-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/denbon05/bank-chat-ai/actions/workflows/ci.yml)
 
 A bank's support chat answers clients about their accounts, cards and operations, and prepares actions such as blocking a card for the client to confirm. It runs on a local model (Gemma 4 E4B on llama.cpp) with a cloud model (Gemini) as a fallback. Eval scenarios with a gate measure the model layer against the cloud baseline.
@@ -28,7 +27,7 @@ Clients write in Russian, so the chat answers in Russian.
 ```bash
 git clone https://github.com/denbon05/bank-chat-ai.git
 cd bank-chat-ai
-make install                    # uv sync, requirements.txt and the pre-push hook
+make install                    # uv sync and the pre-push hook
 cp .env.example .env
 make infra migrate seed         # Postgres in Docker, schema, demo data
 ```
@@ -102,11 +101,7 @@ hf download denbon05/bank-chat-gemma-4-E4B-it-GGUF bank-chat-gemma-4-E4B-it-Q4_K
 ## Documentation
 
 - [docs/specs](docs/specs/README.md): the decisions behind each part, written for coding agents.
-- [docs/README.md](docs/README.md): the original template's notes.
 
-<details>
-<summary>Hexlet project checks</summary>
+## License
 
-This is a project of the [Hexlet](https://ru.hexlet.io/programs/llm-developer) LLM developer program. Its tests run on every commit from `.github/workflows/hexlet-check.yml`: don't delete or rename that file or the repository.
-
-</details>
+[MIT](LICENSE)

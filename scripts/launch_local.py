@@ -5,9 +5,9 @@
 
 Берёт путь GGUF из models, контекст и порт из .env (LLM_LOCAL_CTX,
 LLM_LOCAL_BASE_URL) и дописывает к llama-server флаги вашего стека из
-releases[<версия>].launch.args; для LM Studio / Ollama печатает подсказку; для vLLM печатает путь к k8s/README.md — сервер
-поднимается в Kubernetes, не из этого скрипта. Ждёт /v1/models и зовёт
-check_version: подъём без подтверждения версии трафик не получает.
+releases[<версия>].launch.args; для LM Studio / Ollama печатает подсказку,
+vLLM не поднимает. Ждёт /v1/models и зовёт check_version: подъём без
+подтверждения версии трафик не получает.
 """
 from __future__ import annotations
 
@@ -63,11 +63,7 @@ def main() -> None:
 
     stack = os.environ.get("LLM_LOCAL_STACK", "llama.cpp")
     if stack.lower() == "vllm":
-        print("launch (vllm): сервер поднимается в Kubernetes — не из этого скрипта")
-        print("  подъём: k8s/README.md (minikube, манифесты в k8s/)")
-        print("  после подъёма держите живым во втором терминале:")
-        print("    kubectl port-forward svc/vllm 8001:80")
-        print("  .env: LLM_LOCAL_BASE_URL=http://127.0.0.1:8001/v1, LLM_LOCAL_STACK=vllm")
+        print("launch (vllm): этот скрипт vLLM не поднимает, запустите сервер сами")
         raise SystemExit(0)
 
     model = data["models"][release["model"]]

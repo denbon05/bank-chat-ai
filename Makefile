@@ -1,14 +1,9 @@
 # The targets that share their name with a folder.
 .PHONY: bench actions pdp guardrail
 
-# Locally everything runs through uv. Hexlet's checker has no uv: it installs
-# requirements.txt with pip and calls these targets with plain python.
-UV := $(shell command -v uv 2>/dev/null)
-RUN := $(if $(UV),uv run,)
-
 help:
-	@echo "make install    - зависимости (uv sync), requirements.txt и pre-push хук"
-	@echo "make setup      - install + migrate + seed (так готовит базу автопроверка)"
+	@echo "make install    - зависимости (uv sync) и pre-push хук"
+	@echo "make setup      - install + migrate + seed"
 	@echo "make infra      - postgres+pgvector (docker compose)"
 	@echo "make migrate    - применить db/*.sql"
 	@echo "make seed       - демо-данные + база знаний в Postgres"
@@ -41,17 +36,9 @@ help:
 	@echo "make tco        - стоимость диалога и break-even"
 	@echo "make reset      - вернуть демо-данные моков в исходное"
 
-# requirements.txt follows uv.lock because Hexlet's checker installs from it.
-# No hashes: the checker adds a ruff pin on pip's command line, and a hashed
-# file makes pip demand a hash for that pin too. uv.lock keeps the hashes.
 install:
-ifdef UV
 	uv sync
-	uv export --quiet --frozen --no-default-groups --no-emit-project --no-hashes --format requirements-txt -o requirements.txt
 	git config core.hooksPath .githooks
-else
-	python -m pip install -r requirements.txt
-endif
 
 setup: install migrate seed
 
@@ -61,10 +48,10 @@ infra:
 	docker compose -p bank-chat-ai up -d
 
 migrate:
-	$(RUN) python -m core.db migrate
+	uv run python -m core.db migrate
 
 seed:
-	$(RUN) python -m core.seed
+	uv run python -m core.seed
 
 up: infra
 	./scripts/up.sh
@@ -84,27 +71,27 @@ LABEL ?= run
 CLIENTS ?= 1
 TURNS ?= 4
 bench:
-	$(RUN) python -m bench.bench --label $(LABEL) --clients $(CLIENTS) --turns $(TURNS) $(if $(CLOUD),--cloud)
+	uv run python -m bench.bench --label $(LABEL) --clients $(CLIENTS) --turns $(TURNS) $(if $(CLOUD),--cloud)
 
 stand:
-	$(RUN) python stand.py
+	uv run python stand.py
 
 # LOG_LEVEL is for our own lines (core/logging.py), --log-level for uvicorn's.
 LOG_LEVEL ?= DEBUG
 api:
-	LOG_LEVEL=$(LOG_LEVEL) $(RUN) uvicorn app.main:app --host 127.0.0.1 --port $$($(RUN) python -c 'from core import config; print(config.BACKEND_PORT)') --log-level warning
+	LOG_LEVEL=$(LOG_LEVEL) uv run uvicorn app.main:app --host 127.0.0.1 --port $$(uv run python -c 'from core import config; print(config.BACKEND_PORT)') --log-level warning
 
 actions:
-	$(RUN) uvicorn actions.server:app --host 127.0.0.1 --port $$($(RUN) python -c 'from core import config; print(config.ACTIONS_PORT)') --log-level warning
+	uv run uvicorn actions.server:app --host 127.0.0.1 --port $$(uv run python -c 'from core import config; print(config.ACTIONS_PORT)') --log-level warning
 
 pdp:
-	$(RUN) python -m pdp.service
+	uv run python -m pdp.service
 
 guardrail:
-	$(RUN) python -m guardrail.service
+	uv run python -m guardrail.service
 
 snapshot:
-	$(RUN) python -m kb.build_snapshot
+	uv run python -m kb.build_snapshot
 
 lint:
 	uv run ruff check .
@@ -115,51 +102,51 @@ typecheck:
 # G picks one smoke group; without it every group runs.
 G ?=
 smoke:
-	$(RUN) python tests/smoke.py $(G)
+	uv run python tests/smoke.py $(G)
 
 # LABEL=v0.2-base names the run: git ignores runs without a label (runs/*_run/),
 # and a release needs a run it can commit.
 eval:
-	$(RUN) python -m evals.run_evals --label $(LABEL)
+	uv run python -m evals.run_evals --label $(LABEL)
 
 gate:
-	$(RUN) python -m evals.run_evals --gate
+	uv run python -m evals.run_evals --gate
 
 # The gate on the last recorded run: no new run, so no models and no cost.
 gate-last:
-	$(RUN) python -m evals.gate
+	uv run python -m evals.gate
 
 smoke-battery:
-	$(RUN) python -m evals.smoke_battery
+	uv run python -m evals.smoke_battery
 
 scenarios:
-	$(RUN) python scripts/run_scenarios.py
+	uv run python scripts/run_scenarios.py
 
 dataset:
-	$(RUN) python -m scripts.build_dataset --all
+	uv run python -m scripts.build_dataset --all
 
 # POST-QA: drop make release and make rollback. Both scripts need a version
 # and more, which a make target without variables can't pass; call the
 # scripts instead.
 release:
-	$(RUN) python -m scripts.release
+	uv run python -m scripts.release
 
 verify:
-	$(RUN) python -m scripts.check_version
+	uv run python -m scripts.check_version
 
 rollback:
-	$(RUN) python -m scripts.rollback
+	uv run python -m scripts.rollback
 
 metrics:
-	$(RUN) python -m scripts.metrics_report
+	uv run python -m scripts.metrics_report
 
 # T picks the turn; without it the newest one is shown.
 T ?=
 trace:
-	$(RUN) python -m scripts.show_trace $(T)
+	uv run python -m scripts.show_trace $(T)
 
 tco:
-	$(RUN) python -m scripts.tco
+	uv run python -m scripts.tco
 
 reset:
 	curl -s -X POST http://127.0.0.1:8100/mock/admin/reset

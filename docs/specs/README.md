@@ -1,6 +1,6 @@
 # Specs
 
-Specs are written for AI agents, [docs/README.md](../README.md) is written for people. Don't repeat it here.
+These specs record the decisions behind each part, in the order it was built. They are frozen history: the code and the tests are the source of truth, and compact docs will replace them.
 
 | Step | Spec | Smoke | Status |
 | --- | --- | --- | --- |
