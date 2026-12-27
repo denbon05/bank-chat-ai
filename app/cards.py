@@ -19,20 +19,32 @@ from core import config, db
 
 # I18N: the words of an answer to a card.
 YES_WORDS = {
-    "да", "ага", "угу", "давай", "давайте", "конечно", "верно", "делай", "делайте",
+    "да", "ага", "угу", "давай", "давайте", "конечно", "верно", "всё верно", "все верно", "делай", "делайте",
     "подтверждаю", "подтверди", "подтвердите", "продолжай", "продолжайте",
 }
-# Words that may come with a yes: «да, всё верно», «я подтверждаю, спасибо».
-YES_FILLER_WORDS = {"я", "это", "всё", "все", "пожалуйста", "спасибо"}
+# Words that may come with a yes: «я подтверждаю». «Спасибо» is not one of them: «ага, спасибо»
+# closes the talk about something else while the card still waits.
+YES_FILLER_WORDS = {"я", "это", "пожалуйста"}
 # So may the card's own command, but no other: «да, заблокируй» doesn't confirm a new limit.
 COMMAND_WORDS_BY_ACTION = {
     "block_card": {"блокируй", "блокируйте", "заблокируй", "заблокируйте", "карту", "её", "ее"},
-    "set_transfer_limit": {"меняй", "меняйте", "измени", "измените", "поменяй", "поменяйте", "лимит"},
-    "contacts_update": {"меняй", "меняйте", "измени", "измените", "обнови", "обновите", "контакты"},
+    "set_transfer_limit": {
+        "меняй", "меняйте", "измени", "измените", "поменяй", "поменяйте", "подними", "поднимите",
+        "увеличь", "увеличьте", "поставь", "поставьте", "лимит",
+    },
+    "contacts_update": {
+        "меняй", "меняйте", "измени", "измените", "поменяй", "поменяйте", "смени", "смените",
+        "обнови", "обновите", "контакты",
+    },
 }
 # Whole words: «другую» has «угу» in it, and «передай» has «да».
-NO_PATTERN = re.compile(r"\b(?:нет|стоп|откажись|отмен\w*|не (?:надо|нужно|подтверждаю))\b")
-OPERATOR_PATTERN = re.compile(r"\b(?:оператор|человек|поддержк|менеджер|специалист)\w*")
+NO_PATTERN = re.compile(
+    r"\b(?:нет|стоп|откажись|отмен\w*|передума\w*"
+    r"|не (?:надо|нужно|хочу|подтверждаю|блокируй\w*|меняй\w*|делай\w*))\b"
+)
+OPERATOR_PATTERN = re.compile(
+    r"\b(?:оператор\w*|человек(?:а|ом)?|(?:тех)?поддержк\w*|менеджер\w*|специалист\w*)\b"
+)
 
 
 @dataclass
@@ -106,16 +118,17 @@ def classify_answer(message: str, *, action: str) -> str:
     # A question is never an answer, even with «да» in it: the agents take it and the card waits.
     if "?" in message:
         return "topic"
-    # A no goes first: a wrong cancel is cheaper than a wrong execution.
+    # An operator goes first: a request for one cancels the card too.
+    if OPERATOR_PATTERN.search(message):
+        return "operator"
+    # A no goes before a yes: a wrong cancel is cheaper than a wrong execution.
     if NO_PATTERN.search(message):
         return "no"
     # Nothing but a yes: «да, но другую карту» asks for something else.
-    words = set(re.findall(r"\w+", message))
+    words = set(re.findall(r"вс[её] верно|\w+", message))
     command_words = COMMAND_WORDS_BY_ACTION.get(action, set())
     if words & YES_WORDS and words <= YES_WORDS | YES_FILLER_WORDS | command_words:
         return "yes"
-    if OPERATOR_PATTERN.search(message):
-        return "operator"
     return "topic"
 
 
