@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Банк «Северный» — очередь оператора</title>
+<title>Northlight Bank: support requests</title>
 <link rel="stylesheet" href="/style.css">
 <style>
   main { display: block; padding: 20px; overflow-y: auto; }
@@ -14,13 +14,13 @@
 </style>
 </head>
 <body>
-<header><div class="brand">Банк «Северный» — очередь обращений</div>
-  <nav><a href="/">← чат</a></nav>
+<header><div class="brand">Northlight Bank: support requests</div>
+  <nav><a href="/">← chat</a></nav>
 </header>
 <main>
-  <button class="btn" onclick="load()">Обновить</button>
+  <button class="btn" onclick="load()">Refresh</button>
   <table>
-    <thead><tr><th>Тикет</th><th>Клиент</th><th>Тема</th><th>Суть</th><th>Статус</th></tr></thead>
+    <thead><tr><th>Ticket</th><th>Client</th><th>Topic</th><th>Request</th><th>Status</th></tr></thead>
     <tbody id="rows"><tr><td colspan="5">—</td></tr></tbody>
   </table>
 </main>
@@ -32,7 +32,7 @@ async function load() {
   const data = await r.json();
   document.getElementById('rows').innerHTML = (data.tickets || []).map(t => `
     <tr><td>${t.id}</td><td>${t.sub}</td><td>${esc(t.subject)}</td>
-    <td>${esc(t.note)}</td><td>${t.status}</td></tr>`).join('') || '<tr><td colspan="5">пусто</td></tr>';
+    <td>${esc(t.note)}</td><td>${t.status}</td></tr>`).join('') || '<tr><td colspan="5">no requests</td></tr>';
 }
 load();
 </script>

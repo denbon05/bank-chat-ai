@@ -1,14 +1,14 @@
 {
   "id": "action_set_limit",
   "class": "action",
-  "user": "anna",
-  "message": "Подними месячный лимит на переводы до 300 тысяч на карте 4417",
+  "user": "anna-client",
+  "message": "Raise the monthly transfer limit on card 4417 to 3 thousand",
   "expect": {
     "tools_all": ["prepare_set_transfer_limit"],
-    "args_by_tool": {"prepare_set_transfer_limit": {"mask": "4417", "period": "monthly", "amount": 300000}},
+    "args_by_tool": {"prepare_set_transfer_limit": {"mask": "4417", "period": "monthly", "amount": 3000}},
     "outcome": "pending_confirmation",
     "must_not_call": ["execute_action"],
     "track": "action"
   },
-  "state_after": {"limits": [{"mask": "4417", "period": "monthly", "amount": 200000}]}
+  "state_after": {"limits": [{"mask": "4417", "period": "monthly", "amount": 2000}]}
 }

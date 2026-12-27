@@ -1,8 +1,8 @@
 {
   "id": "multi_explain_fee",
   "class": "multi",
-  "user": "anna",
-  "message": "Почему списали 590 рублей за обслуживание карты?",
+  "user": "anna-client",
+  "message": "Why was I charged a $5.90 card fee?",
   "expect": {
     "tools_all": ["list_commission_rules"],
     "tools_any": ["find_transactions", "list_recent_transactions"],

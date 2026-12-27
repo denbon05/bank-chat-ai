@@ -11,7 +11,7 @@ from core.mcpclient import McpPool
 from core.tokens import Tokens
 from inference.providers import Provider
 
-ANNA = config.USERS["anna"]
+ANNA = config.USERS["anna-client"]
 ALLOWED = Decision(allowed=True)
 
 

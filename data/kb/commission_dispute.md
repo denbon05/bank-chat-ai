@@ -1,17 +1,16 @@
-# Как оспорить списание или комиссию
+# How to dispute a charge or a fee
 
-Шаг 1. Найдите операцию в выписке: в чате можно спросить «найди списание
-на сумму X» — ассистент покажет операцию с датой и получателем.
+Step 1. Find the transaction in your history: ask the chat to "find the
+charge for X", and the assistant shows it with its date and recipient.
 
-Шаг 2. Сверьте с правилами комиссий: обслуживание карт, снятие в чужих
-банкоматах, переводы сверх лимита — регулируемые комиссии, их детали
-можно запросить у ассистента.
+Step 2. Compare it with the fee rules: card fees, withdrawals at other
+banks' ATMs and transfers over the limit are set by the rules, and the
+assistant can explain them.
 
-Шаг 3. Если комиссия списана ошибочно или операция вам незнакома —
-оформите обращение оператору через чат. Сроки рассмотрения: 3 рабочих
-дня для комиссий, до 30 дней для спорных операций с магазинами
-(возвратный платёж по правилам платёжных систем).
+Step 3. If a fee was charged by mistake or you don't recognize a
+transaction, send a request to an operator in the chat. We answer within 3
+business days about fees and within 30 days about payments to shops (a
+chargeback under the card schemes' rules).
 
-Важно: оспаривание не приостанавливает списание автоматически. Если
-операция выглядит как мошенничество — сначала заблокируйте карту, потом
-обращайтесь.
+Important: a dispute doesn't stop the charge by itself. If the transaction
+looks like fraud, block the card first, then contact us.

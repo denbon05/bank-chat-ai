@@ -80,9 +80,9 @@ def seed() -> dict:
 
         for r in demo["commission_rules"]:
             cur.execute(
-                "insert into commission_rules(rule_id, product, code, description, amount_rub)"
+                "insert into commission_rules(rule_id, product, code, description, amount)"
                 " values (%s, %s, %s, %s, %s)",
-                (r["rule_id"], r["product"], r["code"], r["description"], r.get("amount_rub")),
+                (r["rule_id"], r["product"], r["code"], r["description"], r.get("amount")),
             )
 
         for tk in demo.get("tickets", []):

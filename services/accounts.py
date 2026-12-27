@@ -13,7 +13,7 @@ FORBIDDEN_CODE = -32003  # our own JSON-RPC error code: the role isn't allowed
 accounts = make_mcp_server(
     "accounts",
     resource=RESOURCES["accounts"],
-    instructions="Счета, карты, лимиты и контакты клиента. Субъект определяется токеном вызова.",
+    instructions="The client's accounts, cards, limits and contact details. The client is known from the call's token.",
 )
 
 
@@ -39,7 +39,7 @@ def _require_role(*roles: str) -> tuple[str, dict]:
 
 @accounts.tool()
 def get_my_overview() -> dict:
-    """Обзор вызывающего клиента: счета с балансами и карты списком (по токену вызова)."""
+    """The calling client at a glance: accounts with balances, and cards."""
     sub, _ = _subject()
     rows = store.accounts(sub)
     if not rows:
@@ -53,7 +53,7 @@ def get_my_overview() -> dict:
 
 @accounts.tool()
 def get_my_cards() -> dict:
-    """Карты вызывающего клиента: маска, продукт, статус, счёт, срок действия."""
+    """The calling client's cards: mask, product, status, account, expiry date."""
     sub, _ = _subject()
     rows = store.cards(sub)
     if not rows:
@@ -63,19 +63,19 @@ def get_my_cards() -> dict:
 
 @accounts.tool()
 def get_card_limits(mask: str) -> dict:
-    """Действующие лимиты по маске карты (последние 4 цифры) вызывающего клиента.
+    """The daily and monthly transfer limits of the calling client's card.
 
-    Лимиты переводов: дневной и месячный. Чужая маска вернёт not_found —
-    сервер ищет только среди карт токена.
+    mask: the last 4 digits of the card. A mask of someone else's card gives
+    not_found: only the caller's cards are searched.
     """
     sub, _ = _subject()
-    # A model writes the mask in its own way: «•4417», «*4417», « 4417 ».
+    # A model writes the mask in its own way: "•4417", "*4417", " 4417 ".
     digits = "".join(ch for ch in str(mask) if ch.isdigit())
     card = store.card_by_mask(sub, digits)
     if card is None:
         return {
             "error": "not_found",
-            "hint": "проверьте маску: последние 4 цифры карты из get_my_cards",
+            "hint": "check the mask: the last 4 digits of a card from get_my_cards",
         }
     return {
         "client_id": sub,
@@ -89,7 +89,7 @@ def get_card_limits(mask: str) -> dict:
 
 @accounts.tool()
 def get_my_contacts() -> dict:
-    """Контактные данные вызывающего клиента: телефон и почта из профиля."""
+    """The calling client's contact details: the phone and the email in the profile."""
     sub, _ = _subject()
     record = store.client(sub)
     if record is None:
@@ -104,10 +104,9 @@ def get_my_contacts() -> dict:
 
 @accounts.tool()
 def get_client_overview(client_id: str) -> dict:
-    """Обзор клиента для оператора поддержки (role=operator).
+    """A client at a glance, for a support operator (role=operator).
 
-    Единственный инструмент с чужим идентификатором в аргументах:
-    доступ проверяет сервер по роли из claims токена.
+    client_id: the client's number. The server checks the caller's role.
     """
     _sub, _claims = _require_role("operator")
     record = store.client(client_id)

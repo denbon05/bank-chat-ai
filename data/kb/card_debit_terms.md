@@ -1,14 +1,13 @@
-# Дебетовая карта «Всё про»
+# Everyday debit card
 
-Обслуживание — 590 ₽ в месяц, списывается 1-го числа. Обслуживание
-бесплатное, если покупки по карте за календарный месяц — от 75 000 ₽
-(считаются суммы покупок, переводы и снятие наличных не учитываются).
+The card fee is $5.90 a month, charged on the 1st. The card is free if
+you spend $750 or more with it in a calendar month (purchases count,
+transfers and cash withdrawals don't).
 
-Кешбэк: 1% базовый на все покупки, 5% в выбранных категориях (меняется
-каждый месяц, выбор до 5-го числа). Начисление кешбэка — до 10-го числа
-следующего месяца.
+Cashback: 1% on every purchase and 5% in the categories you choose (they
+change every month, choose yours by the 5th). We pay the cashback by the
+10th of the next month.
 
-Снятие наличных: в банкоматах банка «Северный» — бесплатно, в банкоматах
-других банков — комиссия 290 ₽ за операцию. Лимиты переводов настраиваются
-клиентом: дневной и месячный, изменения применяются сразу после
-подтверждения в чате или приложении.
+Cash withdrawals: free at Northlight Bank ATMs, $2.90 each at other
+banks' ATMs. You set the daily and the monthly transfer limit yourself; a
+change applies as soon as you confirm it in the chat or the app.

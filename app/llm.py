@@ -37,7 +37,7 @@ _CAPTURE_SEQ = 0
 
 
 def _slug(text: str) -> str:
-    keep = re.sub(r"[^a-zа-я0-9]+", "-", (text or "").lower()).strip("-")
+    keep = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
     return keep[:40] or "call"
 
 

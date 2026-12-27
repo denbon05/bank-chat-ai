@@ -3,10 +3,10 @@
 A request to the cloud carries placeholders instead of the client's data, and
 the answer gets the values back before a tool runs or the client reads it:
 
-    client      «Смени мою почту на anna.new@example.ru»
-    cloud sees  «Смени мою почту на [EMAIL_1]»
+    client      "Change my email to anna.new@example.com"
+    cloud sees  "Change my email to [EMAIL_1]"
     cloud calls prepare_contacts_update(email="[EMAIL_1]")
-    tool gets   email="anna.new@example.ru"
+    tool gets   email="anna.new@example.com"
 
 This is pseudonymization: the placeholder stands for a value that only this
 process can look up, and only while the request runs. A full card number is cut
@@ -30,56 +30,57 @@ from services import store
 logger = get_logger(__name__)
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# I18N: a Russian account number is 20 digits; EU accounts are IBANs.
-# Before CARD_NUMBER: the first 16 digits of an account would read as a card.
-ACCOUNT_NUMBER = re.compile(r"\b\d(?: ?\d){19}\b")
+# One character between the groups of an account or a card. A number copied from a document may
+# have non-breaking spaces.
+GROUP_SEPARATOR = r"[ \u00a0.\-]"
+# A word of four letters after an IBAN is not its last group.
+IBAN_GROUP = rf"{GROUP_SEPARATOR}?(?![A-Z]{{4}}\b)[A-Z\d]{{4}}"
+# A Polish account is 26 digits in one of two splits, with or without PL: an amount or a date
+# before it is not its beginning. The IBAN of another country has 15 characters or more, with
+# letters too: a booking number is shorter.
+# Before CARD_NUMBER: 16 digits of an account would read as a card.
+ACCOUNT_NUMBER = re.compile(
+    rf"\b(?:(?:PL{GROUP_SEPARATOR}?)?(?:\d\d(?:{GROUP_SEPARATOR}?\d{{4}}){{6}}"
+    rf"|\d{{4}}(?:{GROUP_SEPARATOR}?\d{{4}}){{5}}{GROUP_SEPARATOR}?\d\d)"
+    rf"|[A-Z]{{2}}\d\d{GROUP_SEPARATOR}?[A-Z\d]{{4}}{IBAN_GROUP}"
+    rf"(?:{GROUP_SEPARATOR}?\d[A-Z\d]{{2}}|(?:{IBAN_GROUP}){{1,5}}(?:{GROUP_SEPARATOR}?\d[A-Z\d]{{0,2}})?))\b",
+    re.IGNORECASE,
+)
 # Four groups of four, with the same separator or none.
-CARD_NUMBER = re.compile(r"\b\d{4}([ -]?)\d{4}\1\d{4}\1\d{4}\b")
-# A number copied from a document may have non-breaking spaces and long dashes.
-PHONE_SEPARATOR = r"[ \u00a0()\-\u2010-\u2014]"
-# I18N: the last seven digits as Russians split them: 123-45-67, 123.45.67 or
-# 12-34-567. Amounts are split by thousands, and a dot next to another separator
-# is an amount with a date: «900 000 01.10.26», «900 000 2026-10-01».
-PHONE_LAST_DIGITS = (
-    rf"(?:\d\d\d(?:{PHONE_SEPARATOR}*\d\d{PHONE_SEPARATOR}*\d\d|\.\d\d\.?\d\d)"
-    rf"|\d\d{PHONE_SEPARATOR}+\d\d{PHONE_SEPARATOR}+\d\d\d)(?!\d|-\d\d-?\d\d)"
-)
-# I18N: Russian numbers have ten digits after the country code; EU numbers have
-# other lengths. An area code in brackets has three to five of them, so any split
-# is a phone there: «8 (495) 123-45-67», «8 (38822) 2-34-56».
+CARD_NUMBER = re.compile(rf"\b\d{{4}}({GROUP_SEPARATOR}?)\d{{4}}\1\d{{4}}\1\d{{4}}\b")
+# Long dashes come from documents too. A dot counts only between two digits: elsewhere it ends a
+# sentence.
+PHONE_SEPARATOR = r"(?:[ \u00a0()/\-\u2010-\u2014]|(?<=\d)\.(?=\d))"
+DATE = r"(?:\d{4}-\d\d-\d\d|[0-3]?\d[./][0-3]?\d[./](?:20)?\d\d)(?![./]?\d)"
+# With a country code any split is a phone: +44 20 7946 0958, 0049 30 123456, +1 202.555.0143.
+# A Polish number has nine digits after the code, another one ends before a date: a longer match
+# would take the amount that follows, or "+7200.00 2026-09-01".
 PHONE_WITH_COUNTRY_CODE = re.compile(
-    rf"(?<!\d)(?:\+?7|8)(?:[ \u00a0-]?\((?:{PHONE_SEPARATOR}*\d){{10}}(?!\d)"
-    rf"|(?:{PHONE_SEPARATOR}*|\.)\d\d\d(?:{PHONE_SEPARATOR}*|\.){PHONE_LAST_DIGITS})"
+    rf"(?:\+|(?<![\w.,])00){PHONE_SEPARATOR}*(?:48(?:{PHONE_SEPARATOR}*\d){{9}}"
+    rf"|(?!48)[1-9](?:(?:(?![ \u00a0]{PHONE_SEPARATOR}*{DATE}){PHONE_SEPARATOR})*\d){{7,14}})(?!\d)"
 )
-# I18N: Russian mobile numbers start with 9. After the pattern above: in «900000
-# 8916 123 45 67» the amount and the first digits of the phone would read as one.
-MOBILE_PHONE = re.compile(rf"(?<!\d)9\d\d(?:{PHONE_SEPARATOR}*|\.){PHONE_LAST_DIGITS}")
-# I18N: a Russian patronymic (-ович, -евна, -ична) after a first name, with a
-# surname on either side: «Петров Иван Сергеевич», «Мария Ивановна Смирнова».
-FULL_NAME = re.compile(
-    r"(?:[А-ЯЁ][а-яё]+ )?[А-ЯЁ][а-яё]+ [А-ЯЁ][а-яё]*(?:ич|вн)[а-яё]{0,3}\b(?: [А-ЯЁ][а-яё]+)?"
+LANDLINE_SEPARATOR = r"[ \u00a0()\-\u2010-\u2014]"
+# A Polish number without the plus, in the ways people split it. Two phones or an amount next to
+# the phone make a longer row of threes, masked as one. The other splits are strict, because
+# "200.00 10.10.2026", "25 000 1500" and "12 500 2026" are amounts and dates.
+POLISH_PHONE = re.compile(
+    rf"(?<!\d)(?:48{PHONE_SEPARATOR}*)?(?:"
+    rf"\d{{3}}(?:{PHONE_SEPARATOR}*\d{{3}}){{2,}}"  # 400 111 222
+    rf"|\d{{3}}({PHONE_SEPARATOR})\d\d\1\d\d\1\d\d"  # 400 11 12 22
+    rf"|\d\d{PHONE_SEPARATOR}+(?!000)\d{{3}}(?:"  # 22 123 45 67, (22) 123-4567, 22 1234567, 22.123.45.67
+    rf"(?!{LANDLINE_SEPARATOR}+20\d\d){LANDLINE_SEPARATOR}*\d\d{LANDLINE_SEPARATOR}*\d\d|\.\d\d\.\d\d)"
+    r")(?!\d)"
 )
-# I18N: a name and an initial, as in the mock transactions: «перевод Ивану К.».
-NAME_WITH_INITIAL = re.compile(r"[А-ЯЁ][а-яё]+ [А-ЯЁ]\.")
-# I18N: Russian names change their ending by case: Анна, Анне, Анну, Анной.
-NAME_ENDINGS = "аяйь"
+# A name and an initial, as in the mock transactions: "transfer to John K.".
+NAME_WITH_INITIAL = re.compile(r"\b[A-ZĆŁŚŹŻ][a-ząćęłńóśźż]+ [A-ZĆŁŚŹŻ]\.")
 
 
 def build_client_name_pattern(client_names: list[str]) -> re.Pattern[str] | None:
-    """Return a pattern for the names in any case form, or None without names.
-
-    Each name loses its final vowel, then up to three letters may follow:
-    Анна matches Анне and Анной, and аннулировать stays.
-    """
+    """Return a pattern that finds the names as whole words, or None without names."""
     if not client_names:
         # An empty alternation would match everywhere.
         return None
-    # A short name keeps its ending: the stem of Ия would match every «и».
-    stems = [name[:-1] if len(name) > 3 and name[-1] in NAME_ENDINGS else name for name in client_names]
-    # I18N: Cyrillic endings.
-    return re.compile(
-        r"\b(?:" + "|".join(re.escape(stem) for stem in stems) + r")[а-яё]{0,3}\b", re.IGNORECASE
-    )
+    return re.compile(rf"\b(?:{'|'.join(re.escape(name) for name in client_names)})\b", re.IGNORECASE)
 
 
 class Pseudonymizer:
@@ -96,12 +97,11 @@ class Pseudonymizer:
         # PCI DSS requirement 3.4.1: a card number on display shows at most its
         # first and last digits. We keep the last four, which the tools take.
         text = CARD_NUMBER.sub(lambda match: "•" + match.group()[-4:], text)
-        for phone_pattern in (PHONE_WITH_COUNTRY_CODE, MOBILE_PHONE):
+        for phone_pattern in (PHONE_WITH_COUNTRY_CODE, POLISH_PHONE):
             text = phone_pattern.sub(self.build_placeholder_replacer("PHONE"), text)
-        # POST-QA: names outside the client dictionary (a bare «Ивану», «Аннушка»)
-        # leak; add a NER model (Presidio with spaCy ru_core_news_sm).
-        name_patterns = [FULL_NAME, NAME_WITH_INITIAL, self.client_name_pattern]
-        for name_pattern in name_patterns:
+        # POST-QA: other people's names without an initial ("Jan Kowalski", a bare "John")
+        # leak; add a NER model (Presidio with spaCy en_core_web_sm).
+        for name_pattern in (NAME_WITH_INITIAL, self.client_name_pattern):
             if name_pattern:
                 text = name_pattern.sub(self.build_placeholder_replacer("NAME"), text)
         return text

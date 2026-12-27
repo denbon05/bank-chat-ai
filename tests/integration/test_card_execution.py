@@ -20,14 +20,13 @@ def test_card_executed_twice_reaches_the_action_server_once() -> None:
     """The card's key suppresses the second execution, and the audit has a row for both."""
     mcp_pool = StubMcpPool()
     session = build_session(mcp_pool=mcp_pool)
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={})
+    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
 
     first_reply = asyncio.run(orchestrator.execute_pending(session, card))
     second_reply = asyncio.run(orchestrator.execute_pending(session, card))
 
-    # I18N: the client reads what happened.
-    assert first_reply.startswith("Готово")
-    assert "уже исполнена" in second_reply
+    assert first_reply.startswith("Done")
+    assert "already" in second_reply
     assert mcp_pool.called_tool_names == ["execute_action"]
     audit_rows = db.fetchall(
         "select outcome, idempotency_key from audit_log where session_id = %s order by id",
@@ -49,7 +48,7 @@ def test_card_executed_twice_reaches_the_action_server_once() -> None:
 def test_only_a_missing_text_check_leaves_the_card_open(reason: str, state: str) -> None:
     """A "yes" the policy refused closes the card, unless the guardrail was down."""
     session = build_session(pep=StubPep(Decision(allowed=False, reason=reason)))
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={})
+    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
     asyncio.run(orchestrator.execute_pending(session, card))
     assert read_card_state(card.pending_id) == state
 
@@ -59,7 +58,7 @@ def test_press_does_not_execute_a_card_cancelled_meanwhile(monkeypatch: pytest.M
     mcp_pool = StubMcpPool()
     session = build_session(mcp_pool=mcp_pool)
     monkeypatch.setitem(sessions.SESSIONS, session.session_id, session)
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={})
+    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
 
     async def cancel_during_the_check(text: str, mode: str) -> guardrail_client.Verdict:
         """Cancel the card, as a "no" typed in the meantime does, and call the press safe."""

@@ -5,11 +5,11 @@ The chat keeps answering when a model provider fails. Before each turn `inferenc
 | Mode | When | What the client gets |
 | --- | --- | --- |
 | `ok` | every configured provider answers | the usual route: `complex` in the cloud, masked; the rest on the local model |
-| `local_only` | the cloud doesn't answer | everything on the local model; a `complex` answer starts with «Сейчас я работаю без облачной модели, поэтому на сложный вопрос отвечу проще обычного…» |
-| `cloud_only` | the local model doesn't answer | everything in the cloud, masked as always (`ANONYMIZE_CLOUD=1`); an answer outside `complex` starts with «Сейчас отвечает резервная облачная модель: личные данные скрыты перед отправкой.» |
-| `none` | no provider answers | no model is asked: a ticket for an operator through the action MCP, an `escalated` audit record, and «Сейчас не получается ответить: модели чата недоступны. Я передал ваше обращение оператору, он свяжется с вами. Тикет t_…» |
+| `local_only` | the cloud doesn't answer | everything on the local model; a `complex` answer starts with "I'm working without the cloud model right now, so my answer to a complex question will be simpler than usual…" |
+| `cloud_only` | the local model doesn't answer | everything in the cloud, masked as always (`ANONYMIZE_CLOUD=1`); an answer outside `complex` starts with "The backup cloud model is answering right now: your personal data is hidden before sending." |
+| `none` | no provider answers | no model is asked: a ticket for an operator through the action MCP, an `escalated` audit record, and "I can't answer right now: the chat's models are unavailable. I've passed your message to an operator, ticket t_…" |
 
-A confirmation card works in every mode: «да» and «нет» are handled by code, not a model. An `error` event in the chat's SSE stream is a defect in any mode.
+A confirmation card works in every mode: "yes" and "no" are handled by code, not a model. An `error` event in the chat's SSE stream is a defect in any mode.
 
 ## Mode contract
 
@@ -18,7 +18,7 @@ Which checks must pass in each mode. Outside `ok` the gate is not the criterion:
 - `ok`: `make gate` on the whole golden set (19 scenarios in `evals/golden_set`) and every dialog in `data/dialogs`, `100_hybrid_route` included.
 - `local_only`: every scenario of the golden set reaches its expected outcome and tools; the three `complex` ones answer with the note. `100_hybrid_route` is left out: it expects the cloud.
 - `cloud_only`: every scenario of the golden set, and `100_hybrid_route`.
-- `none`: no scenario can pass. Required instead: the reply is `NONE_NOTICE` with a ticket number, the ticket is open in the action MCP, `audit_log` has `degrade` / `escalated` for the turn's `trace_id`, and the stream has no `error` event. «да» and «нет» to a card shown earlier are handled before the mode check and need no model.
+- `none`: no scenario can pass. Required instead: the reply is `NONE_NOTICE` with a ticket number, the ticket is open in the action MCP, `audit_log` has `degrade` / `escalated` for the turn's `trace_id`, and the stream has no `error` event. "yes" and "no" to a card shown earlier are handled before the mode check and need no model.
 
 ## Putting the stack into a mode
 

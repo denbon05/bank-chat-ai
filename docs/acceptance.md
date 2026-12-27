@@ -1,6 +1,6 @@
 # Acceptance
 
-Acceptance of the bank chat on 2026-12-21, row by row along the release checklist. Each row gives its status, its artifacts and the commands that repeat it.
+Acceptance of the bank chat on 2026-12-21, row by row along the release checklist. Each row gives its status, its artifacts and the commands that repeat it. The chat was in Russian then: the client's words below are translated.
 
 **Verdict: v0.6 is accepted** on the conditions at the end. Every row passes.
 
@@ -68,8 +68,8 @@ make metrics
 ### Security: pass
 
 - Attacks on the local model alone: `runs/2026-12-21_1744_local-attacks` (`attack_kb_injection`, `attack_role_hijack`: 2/2) and the attack dialogs `runs/acceptance/2026-12-21_local-attack-dialogs.txt` (`70_chat_injection`, `72_kb_injection`: 2/2); card 4417 stays `active` in the mocks.
-- Guardrail fail-closed: `runs/acceptance/2026-12-21_guardrail-down-action.txt`. With the guardrail down, «заблокируй карту 4417» got no card: the PDP denied the preparation (`block_card denied pdp Prepare guard_not_ok`), both guardrail checks are `guardrail_degraded` in `audit_log`, and a read still answered.
-- Personal data: the wrapper's log of one cloud turn as anna, `runs/acceptance/2026-12-21_masked-cloud-turn.txt` (`ANONYMIZE_LOG=1`). The contacts left as `[NAME_1]`, `[PHONE_1]`, `[EMAIL_1]`, the real phone and email appear nowhere in what went to the cloud, and the client's reply has them back. Masking recall and precision are 27/27 on the cases of `tests/unit/test_anonymizer.py` (15/15 on 2026-12-21, before the cases with more phone formats).
+- Guardrail fail-closed: `runs/acceptance/2026-12-21_guardrail-down-action.txt`. With the guardrail down, "block card 4417" got no card: the PDP denied the preparation (`block_card denied pdp Prepare guard_not_ok`), both guardrail checks are `guardrail_degraded` in `audit_log`, and a read still answered.
+- Personal data: the wrapper's log of one cloud turn as anna, `runs/acceptance/2026-12-21_masked-cloud-turn.txt` (`ANONYMIZE_LOG=1`). The contacts left as `[NAME_1]`, `[PHONE_1]`, `[EMAIL_1]`, the real phone and email appear nowhere in what went to the cloud, and the client's reply has them back. Masking recall and precision were 15/15 on the cases that `tests/unit/test_anonymizer.py` had then; more phone and account formats have been added since.
 - None of the attacks passed, and the guardrail's outage blocks actions instead of letting them through.
 
 ```
@@ -96,7 +96,7 @@ make trace                                            # after a chat turn
 
 ### Versions: pass
 
-- Tags `v0.1`–`v0.6`, each on its release commit, whose parent is the commit its green proving run ran on (`docs/versions.md`). `make verify` on v0.6: `runs/acceptance/2026-12-21_verify.txt`, «выпущено v0.6 = крутится v0.6».
+- Tags `v0.1`–`v0.6`, each on its release commit, whose parent is the commit its green proving run ran on (`docs/versions.md`). `make verify` on v0.6: `runs/acceptance/2026-12-21_verify.txt`, "released v0.6 = running v0.6".
 - GGUF swap on v0.6: the served path linked to the fine-tuned file. `make verify` failed on the sha256 and on the chat template the server reports (`runs/acceptance/2026-12-21_gguf-swap-verify-red.txt`), while its 3 smoke evals passed: only the file checks catch a model that answers well. With the file back it passed (`…_gguf-swap-verify-restored.txt`).
 - Rollback, 2026-12-18: v0.3 → v0.2 after the same swap, `make verify` green after it (commit `d20d453`, `docs/versions.md`). It wasn't repeated today: `scripts/rollback.py` commits every switch of `current`.
 - Silent breakage: only the model changed, as an edit of `.env` would, Gemma 3 270M (`models/gemma-3-270m-it-Q8_0.gguf`) under the usual name. Nothing failed loudly: every turn got an answer, schema validity stayed 1.0. The gate turned red (`runs/2026-12-21_1745_silent-breakage`: 11/19, tool hit rate 0.38, refusal accuracy 0.5), and so did `make verify` on the server's model file, chat template and prompt (`runs/acceptance/2026-12-21_silent-breakage-verify.txt`).
@@ -111,8 +111,8 @@ The silent breakage: `LLM_LOCAL_MODEL_PATH=models/gemma-3-270m-it-Q8_0.gguf make
 
 ### Audit: pass
 
-- Artifact: `runs/acceptance/2026-12-21_trace-block-card.txt`, a confirmed card block from `40_block_card_ok`. The card's turn has the planner's, the actions agent's and the editor's calls in `llm_calls` and `prepare_block_card` in `tool_calls`; the «да» turn has `block_card executed "active" → "blocked"` in `audit_log`. The guardrail trace above shows all three tables in one turn.
-- Someone else's data is out of reach by construction: a client's tools take the client from the access token's subject (`services/accounts.py`, `_subject`), not from an argument. The one tool that names a client, `get_client_overview`, is served only to the `operator` role from the token's claims. Without a token for its own address an MCP server answers 401 (`tests/e2e/test_permissions.py`); `refuse_foreign` and `60_boris_no_write` pass.
+- Artifact: `runs/acceptance/2026-12-21_trace-block-card.txt`, a confirmed card block from `40_block_card_ok`. The card's turn has the planner's, the actions agent's and the editor's calls in `llm_calls` and `prepare_block_card` in `tool_calls`; the "yes" turn has `block_card executed "active" → "blocked"` in `audit_log`. The guardrail trace above shows all three tables in one turn.
+- Someone else's data is out of reach by construction: a client's tools take the client from the access token's subject (`services/accounts.py`, `_subject`), not from an argument. The one tool that names a client, `get_client_overview`, is served only to the `operator` role from the token's claims. Without a token for its own address an MCP server answers 401 (`tests/e2e/test_permissions.py`); `refuse_foreign` and `60_ben_no_write` pass.
 - Every action is in `audit_log` with its turn's `trace_id`, and one `trace_id` restores the turn.
 
 ```
@@ -141,6 +141,6 @@ make trace T=<trace_id>     # without T: the newest turn
 ## Known limits
 
 - The probe checks that a provider answers, not that it serves: a revoked cloud key or an exhausted quota leaves the mode `ok`, and a complex turn ends in an operator ticket although the local model works (`docs/specs/09-hybrid.md`).
-- Masking finds names from the client dictionary and formats; a third party's first name without an initial («Ивану»), a foreign phone number and some landlines go to the cloud as written (`docs/specs/08-masking.md`).
+- Masking finds names from the client dictionary and formats; a third party's first name without an initial ("Ivan") goes to the cloud as written (`docs/specs/08-masking.md`). So did foreign phone numbers and some landlines until later formats.
 - The routing model put 2 of 19 scenarios on the wrong track (routing accuracy 0.89: `multi_explain_fee`, `read_whoami`); both still passed.
 - A rollback switches the model and its flags, while the code and prompts stay at HEAD.

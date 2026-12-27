@@ -1,11 +1,12 @@
-# Кредитная карта «Лимит»
+# Flex credit card
 
-Льготный период — 120 дней на покупки. Ставка после льготного периода —
-29,9% годовых. Минимальный платёж — 5% от задолженности, вносится до 20-го
-числа каждого месяца.
+Grace period: 120 days without interest on purchases. After it the rate is
+13.9% a year. The minimum payment is 5% of the debt, due by the 20th of
+each month.
 
-Снятие наличных: комиссия 390 ₽ + 3,9% от суммы; на снятие льготный период
-не действует, проценты начисляются со дня операции.
+Cash withdrawals: a fee of $3.90 plus 3.9% of the amount. The grace
+period doesn't cover them, so interest runs from the day of the
+withdrawal.
 
-Кредитный лимит назначается банком и пересматривается раз в полгода.
-Досрочное погашение задолженности — в любой день, без комиссий.
+The bank sets the credit limit and reviews it every six months. You can pay
+off the debt early on any day, with no fees.

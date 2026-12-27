@@ -10,7 +10,7 @@ from services import store
 transactions = make_mcp_server(
     "transactions",
     resource=RESOURCES["transactions"],
-    instructions="Операции по счетам и правила комиссий. Субъект определяется токеном вызова.",
+    instructions="Account transactions and fee rules. The client is known from the call's token.",
 )
 
 
@@ -22,7 +22,7 @@ def _subject() -> str:
 
 @transactions.tool()
 def list_recent_transactions(limit: int = 10) -> dict:
-    """Последние операции вызывающего клиента: дата, магазин, сумма, категория."""
+    """The calling client's latest transactions: date, shop, amount in dollars, category."""
     sub = _subject()
     rows = store.recent_transactions(sub, max(1, min(limit, 30)))
     return {"client_id": sub, "transactions": rows}
@@ -37,12 +37,12 @@ def find_transactions(
     amount_max: float | None = None,
     direction: str = "",
 ) -> dict:
-    """Найти операции по фильтрам (все опциональны, кроме прав по токену).
+    """Find the calling client's transactions. Every filter is optional.
 
-    period — месяц «YYYY-MM» (например 2026-09); category — категория
-    (Продукты, Комиссии, Подписки, Переводы…); merchant — магазин или
-    получатель; amount_min/amount_max — границы суммы; direction — in
-    (поступления) или out (списания).
+    period: a month as "YYYY-MM", for example 2026-09; category: Groceries,
+    Fees, Subscriptions, Transfers and so on; merchant: a shop or a recipient;
+    amount_min and amount_max: the bounds of the amount in dollars;
+    direction: "in" (received) or "out" (spent).
     """
     sub = _subject()
     rows = store.find_transactions(
@@ -59,20 +59,20 @@ def find_transactions(
 
 @transactions.tool()
 def get_transaction(txn_id: str) -> dict:
-    """Одна операция по идентификатору (txn_id из find/list результатов)."""
+    """One transaction by its txn_id, taken from the results of a search or a list."""
     sub = _subject()
     row = store.transaction(sub, str(txn_id).strip())
     if row is None:
-        return {"error": "not_found", "hint": "идентификатор берите из find_transactions"}
+        return {"error": "not_found", "hint": "take the id from find_transactions"}
     return row
 
 
 @transactions.tool()
 def list_commission_rules(product: str = "") -> dict:
-    """Правила комиссий банка: обслуживание карт, снятие наличных, переводы.
+    """The bank's fee rules: card fees, cash withdrawals, transfers.
 
-    product — название продукта (например, Дебетовая карта «Всё про»);
-    пусто — все правила.
+    product: the product's name, for example Everyday debit card; empty for
+    all rules.
     """
     _sub = _subject()  # the rules are public, but a call still needs a token
     rows = store.commission_rules(product or None)

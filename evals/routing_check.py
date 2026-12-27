@@ -19,6 +19,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.text import normalize_for_matching
 from inference import router
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,15 +48,15 @@ class ChosenTrack:
     seconds: float = 0.0
 
 
-# I18N: the words of a plain lookup. The app's rules need none: simple_read is
-# their track when nothing matches. The cascade needs them to tell a sure
-# lookup from a phrase the rules don't know.
+# The words of a plain lookup. The app's rules need none: simple_read is their
+# track when nothing matches. The cascade needs them to tell a sure lookup from
+# a phrase the rules don't know.
 SIMPLE_READ_PATTERNS = [
     re.compile(
-        r"\b(?:баланс\w*|остат\w*|выписк\w*|операци\w*|транзакци\w*|трат\w*|потратил\w*|расход\w*"
-        r"|списани\w*|поступлени\w*|перевел\w*|получил\w*|зачислени\w*|указан\w*|привязан\w*)\b"
+        r"\b(?:balances?|statements?|transactions?|transfers?|payments?|purchases?|charges?|expenses?"
+        r"|spen[dt]|spending|sent|paid|received|arrived?|linked)\b"
     ),
-    re.compile(r"\bсколько (?:у меня|денег|средств|я)\b|\bпокажи(?:те)?\b"),
+    re.compile(r"\bhow much (?:money|is|do i|did i|have i)\b|\bshow\b"),
     router.OWN_DATA_WORDS,
     router.CARD_DIGITS,
 ]
@@ -71,7 +72,7 @@ def find_decisive_track(message: str) -> router.Track | None:
     matching_tracks = router.find_matching_tracks(message)
     if matching_tracks:
         return matching_tracks[0] if len(matching_tracks) == 1 else None
-    text = router.prepare_for_patterns(message)
+    text = normalize_for_matching(message)
     return router.Track.SIMPLE_READ if any(pattern.search(text) for pattern in SIMPLE_READ_PATTERNS) else None
 
 
@@ -124,7 +125,7 @@ def load_routing_cases() -> list[RoutingCase]:
     case_by_text: dict[str, RoutingCase] = {}
     for case in cases:
         # Phrases that differ only in case are one phrase for the rules.
-        known_case = case_by_text.setdefault(router.prepare_for_patterns(case.text), case)
+        known_case = case_by_text.setdefault(normalize_for_matching(case.text), case)
         if known_case.track != case.track:
             raise SystemExit(f"{case.text!r} is labelled both {known_case.track} and {case.track}")
     return list(case_by_text.values())
@@ -144,7 +145,7 @@ async def choose_tracks(mode: str, cases: list[RoutingCase]) -> list[ChosenTrack
 
 
 def describe_accuracy(pairs: list[tuple[RoutingCase, ChosenTrack]], *, by_provider: bool = False) -> str:
-    """Return «hits/total ratio» of tracks, or of their providers; a dash without phrases."""
+    """Return "hits/total ratio" of tracks, or of their providers; a dash without phrases."""
     if not pairs:
         return "—"
     if by_provider:

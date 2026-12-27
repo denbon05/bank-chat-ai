@@ -1,9 +1,9 @@
-# Обращение в поддержку: тикет создаётся без карточки, под аудитом.
+# A support request: the ticket needs no card, but it is audited.
 name: 80_ticket
-user: anna
+user: anna-client
 turns:
-  - say: оформите обращение в поддержку — прошу оспорить комиссию 290 рублей за снятие наличных в чужом банкомате 12 сентября
+  - say: please open a support request, I want to dispute the $2.90 fee for withdrawing cash at another bank's ATM on September 12
     expect:
       plan_has: [tickets]
-      reply_contains: ["номер"]
+      reply_contains: ["t_"]
       state: { tickets_min: 3 }

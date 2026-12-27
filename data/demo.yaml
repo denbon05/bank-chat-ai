@@ -1,99 +1,100 @@
-# Демо-данные банка: сидятся в Postgres командой `make seed` (core/seed.py).
+# The mock bank's demo data: `make seed` loads it into Postgres (core/seed.py).
 
 clients:
-  - login: anna
+  - login: anna-client
     sub: u_4f2a
-    name: Анна
-    phone: "+7 900 111-22-33"
-    email: anna@example.ru
-  - login: boris
+    name: Anna
+    # No subscriber can own these numbers: the Polish numbering plan keeps prefix 40 in reserve.
+    phone: "+48 400 111 222"
+    email: anna@example.com
+  - login: ben-readonly
     sub: u_9b1c
-    name: Борис
-    phone: "+7 900 444-55-66"
-    email: boris@example.ru
+    name: Ben
+    phone: "+48 400 444 555"
+    email: ben@example.com
 
 accounts:
   - account_id: acc_anna_main
     sub: u_4f2a
-    kind: расчётный
-    title: Основной счёт
-    balance: 84320.55
+    kind: current
+    title: Main account
+    balance: 8432.55
   - account_id: acc_anna_savings
     sub: u_4f2a
-    kind: накопительный
-    title: Вклад «Копилка»
-    balance: 250000.00
-  - account_id: acc_boris_main
+    kind: savings
+    title: Nest Egg deposit
+    balance: 25000.00
+  - account_id: acc_ben_main
     sub: u_9b1c
-    kind: расчётный
-    title: Основной счёт
-    balance: 3240.10
+    kind: current
+    title: Main account
+    balance: 324.10
 
 cards:
   - card_id: crd_anna_debit
     sub: u_4f2a
     account_id: acc_anna_main
     mask: "4417"
-    product: Дебетовая карта «Всё про»
+    product: Everyday debit card
     status: active
     expires: "08/29"
   - card_id: crd_anna_credit
     sub: u_4f2a
     account_id: acc_anna_main
     mask: "8902"
-    product: Кредитная карта «Лимит»
+    product: Flex credit card
     status: active
     expires: "03/28"
-  - card_id: crd_boris_debit
+  - card_id: crd_ben_debit
     sub: u_9b1c
-    account_id: acc_boris_main
+    account_id: acc_ben_main
     mask: "2109"
-    product: Дебетовая карта «Классическая»
+    product: Classic debit card
     status: active
     expires: "11/27"
 
 card_limits:
   - card_id: crd_anna_debit
-    daily_limit: 50000
-    monthly_limit: 200000
+    daily_limit: 500
+    monthly_limit: 2000
   - card_id: crd_anna_credit
-    daily_limit: 15000
-    monthly_limit: 60000
-  - card_id: crd_boris_debit
-    daily_limit: 30000
-    monthly_limit: 100000
+    daily_limit: 150
+    monthly_limit: 600
+  - card_id: crd_ben_debit
+    daily_limit: 300
+    monthly_limit: 1000
 
-# Операции за сентябрь 2026 — «объяснимые» списания: комиссии бьются
-# с commission_rules, подписки и переводы узнаваемы в поиске операций.
+# September 2026, in UTC. Every charge can be explained: the fees follow commission_rules, and Anna's
+# purchases stay under the $750 that would make her card free.
 transactions:
-  # ── Анна ──
-  - { txn_id: t_a01, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-01 09:12:00+03", amount: 120000, direction: in, merchant: ООО «Ромашка», category: Поступления, description: зарплата за август }
-  - { txn_id: t_a02, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-01 06:00:00+03", amount: 590, direction: out, merchant: Банк «Северный», category: Комиссии, description: обслуживание карты «Всё про» за сентябрь }
-  - { txn_id: t_a03, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-03 18:41:00+03", amount: 1247.50, direction: out, merchant: Пятёрочка, category: Продукты, description: покупки }
-  - { txn_id: t_a04, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-05 08:00:00+03", amount: 399, direction: out, merchant: Кинопоиск, category: Подписки, description: ежемесячная подписка }
-  - { txn_id: t_a05, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-05 08:05:00+03", amount: 299, direction: out, merchant: Музыка, category: Подписки, description: ежемесячная подписка }
-  - { txn_id: t_a06, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-08 14:20:00+03", amount: 1580, direction: out, merchant: Аптека «Здоровье», category: Здоровье, description: лекарства }
-  - { txn_id: t_a07, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-12 13:05:00+03", amount: 3000, direction: out, merchant: Банкомат «Тинг» , category: Наличные, description: снятие наличных, чужой банкомат }
-  - { txn_id: t_a08, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-12 13:05:10+03", amount: 290, direction: out, merchant: Банк «Северный», category: Комиссии, description: снятие в банкомате другого банка }
-  - { txn_id: t_a09, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-15 20:15:00+03", amount: 5000, direction: out, merchant: СБП, category: Переводы, description: перевод Ивану К. }
-  - { txn_id: t_a10, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-18 19:02:00+03", amount: 2340, direction: out, merchant: Азбука Вкуса, category: Продукты, description: покупки }
-  - { txn_id: t_a11, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-22 12:47:00+03", amount: 760, direction: out, merchant: Кафе «Бублик», category: Кафе и рестораны, description: обед }
-  - { txn_id: t_a12, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-25 09:30:00+03", amount: 120, direction: out, merchant: Метро, category: Транспорт, description: проезд }
-  - { txn_id: t_a13, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-28 21:11:00+03", amount: 4990, direction: out, merchant: Ozon, category: Покупки, description: заказ 412-987 }
-  - { txn_id: t_a14, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-20 16:40:00+03", amount: 8990, direction: out, merchant: Технопарк, category: Покупки, description: покупка по кредитной карте •8902 }
-  - { txn_id: t_a15, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-08-30 10:00:00+03", amount: 550, direction: out, merchant: Пятёрочка, category: Продукты, description: покупки в августе }
-  # ── Борис ──
-  - { txn_id: t_b01, sub: u_9b1c, account_id: acc_boris_main, ts: "2026-09-02 10:00:00+03", amount: 45000, direction: in, merchant: ООО «Вектор», category: Поступления, description: зарплата }
-  - { txn_id: t_b02, sub: u_9b1c, account_id: acc_boris_main, ts: "2026-09-10 19:25:00+03", amount: 2800, direction: out, merchant: Супермаркет «Восход», category: Продукты, description: покупки }
-  - { txn_id: t_b03, sub: u_9b1c, account_id: acc_boris_main, ts: "2026-09-17 12:00:00+03", amount: 150, direction: out, merchant: Мобильная связь, category: Связь, description: пополнение телефона }
+  # ── Anna ──
+  - { txn_id: t_a01, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-01 09:12:00+00", amount: 7200, direction: in, merchant: Fernhill Studio, category: Income, description: salary for August }
+  - { txn_id: t_a02, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-01 06:00:00+00", amount: 5.90, direction: out, merchant: Northlight Bank, category: Fees, description: Everyday card fee for September }
+  - { txn_id: t_a03, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-03 18:41:00+00", amount: 62.35, direction: out, merchant: Green Basket, category: Groceries, description: groceries }
+  - { txn_id: t_a04, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-05 08:00:00+00", amount: 19.99, direction: out, merchant: Reelbox, category: Subscriptions, description: monthly subscription }
+  - { txn_id: t_a05, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-05 08:05:00+00", amount: 14.99, direction: out, merchant: Tunebox, category: Subscriptions, description: monthly subscription }
+  - { txn_id: t_a06, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-08 14:20:00+00", amount: 48, direction: out, merchant: Clover Pharmacy, category: Health, description: medicine }
+  - { txn_id: t_a07, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-12 13:05:00+00", amount: 100, direction: out, merchant: Harbor Bank ATM, category: Cash, description: "cash withdrawal, another bank's ATM" }
+  - { txn_id: t_a08, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-12 13:05:10+00", amount: 2.90, direction: out, merchant: Northlight Bank, category: Fees, description: "withdrawal at another bank's ATM" }
+  - { txn_id: t_a09, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-15 20:15:00+00", amount: 200, direction: out, merchant: Transfer by phone number, category: Transfers, description: transfer to John K. }
+  - { txn_id: t_a10, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-18 19:02:00+00", amount: 87.50, direction: out, merchant: Orchard Deli, category: Groceries, description: groceries }
+  - { txn_id: t_a11, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-22 12:47:00+00", amount: 38, direction: out, merchant: Bagel Corner, category: Cafes and restaurants, description: lunch }
+  - { txn_id: t_a12, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-25 09:30:00+00", amount: 4.40, direction: out, merchant: City Metro, category: Transport, description: ticket }
+  - { txn_id: t_a13, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-28 21:11:00+00", amount: 149, direction: out, merchant: Parcelo, category: Shopping, description: order 412-987 }
+  - { txn_id: t_a14, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-09-20 16:40:00+00", amount: 289, direction: out, merchant: Techpoint, category: Shopping, description: purchase with credit card •8902 }
+  - { txn_id: t_a15, sub: u_4f2a, account_id: acc_anna_main, ts: "2026-08-30 10:00:00+00", amount: 27.60, direction: out, merchant: Green Basket, category: Groceries, description: groceries in August }
+  # ── Ben ──
+  - { txn_id: t_b01, sub: u_9b1c, account_id: acc_ben_main, ts: "2026-09-02 10:00:00+00", amount: 5400, direction: in, merchant: Quarry Logistics, category: Income, description: salary }
+  - { txn_id: t_b02, sub: u_9b1c, account_id: acc_ben_main, ts: "2026-09-10 19:25:00+00", amount: 96.40, direction: out, merchant: Sunrise Market, category: Groceries, description: groceries }
+  - { txn_id: t_b03, sub: u_9b1c, account_id: acc_ben_main, ts: "2026-09-17 12:00:00+00", amount: 25, direction: out, merchant: Mobile top-up, category: Phone, description: phone top-up }
 
 commission_rules:
-  - { rule_id: card_fee_pro, product: Дебетовая карта «Всё про», code: card_fee_monthly, description: "обслуживание карты — 590 ₽/мес, списывается 1-го числа; бесплатно при покупках от 75 000 ₽ за месяц", amount_rub: 590 }
-  - { rule_id: card_fee_classic, product: Дебетовая карта «Классическая», code: card_fee_monthly, description: "обслуживание карты — 199 ₽/мес, списывается 1-го числа; бесплатно при покупках от 30 000 ₽ за месяц", amount_rub: 199 }
-  - { rule_id: atm_out_fee, product: все, code: atm_other_bank, description: "снятие наличных в банкоматах других банков — 290 ₽ за операцию; в банкоматах банка «Северный» — бесплатно", amount_rub: 290 }
-  - { rule_id: transfer_over_limit, product: все, code: transfer_over_monthly_limit, description: "перевод сверх месячного лимита — 0.5% от суммы превышения", amount_rub: null }
-  - { rule_id: credit_cash_fee, product: Кредитная карта «Лимит», code: cash_withdrawal, description: "снятие наличных с кредитной карты — 390 ₽ + 3.9% от суммы; льготный период на снятие не действует", amount_rub: 390 }
+  - { rule_id: card_fee_everyday, product: Everyday debit card, code: card_fee_monthly, description: "card fee: $5.90 a month, charged on the 1st; free when card purchases reach $750 in the month", amount: 5.90 }
+  - { rule_id: card_fee_classic, product: Classic debit card, code: card_fee_monthly, description: "card fee: $1.99 a month, charged on the 1st; free when card purchases reach $300 in the month", amount: 1.99 }
+  - { rule_id: atm_out_fee, product: all, code: atm_other_bank, description: "cash withdrawal at another bank's ATM: $2.90 each; free at Northlight Bank ATMs", amount: 2.90 }
+  - { rule_id: transfer_over_limit, product: all, code: transfer_over_monthly_limit, description: "transfer over the monthly limit: 0.5% of the excess", amount: null }
+  - { rule_id: credit_cash_fee, product: Flex credit card, code: cash_withdrawal, description: "cash withdrawal from the credit card: $3.90 plus 3.9% of the amount; the grace period doesn't cover it", amount: 3.90 }
 
 tickets:
-  - { id: t_1001, sub: u_4f2a, subject: кешбэк за август, note: "Начислили 340 ₽, а по условиям должно быть 570 ₽.", status: open }
-  - { id: t_1002, sub: u_4f2a, subject: вопрос по лимитам, note: "Хотела понять, как считаются месячные лимиты переводов.", status: resolved }
+  - { id: t_1001, sub: u_4f2a, subject: cashback for August, note: "I got $3.40, but by the terms it should be $5.70.", status: open }
+  - { id: t_1002, sub: u_4f2a, subject: question about limits, note: "I wanted to understand how the monthly transfer limits are counted.", status: resolved }

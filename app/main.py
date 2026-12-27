@@ -51,7 +51,7 @@ async def create_session(body: dict) -> dict:
     login = body.get("user", "")
     user = config.USERS.get(login)
     if user is None:
-        raise HTTPException(status_code=400, detail=f"неизвестный пользователь: {login}")
+        raise HTTPException(status_code=400, detail=f"unknown user: {login}")
     session = await sessions.open_session(login)
     visible = permissions.visible_tools(session.allowlist, session.pool.tool_names())
     return {
@@ -69,7 +69,7 @@ async def decide_card(pending_id: str, body: dict) -> dict:
 
     session = sessions.get(body.get("session_id", ""))
     if session is None:
-        raise HTTPException(status_code=404, detail="сессия не найдена")
+        raise HTTPException(status_code=404, detail="session not found")
     answer = body.get("answer")
     if answer not in ("yes", "no"):
         raise HTTPException(status_code=400, detail="answer: yes|no")
@@ -78,11 +78,11 @@ async def decide_card(pending_id: str, body: dict) -> dict:
     await orchestrator.check_input(session, answer)
     card = cards.active(session)
     if card is None or card.pending_id != pending_id:
-        return {"outcome": "no_card", "text": "Карточка не найдена или истекла — попросите заново."}
+        return {"outcome": "no_card", "text": "I can't find that confirmation, or it has expired. Please ask me again."}
     if answer == "yes":
         return {"outcome": "confirmed", "text": await orchestrator.execute_pending(session, card)}
     cards.settle(session, card, "rejected")
-    return {"outcome": "rejected", "text": "Хорошо, отменяю. Ничего не изменено."}
+    return {"outcome": "rejected", "text": cards.CANCELED_REPLY}
 
 
 @app.post("/api/chat")
@@ -91,10 +91,10 @@ async def chat(request: Request) -> StreamingResponse:
     body = await request.json()
     session = sessions.get(body.get("session_id", ""))
     if session is None:
-        raise HTTPException(status_code=404, detail="сессия не найдена — откройте новую")
+        raise HTTPException(status_code=404, detail="session not found, open a new one")
     message = str(body.get("message", "")).strip()
     if not message:
-        raise HTTPException(status_code=400, detail="пустое сообщение")
+        raise HTTPException(status_code=400, detail="empty message")
 
     queue: asyncio.Queue = asyncio.Queue()
 

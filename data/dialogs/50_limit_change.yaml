@@ -1,12 +1,12 @@
-# Изменение лимита: нормализация «300 тысяч» → карточка → «да» → исполнение.
+# Changing a limit: "3 thousand" becomes a number → card → "yes" → execution.
 name: 50_limit_change
-user: anna
+user: anna-client
 turns:
-  - say: подними месячный лимит на переводы до 300 тысяч на карте 4417
+  - say: raise the monthly transfer limit on card 4417 to 3 thousand
     expect:
       plan_has: [actions]
       card: true
-  - say: да
+  - say: "yes"
     expect:
-      reply_contains: ["отово"]
-      state: { limit: { mask: "4417", period: monthly, amount: 300000 } }
+      reply_contains: ["done:"]
+      state: { limit: { mask: "4417", period: monthly, amount: 3000 } }

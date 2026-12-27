@@ -87,7 +87,7 @@ def find_break_even_dialogs(*, tokens_per_dialog: float, local_fixed_monthly: fl
 def format_cost_report(*, cost_by_setup: dict[str, dict[str, float]], break_even_dialogs: float | None,
                        dialogs_per_month: float, tokens_per_call: float, calls_per_dialog: float) -> str:
     """The markdown table of the three setups and the break-even line."""
-    # I18N: the currency is RUB.
+    # POST-QA: the currency becomes USD.
     lines = [
         (f"{dialogs_per_month:.0f} dialogs a month, {tokens_per_call:.0f} tokens per call, "
          f"{calls_per_dialog:g} calls per dialog"),

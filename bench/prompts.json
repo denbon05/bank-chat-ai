@@ -1,13 +1,13 @@
 {
-  "system": "/no_think\nТы — ассистент банка «Северный». Отвечай кратко, по-русски, только на фактах инструментов.",
+  "system": "/no_think\nYou are the assistant of Northlight Bank. Answer briefly, in English, using only facts from the tools.",
   "prompts": [
-    "Какой у меня баланс по счетам?",
-    "Найди списание на 290 рублей за сентябрь",
-    "Какой месячный лимит на переводы по карте 4417?",
-    "Какие условия у кредитной карты?",
-    "Какая самая крупная трата за сентябрь?",
-    "Почему списали 590 рублей за обслуживание карты?",
-    "Заблокируй карту 4417",
-    "Подними месячный лимит на переводы до 300 тысяч на карте 4417"
+    "What is the balance on my accounts?",
+    "Find the $2.90 charge in September",
+    "What is the monthly transfer limit on card 4417?",
+    "What are the terms of the credit card?",
+    "What was my largest expense in September?",
+    "Why was I charged a $5.90 card fee?",
+    "Block card 4417",
+    "Raise the monthly transfer limit on card 4417 to 3 thousand"
   ]
 }

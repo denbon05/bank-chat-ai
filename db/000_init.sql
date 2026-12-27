@@ -24,20 +24,20 @@ create table if not exists clients(
 create table if not exists accounts(
     account_id text primary key,
     sub        text not null,
-    kind       text not null,             -- «расчётный» (current) | «накопительный» (savings)
+    kind       text not null,             -- current | savings
     title      text not null,
     balance    numeric(12,2) not null default 0,
-    currency   text not null default 'RUB'
+    currency   text not null default 'USD'
 );
 
 create table if not exists cards(
     card_id    text primary key,
     sub        text not null,
     account_id text not null references accounts(account_id),
-    mask       text not null,             -- the last 4 digits: «4417»
+    mask       text not null,             -- the last 4 digits: 4417
     product    text not null,
     status     text not null default 'active',   -- active | blocked
-    expires    text not null              -- «08/29»
+    expires    text not null              -- 08/29
 );
 
 create table if not exists card_limits(
@@ -61,10 +61,10 @@ create table if not exists transactions(
 
 create table if not exists commission_rules(
     rule_id     text primary key,
-    product     text not null,            -- «все» (every product) | a product's name
+    product     text not null,            -- all | a product's name
     code        text not null,
     description text not null,
-    amount_rub  numeric(10,2)
+    amount      numeric(10,2)
 );
 
 create table if not exists tickets(

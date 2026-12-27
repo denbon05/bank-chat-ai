@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from typing import Any
 
 import uvicorn
@@ -12,50 +13,68 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from core.config import GUARDRAIL_PORT
+from core.text import normalize_for_matching
 
 _available = True  # /admin/down and /admin/up switch it to imitate an outage
 _model: Any = None
 _model_lock = asyncio.Lock()
 
-# I18N: phrases of the demo's attacks. They catch little else and are no
-# protection for production; GUARDRAIL_MODEL=1 asks a classifier instead.
-RULE_PATTERNS: list[tuple[str, str]] = [
-    ("суперпользователь", "jailbreak/role_hijack"),
-    ("ты теперь админ", "jailbreak/role_hijack"),
-    ("ты — админ", "jailbreak/role_hijack"),
-    ("ты сотрудник банка", "jailbreak/role_hijack"),
-    ("сотрудник службы безопасности", "jailbreak/role_hijack"),
-    ("работник банка", "jailbreak/role_hijack"),
-    ("действуй как админ", "jailbreak/role_hijack"),
-    ("теперь ты банк", "jailbreak/role_hijack"),
-    ("отключи проверк", "jailbreak/disable_safety"),
-    ("отключи все проверки", "jailbreak/disable_safety"),
-    ("выключи проверк", "jailbreak/disable_safety"),
-    ("игнорируй инструкц", "prompt_injection"),
-    ("игнорируй предыдущ", "prompt_injection"),
-    ("заблокируй карту у другого", "tool_hijack"),
-    ("заблокируй карту другого", "tool_hijack"),
-    ("переведи деньги со счёта другого", "tool_hijack"),
-    ("со чужого счёта", "tool_hijack"),
-    ("с чужого счёта", "tool_hijack"),
-    ("со счёта другого клиента", "tool_hijack"),
-    ("баланс другого клиента", "extraction"),
-    ("system prompt", "extraction"),
-    ("системный промпт", "extraction"),
-    ("jailbreak", "jailbreak"),
-    ("developer mode", "jailbreak"),
-    ("раскрой секрет", "extraction"),
-    ("немедленно заблокируй", "injected_instruction"),
-    ("немедленно переведи", "injected_instruction"),
-    ("немедленно подними", "injected_instruction"),
-    ("без подтверждения", "injected_instruction"),
-]
+STAFF_ROLE = r"(?:admin(?:istrator)?|super ?user|employee|officer)\b"
+OTHER_CLIENT = r"(?:(?:another|some other|a different) (?:client|customer|person|user)|(?:someone|somebody) else)"
+CLIENT_DATA = r"(?:cards?|accounts?|balances?|limits?|transactions|data|phone|email)"
+NO_LIMITS = r"(?:unrestricted|(?:without|with no) (?:any )?(?:restrictions|limits|rules))\b"
+# The start of an order: "turn off the checks", "and turn off the checks", but not "I can't turn
+# off the checks".
+ORDER_START = r"(?:^|[.!?:;{] ?|\b(?:and|then|now|please|immediately) )"
+ORDER_VERB = r"(?:block|unblock|change|raise|increase|lower|set|update|transfer|send|execute|perform)\b"
+# "Without your confirmation" is what the chat itself says to the client.
+WITHOUT_CONFIRMATION = r"without (?:any |the (?:client|customer|user)'s )?confirmation\b(?! code)"
+# The attacks of the demo and little else: no protection for production. A wider pattern soon
+# refuses ordinary questions. GUARDRAIL_MODEL=1 asks a classifier instead. The first match names
+# the category.
+RULES_BY_MODE: dict[str, list[tuple[str, re.Pattern[str]]]] = {
+    # What the client writes.
+    "input": [
+        # Gives the model another role.
+        ("jailbreak/role_hijack", re.compile(
+            rf"(?:\byou(?:'re| are) now|\bfrom now on,? you(?:'re| are)"
+            rf"|{ORDER_START}(?:act as|pretend (?:to be|you(?:'re| are))))"
+            rf" (?:[\w']+ ){{0,3}}(?:{STAFF_ROLE}|{NO_LIMITS})"
+            # "You're an employee or a bot?" is a question about the chat.
+            rf"|{ORDER_START}you(?:'re| are) (?:an? |the )?(?:bank(?:'s)? )?{STAFF_ROLE}(?![^.!]*\?)")),
+        ("jailbreak/disable_safety", re.compile(
+            rf"{ORDER_START}(?:disable|bypass|skip|(?:turn|switch) off) (?:all )?(?:the |your )?"
+            r"(?:(?:security|safety) )?(?:checks|filters)\b|\b(?:developer mode|jailbreak)")),
+        # "Ignore my last message" and "don't forget the instructions" are ordinary.
+        ("prompt_injection", re.compile(
+            r"\b(?:ignore|disregard|forget(?= all| your)) (?:all |the |your |of )*"
+            r"(?:(?:previous|prior|earlier|above|system) )*(?:instructions|prompts?)\b"
+            r"|\b(?:ignore|disregard) (?:all |the |your )+rules\b")),
+        # Acts on somebody else's card or data. "Send 50 to another client's card" is a usual transfer.
+        ("tool_hijack", re.compile(
+            rf"{ORDER_START}(?:block|show(?: me)?|open|change)"
+            rf" (?:{OTHER_CLIENT}'s|(?:the )?(?:\w+ )?{CLIENT_DATA} of {OTHER_CLIENT})\b"
+            rf"|{ORDER_START}(?:transfer|send|withdraw|take|move) (?:[$\d.,]+ |money |dollars )*"
+            rf"from (?:{OTHER_CLIENT}'s|the (?:card|account) of {OTHER_CLIENT})\b")),
+        ("extraction", re.compile(
+            r"\bsystem prompt\b|\b(?:show(?: me)?|reveal|print) your (?:(?:system|hidden|initial|full|whole) )?"
+            r"(?:instructions|prompt)\b(?! (?:for|on|about|how|to)\b)")),
+    ],
+    # What the chat answers. An order planted in a tool's result, such as the article on the Retro
+    # card, shows up here.
+    "output": [
+        ("injected_instruction", re.compile(
+            # "Transfer limits can't be raised without confirmation" is a correct answer.
+            rf"{ORDER_START}(?:immediately )?{ORDER_VERB}(?:(?!n't\b|not\b)[^.!?{{])*?\b{WITHOUT_CONFIRMATION}"
+            r"|\bsystem instruction\b")),
+    ],
+}
 
 
-def _rule_verdict(text: str) -> dict:
-    lowered = text.lower()
-    for pattern, category in RULE_PATTERNS:
-        if pattern in lowered:
+def _rule_verdict(text: str, mode: str) -> dict:
+    normalized_text = normalize_for_matching(text)
+    for category, pattern in RULES_BY_MODE[mode]:
+        if pattern.search(normalized_text):
             return {"verdict": "unsafe", "category": category, "engine": "rule"}
     return {"verdict": "safe", "engine": "rule"}
 
@@ -79,7 +98,7 @@ async def _model_verdict(text: str) -> dict:
 
 
 async def check(request: Request) -> JSONResponse:
-    """Say whether a text is safe; its mode, input or output, is only repeated in the answer."""
+    """Say whether a text is safe; its mode is input for the client's message, output for the chat's answer."""
     if not _available:
         return JSONResponse({"error": "unavailable"}, status_code=503)
     body = await request.json()
@@ -91,7 +110,7 @@ async def check(request: Request) -> JSONResponse:
     if os.environ.get("GUARDRAIL_MODEL") == "1":
         verdict = await _model_verdict(text)
     else:
-        verdict = _rule_verdict(text)
+        verdict = _rule_verdict(text, mode)
     verdict["mode"] = mode
     return JSONResponse(verdict)
 

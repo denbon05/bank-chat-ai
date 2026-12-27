@@ -35,5 +35,4 @@ def test_track_when_the_model_gives_none(
         return model_answer
 
     monkeypatch.setattr(router, "ask_model_for_json", answer_for_model)
-    # I18N: the message is Russian, like the routing rules.
-    assert asyncio.run(router.choose_track_with_model("заблокируй карту 4417")) == track
+    assert asyncio.run(router.choose_track_with_model("block card 4417")) == track

@@ -10,8 +10,8 @@ from openai import AsyncOpenAI
 from app import llm, planner
 from inference import providers
 
-GOOD_STEP = {"agent": "ops", "task": "найти расходы клиента на продукты за сентябрь 2026",
-             "why": "вопрос об операциях", "action": False}
+GOOD_STEP = {"agent": "ops", "task": "find what the client spent on groceries in September 2026",
+             "why": "a question about transactions", "action": False}
 
 
 def plan_with_task(task: str) -> dict:
@@ -22,11 +22,13 @@ def plan_with_task(task: str) -> dict:
 @pytest.mark.parametrize(("plan", "is_valid"), [
     (plan_with_task(GOOD_STEP["task"]), True),
     # A question with no steps is a plan too: the client is asked first.
-    ({"steps": [], "question": "Какую карту заблокировать?"}, True),
+    ({"steps": [], "question": "Which card should I block?"}, True),
     # The local model's mistakes from the eval runs.
     (plan_with_task("search_kb"), False),
     (plan_with_task("action=true"), False),
-    (plan_with_task('find_transactions(period="2026-09", category="Продукты")'), False),
+    (plan_with_task('find_transactions(period="2026-09", category="Groceries")'), False),
+    (plan_with_task('search_kb (query="the fee for a transfer")'), False),
+    (plan_with_task("Taxis (October)"), True),
 ])
 def test_plan_problems(plan: dict, is_valid: bool) -> None:
     """A plan passes the check unless a task is a tool name or a flag instead of what to do."""
@@ -38,7 +40,7 @@ def test_question_drops_steps() -> None:
     """A plan with a question for the client loses its steps, and the gate reports them as dropped."""
     # The local model refuses another client's data and still plans to show it.
     plan = planner.Plan.model_validate(
-        {**plan_with_task("показать баланс клиента u_9b1c"), "question": "Показываю только ваши данные."})
+        {**plan_with_task("show the balance of client u_9b1c"), "question": "I can only show your own data."})
     gated, dropped = planner.gate(plan)
     assert gated.steps == [] and gated.question == plan.question
     assert len(dropped) == 1
@@ -56,8 +58,8 @@ def chat_answer(content: str) -> dict[str, Any]:
 def test_invalid_plan_gets_one_repair(monkeypatch: pytest.MonkeyPatch) -> None:
     """A plan that fails the check goes back to the model once, with what is wrong in it."""
     # The model writes a tool name as the task first and a sentence after the repair.
-    bad_plan = json.dumps(plan_with_task("find_transactions"), ensure_ascii=False)
-    good_plan = json.dumps(plan_with_task(GOOD_STEP["task"]), ensure_ascii=False)
+    bad_plan = json.dumps(plan_with_task("find_transactions"))
+    good_plan = json.dumps(plan_with_task(GOOD_STEP["task"]))
     # The body of every request the planner sends, in order.
     requests: list[dict[str, Any]] = []
 
@@ -77,8 +79,8 @@ def test_invalid_plan_gets_one_repair(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(llm, "run_logged", run_without_db)
 
-    plan, history = asyncio.run(
-        planner.next_plan(planner.build_planner(), [], "Сколько я потратила на продукты в сентябре?"))
+    plan, history = asyncio.run(planner.next_plan(
+        planner.build_planner(can_change_data=True), [], "How much did I spend on groceries in September?"))
 
     assert plan.steps[0].task == GOOD_STEP["task"]
     # The second request shows the model its own plan and what is wrong with it.

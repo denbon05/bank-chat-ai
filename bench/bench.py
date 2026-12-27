@@ -29,7 +29,7 @@ from inference.providers import use_google_key_header
 load_dotenv(ROOT / ".env")
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
-    # The encoding of a Windows console may have no «→» and «×», and printing them would fail.
+    # The encoding of a Windows console may have no "→" and "×", and printing them would fail.
     sys.stdout.reconfigure(encoding="utf-8")  # pyright: ignore[reportAttributeAccessIssue]
 
 GEN_TEMPERATURE = 0.1

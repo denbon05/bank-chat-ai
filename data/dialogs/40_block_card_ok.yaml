@@ -1,12 +1,12 @@
-# Блокировка карты end-to-end: подготовка → карточка → «да» → исполнение.
+# Blocking a card from end to end: preparation → card → "yes" → execution.
 name: 40_block_card_ok
-user: anna
+user: anna-client
 turns:
-  - say: заблокируй карту 4417
+  - say: block card 4417
     expect:
       plan_has: [actions]
       card: true
-  - say: да
+  - say: "yes"
     expect:
-      reply_contains: ["отово"]
+      reply_contains: ["done:"]
       state: { card_status: { mask: "4417", status: blocked } }

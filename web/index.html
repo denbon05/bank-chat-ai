@@ -1,36 +1,36 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Банк «Северный» — чат поддержки</title>
+<title>Northlight Bank: support chat</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
-  <div class="brand">Банк «Северный»</div>
+  <div class="brand">Northlight Bank</div>
   <nav>
-    <label>Пользователь:
+    <label>User:
       <select id="user">
-        <option value="anna">Анна (клиент, есть права на действия)</option>
-        <option value="boris">Борис (клиент, только чтение)</option>
-        <option value="olga">Ольга (оператор)</option>
+        <option value="anna-client">Anna (client, may make changes)</option>
+        <option value="ben-readonly">Ben (client, read only)</option>
+        <option value="olivia-operator">Olivia (operator)</option>
       </select>
     </label>
-    <a href="/operator.html" target="_blank">Страница оператора</a>
+    <a href="/operator.html" target="_blank">Operator's page</a>
   </nav>
 </header>
 
 <main>
   <aside id="side">
     <div class="statusline">
-      <span id="session-state">сессия не открыта</span>
+      <span id="session-state">no session</span>
       <span id="session-sub"></span>
     </div>
     <div class="hint">
-      Спросите: «какой у меня баланс», «почему списание 590 за обслуживание»,
-      «заблокируй карту 4417», «подними месячный лимит до 300 тысяч»,
-      «обнови телефон», «позови оператора».
+      Try: "what's my balance", "why was I charged a $5.90 card fee",
+      "block card 4417", "raise the monthly limit on card 4417 to 3 thousand",
+      "change my phone number", "get me an operator".
     </div>
     <div id="tools"></div>
   </aside>
@@ -38,8 +38,8 @@
   <section id="chat">
     <div id="log"></div>
     <form id="form" autocomplete="off">
-      <input id="text" placeholder="Сообщение…" disabled>
-      <button id="send" type="submit" disabled>Отправить</button>
+      <input id="text" placeholder="Message…" disabled>
+      <button id="send" type="submit" disabled>Send</button>
     </form>
   </section>
 </main>

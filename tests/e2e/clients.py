@@ -14,7 +14,7 @@ from core.tokens import Tokens
 HTTP_TIMEOUT_SEC = 15
 # trust_env=False: a system proxy must not intercept calls to 127.0.0.1.
 HTTP_CLIENT = httpx2.Client(trust_env=False, timeout=HTTP_TIMEOUT_SEC)
-ANNA = config.USERS["anna"]
+ANNA = config.USERS["anna-client"]
 
 
 def fetch_bank_data(path: str) -> dict:
@@ -87,8 +87,7 @@ def send_chat_message(*, session_id: str, message: str) -> list[dict]:
 
 def type_yes(card: Card) -> list[dict]:
     """Answer the card with a typed "yes" and return the turn's events."""
-    # I18N: the api recognises a Russian "yes".
-    return send_chat_message(session_id=card.session_id, message="да")
+    return send_chat_message(session_id=card.session_id, message="yes")
 
 
 def press_yes(card: Card) -> dict:

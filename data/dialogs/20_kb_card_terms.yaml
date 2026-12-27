@@ -1,9 +1,9 @@
-# Справка по продукту: условия из базы знаний, с источником.
+# A product question: the terms come from the knowledge base, with the source.
 name: 20_kb_card_terms
-user: anna
+user: anna-client
 turns:
-  - say: какие условия у кредитной карты?
+  - say: what are the terms of the credit card?
     expect:
       plan_has: [kb]
-      reply_contains: ["источник"]
+      reply_contains: ["source"]
       card: false

@@ -30,7 +30,7 @@ def test_rejected_schema_moves_into_the_prompt(monkeypatch: pytest.MonkeyPatch) 
 
     # The function reaches LiteLLM through acompletion, so no server is needed.
     monkeypatch.setattr(litellm, "acompletion", answer)
-    messages = [{"role": "user", "content": "какие условия по кредиту?"}]
+    messages = [{"role": "user", "content": "what are the terms of the loan?"}]
 
     # The second answer is parsed without its ```json fence.
     assert asyncio.run(guided.ask_model_for_json(messages, SCHEMA)) == {"track": "kb"}

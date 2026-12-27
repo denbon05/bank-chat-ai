@@ -1,4 +1,6 @@
-"""How the knowledge base search embeds a question."""
+"""How the knowledge base search embeds a question, and the articles it searches."""
+import json
+
 import pytest
 
 from kb import build_snapshot
@@ -16,3 +18,10 @@ def test_question_is_embedded_with_its_own_prefix(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(build_snapshot, "embed", remember_texts)
     assert embed_query("card terms") == [1.0]
     assert embedded_texts == [f"{build_snapshot.QUERY_PREFIX}card terms"]
+
+
+def test_snapshot_holds_the_current_articles() -> None:
+    """make seed loads the articles from the snapshot, so an edited one needs make snapshot."""
+    snapshot = json.loads(build_snapshot.OUT_FILE.read_text(encoding="utf-8"))
+    snapshot_articles = [{key: article[key] for key in ("source", "title", "body")} for article in snapshot]
+    assert snapshot_articles == build_snapshot.read_articles()

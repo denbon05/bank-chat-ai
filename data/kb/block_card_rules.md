@@ -1,17 +1,16 @@
-# Блокировка карты: что происходит
+# Blocking a card: what happens
 
-Блокировка — мгновенная и бесплатная. После блокировки: покупки,
-переводы и снятие наличных по карте невозможны; автоматические платежи
-и подписки, привязанные к карте, перестанут проходить (кешбэк и
-начисленные проценты не теряются).
+Blocking is instant and free. Once a card is blocked, you can't pay,
+transfer money or withdraw cash with it, and automatic payments and
+subscriptions linked to it stop going through (you keep your cashback and
+the interest you have earned).
 
-Разблокировать карту можно в приложении, если блокировка сделана вами
-самостоятельно. При блокировке по подозрению в мошенничестве карта
-остаётся заблокированной до проверки службой безопасности — разблокировка
-только через оператора.
+If you blocked the card yourself, you can unblock it in the app. A card
+blocked on suspicion of fraud stays blocked until the security team has
+checked it, and only an operator can unblock it.
 
-Перевыпуск: если карта утеряна или скомпрометирована, выпускается новая
-с новым номером — 3–5 рабочих дней, бесплатно. Старая карта после
-перевыпуска закрывается автоматически, автоплатежи нужно перепривязать.
-Заблокировать карту через чат можно после подтверждения: ассистент
-покажет, какую карту и с какими последствиями.
+Replacement: if a card is lost or its details have leaked, we issue a new
+one with a new number in 3–5 business days, free of charge. The old card is
+then closed automatically, so link your automatic payments to the new one.
+You can block a card in the chat with a confirmation: the assistant shows
+which card it is and what will stop working.

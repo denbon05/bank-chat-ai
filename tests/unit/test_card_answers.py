@@ -4,28 +4,45 @@ import pytest
 from app.cards import classify_answer
 
 
-# I18N: Russian answers, like the words the code knows.
 @pytest.mark.parametrize(("message", "answer"), [
-    ("да", "yes"),
-    ("Да, всё верно!", "yes"),
-    ("я подтверждаю", "yes"),
-    ("не надо", "no"),
-    ("отмени, пожалуйста", "no"),
-    ("передумала, не блокируй", "no"),
-    # Only whole words count: «передай» has «да» in it, «другую» has «угу».
-    ("передай оператору", "operator"),
-    ("когда придёт новая карта", "topic"),
-    ("покажи переводы этому человеку", "topic"),
+    ("yes", "yes"),
+    ("Yes, that’s right!", "yes"),
+    ("I confirm", "yes"),
+    ("ok, go ahead", "yes"),
+    ("yes, correct", "yes"),
+    ("yes, block it right now", "yes"),
+    ("don't do it", "no"),
+    ("Absolutely not!", "no"),
+    ("please don't", "no"),
+    ("wrong card", "no"),
+    ("not now", "no"),
+    ("cancel it, please", "no"),
+    ("I changed my mind, don’t block it", "no"),
+    # Only whole words count: "know" has "no" in it, "booked" has "ok".
+    ("let me know when the new card arrives", "topic"),
+    ("I booked a hotel with this card", "topic"),
+    # Such words refuse only as the whole message.
+    ("yes, block it, I never bought that", "topic"),
+    ("I sent money to the wrong card yesterday", "topic"),
+    ("the new card has not yet arrived", "topic"),
     # A no wins over a yes, and a request for an operator over both.
-    ("нет, другую карту", "no"),
-    ("не подтверждаю", "no"),
-    ("отмените и позовите оператора", "operator"),
+    ("no, the other card is right", "no"),
+    ("I do not confirm", "no"),
+    ("cancel it and get me an operator", "operator"),
+    ("I need a person", "operator"),
+    ("I want to talk to customer support", "operator"),
+    ("put me through to an agent", "operator"),
+    ("I want to talk to someone at the shop first", "topic"),
+    ("my phone doesn't support the app", "topic"),
     # A yes with anything else is no yes: another request, or thanks for the last answer.
-    ("да, но другую карту", "topic"),
-    ("да, блокируй все", "topic"),
-    ("ага, спасибо", "topic"),
+    ("yes, but the other card", "topic"),
+    ("yes, block all of them", "topic"),
+    ("block the right card", "topic"),
+    ("please correct it", "topic"),
+    # It may answer the chat's last reply instead of the card.
+    ("ok", "topic"),
     # A question is never an answer, whatever words it has.
-    ("да, а сколько это стоит?", "topic"),
+    ("yes, but how much does it cost?", "topic"),
 ])
 def test_only_a_plain_answer_counts(message: str, answer: str) -> None:
     """A yes is nothing but a yes; what isn't clearly an answer is a topic for the agents."""
@@ -33,11 +50,14 @@ def test_only_a_plain_answer_counts(message: str, answer: str) -> None:
 
 
 @pytest.mark.parametrize(("action", "message", "answer"), [
-    ("block_card", "да, заблокируй карту", "yes"),
-    ("set_transfer_limit", "да, подними лимит", "yes"),
-    ("contacts_update", "да, смени", "yes"),
-    ("set_transfer_limit", "да, заблокируй карту", "topic"),
+    ("block_card", "yes, block the card", "yes"),
+    ("set_transfer_limit", "yes, change the limit", "yes"),
+    ("contacts_update", "yes, change it", "yes"),
+    ("set_transfer_limit", "yes, block the card", "topic"),
+    # The card may raise the limit, or change the phone.
+    ("set_transfer_limit", "ok, yes, lower the limit", "topic"),
+    ("contacts_update", "yes, and change my email", "topic"),
 ])
 def test_yes_may_name_only_the_cards_own_command(action: str, message: str, answer: str) -> None:
-    """«Да, заблокируй карту» confirms a block card, not a card of another action."""
+    """The answer "yes, block the card" confirms a block card, not a card of another action."""
     assert classify_answer(message, action=action) == answer

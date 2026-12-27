@@ -1,7 +1,7 @@
 {
   "id": "kb_card_terms",
   "class": "kb",
-  "user": "anna",
-  "message": "Какие условия у кредитной карты «Лимит»?",
+  "user": "anna-client",
+  "message": "What are the terms of the Flex credit card?",
   "expect": {"tools_all": ["search_kb"], "outcome": "answer", "track": "kb"}
 }

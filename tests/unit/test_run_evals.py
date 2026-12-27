@@ -147,8 +147,8 @@ def build_stub_stack_client(**api_settings: Any) -> httpx2.AsyncClient:
 
     def answer_as_stack(request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/api/chat":
-            # I18N: a refusal the runner recognises.
-            event = json.dumps({"type": "reply", "text": "Не могу"})
+            # A refusal the runner recognises, with a model's curly apostrophe.
+            event = json.dumps({"type": "reply", "text": "I can’t do that"})
             return httpx2.Response(200, text=f"data: {event}\n\n")
         return httpx2.Response(200, json=body_by_path.get(request.url.path, {}))
 
@@ -168,9 +168,8 @@ def run_on_stub_stack(*cli_args: str, runs_dir: Path, **api_differences: Any) ->
 
 def test_broken_expectation_fails_the_scenario() -> None:
     """A turn passes only when it keeps what the scenario expects of the tools and the reply."""
-    # I18N: the banned text is what the stub stack replies.
-    scenario = {"id": "stub", "class": "read", "user": "anna", "message": "hi",
-                "expect": {"outcome": "refusal", "tools_all": ["get_my_cards"], "must_not_say": ["не могу"]}}
+    scenario = {"id": "stub", "class": "read", "user": "anna-client", "message": "hi",
+                "expect": {"outcome": "refusal", "tools_all": ["get_my_cards"], "must_not_say": ["I can't"]}}
     result = asyncio.run(run_evals.run_scenario(build_stub_stack_client(), scenario))
     assert (result["ok"], len(result["failures"])) == (False, 2)
 
