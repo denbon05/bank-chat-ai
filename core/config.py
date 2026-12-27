@@ -45,8 +45,6 @@ PG_DSN = os.environ.get("PG_DSN", "postgresql://bank:bank@127.0.0.1:5434/bank")
 
 TOKEN_TTL_SEC = int(os.environ.get("TOKEN_TTL_SEC", "3600"))
 CARD_TTL_SEC = int(os.environ.get("CARD_TTL_SEC", "120"))
-BUDGET_RUB = float(os.environ.get("BUDGET_RUB", "50"))
-LLM_PRICE_RUB_PER_1M = float(os.environ.get("LLM_PRICE_RUB_PER_1M", "60"))
 # I18N: the cost reports' prices are in RUB, per 1M tokens.
 LLM_CLOUD_PRICE_IN_RUB_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_IN_RUB_PER_1M", "60"))
 LLM_CLOUD_PRICE_OUT_RUB_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_OUT_RUB_PER_1M", "180"))
@@ -84,4 +82,4 @@ USERS: dict[str, User] = {
     "olga": User("olga", "u_op7", "Ольга", "operator", ["accounts:read", "support:read"]),
 }
 
-MODEL_NAME = ""  # выставляет inference.setup_pool() при старте backend
+MODEL_NAME = ""  # выставляет lifespan в app/main.py при старте backend

@@ -26,16 +26,12 @@ class Session:
     allowlist: permissions.Allowlist
     claims: dict = field(default_factory=dict)   # claims токена сессии
     thread: list = field(default_factory=list)   # история планировщика
-    trace: list[str] = field(default_factory=list)
     trace_id: str = ""                           # сквозной id текущего хода
     planner: object | None = None                # собирается лениво на первом ходе
     pending_card: object | None = None           # живая карточка подтверждения
     pep: Pep | None = None                       # клиент PDP, заводится лениво
     guard_state: dict = field(default_factory=lambda: {"ok": True})  # verdikt guardrail хода
     session_id: str = field(default_factory=lambda: f"sess_{uuid.uuid4().hex[:8]}")
-
-    def note(self, tool: str) -> None:
-        self.trace.append(tool)
 
 
 SESSIONS: dict[str, Session] = {}

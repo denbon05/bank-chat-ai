@@ -21,16 +21,14 @@ from fastapi.responses import StreamingResponse
 from app import orchestrator, permissions, sessions
 from core import config
 from core.logging import get_logger
-from inference import forget_turn_provider
+from inference import forget_turn_provider, setup_model_providers
 
 logger = get_logger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from inference import setup_pool
-
-    providers = setup_pool()  # пул провайдеров из .env (порядок LLM_PROVIDER_ORDER)
+    providers = setup_model_providers()  # пул провайдеров из .env (порядок LLM_PROVIDER_ORDER)
     config.MODEL_NAME = providers[0].model  # модель по умолчанию для сборки агентов
     yield
 

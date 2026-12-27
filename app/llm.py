@@ -98,10 +98,10 @@ async def run_logged(agent, task, *, trace_id: str = ""):
     import time
 
     from core import db
-    from inference import run, version_of
+    from inference import get_model_version, run
 
     t0 = time.perf_counter()
-    result, provider = await run(agent, task, trace_id=trace_id, agent_id=agent.name)
+    result, provider = await run(agent, task, trace_id=trace_id)
     latency_ms = int((time.perf_counter() - t0) * 1000)
 
     usage = result.context_wrapper.usage
@@ -112,7 +112,7 @@ async def run_logged(agent, task, *, trace_id: str = ""):
         " values (%s, %s, %s, %s, %s, %s, %s, %s)",
         (
             trace_id or None, f"{provider.name}:{agent.name}", provider.model,
-            provider.name, version_of(provider),
+            provider.name, get_model_version(provider),
             usage.input_tokens or 0, usage.output_tokens or 0, latency_ms,
         ),
     )

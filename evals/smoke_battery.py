@@ -22,9 +22,9 @@ SMOKE_SET = {"read_balance", "action_block_card", "refuse_foreign"}
 
 
 async def main_async() -> int:
-    from inference import setup_pool
+    from inference import setup_model_providers
 
-    setup_pool()
+    setup_model_providers()
     scenarios = [s for s in load_scenarios() if s["id"] in SMOKE_SET]
     failed = 0
     async with rl.client() as c:

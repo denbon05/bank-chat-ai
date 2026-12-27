@@ -25,7 +25,7 @@ class Tokens:
         self._tokens: dict[str, str] = {}
         self._claims: dict[str, dict] = {}
 
-    async def claims(self, resource_key: str = "crm") -> dict:
+    async def claims(self, resource_key: str) -> dict:
         """Claims токена сессии — из них собран allowlist."""
         if resource_key not in self._claims:
             await self.get(resource_key)

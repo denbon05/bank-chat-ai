@@ -12,8 +12,6 @@
 """
 from __future__ import annotations
 
-import time
-
 import httpx2 as httpx
 import jwt
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
@@ -29,14 +27,12 @@ class JwkCache:
     def __init__(self, jwks_url: str) -> None:
         self.jwks_url = jwks_url
         self._keys: dict[str, dict] = {}
-        self._fetched_at = 0.0
 
     async def _fetch(self) -> None:
         async with httpx.AsyncClient(trust_env=False, timeout=10) as client:
             r = await client.get(self.jwks_url)
             r.raise_for_status()
         self._keys = {k["kid"]: k for k in r.json()["keys"] if k.get("use", "sig") == "sig"}
-        self._fetched_at = time.monotonic()
 
     async def get(self, kid: str | None) -> dict:
         if not self._keys or (kid and kid not in self._keys):

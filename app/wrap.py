@@ -75,7 +75,6 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
                  "detail": "операция недоступна этому пользователю; предложи оператора, если нужно"},
                 ensure_ascii=False,
             )
-        session.note(name)
         try:
             result = await session.pool.call(session.pool.resource_of(name), name, args)
         except MCPError as e:

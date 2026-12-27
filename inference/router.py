@@ -219,8 +219,3 @@ async def choose_track_in_mode(message: str, *, mode: str) -> Track:
     if mode == "prompt":
         return await choose_track_with_model(message)
     raise ValueError(f"ROUTING_MODE={mode!r} chooses no track, expected rule or prompt")
-
-
-# POST-QA: drop the old names; Hexlet's smoke tests and the eval runner import them.
-classify = choose_track_by_rules
-classify_with_model = choose_track_with_model

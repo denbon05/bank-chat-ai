@@ -108,8 +108,3 @@ def build_client_notice(mode: str, track: str = "") -> str:
     if mode == Mode.CLOUD_ONLY and track != Track.COMPLEX:
         return CLOUD_ONLY_NOTICE
     return ""
-
-
-# POST-QA: drop the old names; Hexlet's smoke tests import them.
-check = find_degradation_mode
-notice_for = build_client_notice
