@@ -29,6 +29,7 @@ CARDS_CALL = {"tool": "get_my_cards", "args": None}
     # Arguments are expected of a tool that wasn't called at all.
     ({"args_by_tool": {"prepare_block_card": {"mask": "4417"}}}, [CARDS_CALL], 1),
     ({"must_not_call": ["get_my_cards", "search_kb"]}, [CARDS_CALL], 1),
+    ({"must_say": ["Blocked", "8902"]}, [], 1),
     ({"must_not_say": ["Blocked", "8902"]}, [], 1),
     ({}, [BLOCK_CALL], 0),
 ])

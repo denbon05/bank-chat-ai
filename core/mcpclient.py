@@ -99,6 +99,9 @@ class McpPool:
             text = first.text
         else:
             raise TypeError(f"{tool_name} returned {type(first).__name__}, expected text")
+        if result.is_error:
+            # The tool failed, for one on arguments that don't fit its schema: the text says why.
+            return {"error": "tool_failed", "detail": text}
         try:
             return json.loads(text)
         except (TypeError, ValueError):

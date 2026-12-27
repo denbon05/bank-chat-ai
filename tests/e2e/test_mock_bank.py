@@ -52,6 +52,29 @@ def test_transactions_are_filtered_by_dollars() -> None:
     assert [transaction["amount"] for transaction in found["transactions"]] == ["$5.90"]
 
 
+def test_search_finds_a_transfer_by_its_recipient() -> None:
+    """John's name stands in the description, not where a purchase has its shop."""
+    found = call_tool(login=ANNA.login, resource_key="transactions", tool_name="find_transactions",
+                      arguments={"merchant": "John"})
+    assert [transaction["amount"] for transaction in found["transactions"]] == ["$200.00"]
+
+
+def test_search_sums_the_matches() -> None:
+    """The model reads the total instead of adding the amounts up."""
+    found = call_tool(login=ANNA.login, resource_key="transactions", tool_name="find_transactions",
+                      arguments={"period": "2026-09", "category": "Groceries"})
+    assert [transaction["amount"] for transaction in found["transactions"]] == ["$87.50", "$62.35"]
+    assert (found["total_spent"], found["total_received"], found["count"]) == ("$149.85", "$0.00", 2)
+
+
+def test_call_with_wrong_arguments_is_an_error() -> None:
+    """The model gets the reason and can correct its call."""
+    result = call_tool(login=ANNA.login, resource_key="transactions", tool_name="find_transactions",
+                       arguments={"period": 9})
+    assert result["error"] == "tool_failed"
+    assert "period" in result["detail"]
+
+
 @pytest.mark.parametrize(("login", "resource_key", "tool_name", "arguments"), [
     (ANNA.login, "accounts", "get_my_overview", {}),
     (ANNA.login, "accounts", "get_card_limits", {"mask": "4417"}),

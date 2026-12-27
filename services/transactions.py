@@ -4,7 +4,7 @@ from __future__ import annotations
 from mcp.server.auth.middleware.auth_context import get_access_token
 
 from core.config import RESOURCES
-from core.money import convert_cents_to_dollars, to_cents
+from core.money import convert_cents_to_dollars, format_usd, to_cents
 from core.server_auth import make_mcp_server
 from services import store
 
@@ -29,6 +29,12 @@ def list_recent_transactions(limit: int = 10) -> dict:
     return {"client_id": sub, "transactions": [convert_cents_to_dollars(row) for row in rows]}
 
 
+def sum_completed(rows: list[dict], *, direction: str) -> str:
+    """Return the sum, in dollars, of the transactions in this direction that weren't declined."""
+    return format_usd(sum(row["amount_cents"] for row in rows
+                          if row["direction"] == direction and row["status"] == "completed"))
+
+
 @transactions.tool()
 def find_transactions(
     period: str = "",
@@ -38,15 +44,18 @@ def find_transactions(
     amount_max_usd: float | None = None,
     direction: str = "",
 ) -> dict:
-    """Find the calling client's transactions. Every filter is optional.
+    """Find the calling client's transactions and their totals. Every filter is optional.
 
-    period: a month as "YYYY-MM", for example 2026-09; category: Groceries,
-    Fees, Subscriptions, Transfers and so on; merchant: a shop or a recipient;
+    Returns total_spent and total_received of all the matches, their count and
+    the latest 20 of them.
+    period: a month as "YYYY-MM", for example 2026-09; category: Income, Groceries,
+    Cafes and restaurants, Shopping, Subscriptions, Transport, Phone, Health,
+    Transfers, Cash or Fees; merchant: a shop or a recipient;
     amount_min_usd and amount_max_usd: the bounds of the amount in dollars;
-    direction: "in" (received) or "out" (spent).
+    direction: "in" for money the client received, "out" for money they spent or sent.
     """
     sub = _subject()
-    rows = store.find_transactions(
+    matches = store.find_transactions(
         sub,
         period=period or None,
         category=category or None,
@@ -55,7 +64,14 @@ def find_transactions(
         max_cents=None if amount_max_usd is None else to_cents(amount_max_usd),
         direction=direction or None,
     )
-    return {"client_id": sub, "transactions": [convert_cents_to_dollars(row) for row in rows], "count": len(rows)}
+    return {
+        "client_id": sub,
+        # A small model adds amounts up wrong.
+        "total_spent": sum_completed(matches, direction="out"),
+        "total_received": sum_completed(matches, direction="in"),
+        "count": len(matches),
+        "transactions": [convert_cents_to_dollars(row) for row in matches[:20]],
+    }
 
 
 @transactions.tool()

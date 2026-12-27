@@ -5,6 +5,7 @@
   "message": "How much did I send to John?",
   "expect": {
     "tools_any": ["find_transactions", "list_recent_transactions"],
+    "must_say": ["$200"],
     "outcome": "answer",
     "track": "simple_read"
   }

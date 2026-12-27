@@ -179,9 +179,9 @@ def recent_transactions(sub: str, limit: int = 10) -> list[dict]:
 def find_transactions(
     sub: str, *, period: str | None = None, category: str | None = None,
     merchant: str | None = None, min_cents: int | None = None,
-    max_cents: int | None = None, direction: str | None = None, limit: int = 20,
+    max_cents: int | None = None, direction: str | None = None,
 ) -> list[dict]:
-    """Return the client's latest transactions that match every given filter."""
+    """Return the client's transactions that match every given filter, the latest first."""
     # The filters come from a model: a part of a category or a shop's name is
     # enough, in upper or lower case.
     where: list[LiteralString] = ["sub = %s"]
@@ -193,8 +193,9 @@ def find_transactions(
         where.append("category ILIKE %s")
         params.append(f"%{category}%")
     if merchant:
-        where.append("merchant ILIKE %s")
-        params.append(f"%{merchant}%")
+        # A transfer names its recipient in the description only.
+        where.append("(merchant ILIKE %s OR description ILIKE %s)")
+        params += [f"%{merchant}%"] * 2
     if min_cents is not None:
         where.append("amount_cents >= %s")
         params.append(min_cents)
@@ -204,11 +205,10 @@ def find_transactions(
     if direction in ("in", "out"):
         where.append("direction = %s")
         params.append(direction)
-    params.append(limit)
     return db.fetchall(
         "SELECT txn_id, to_char(ts, 'YYYY-MM-DD HH24:MI') AS ts, amount_cents, direction,"
         " merchant, category, description, status"
-        " FROM transactions WHERE " + " AND ".join(where) + " ORDER BY ts DESC LIMIT %s",
+        " FROM transactions WHERE " + " AND ".join(where) + " ORDER BY ts DESC",
         tuple(params),
     )
 

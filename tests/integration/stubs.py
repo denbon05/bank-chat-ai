@@ -1,5 +1,6 @@
 """Stand-ins for the servers the integration tests don't start: the action server, the PDP, a model."""
 import httpx2
+from mcp.types import Tool
 from openai import AsyncOpenAI
 
 from app.cards import Card
@@ -13,19 +14,24 @@ from inference.providers import Provider
 
 ANNA = config.USERS["anna-client"]
 ALLOWED = Decision(allowed=True)
+CARD_BLOCKED = {"outcome": "executed", "before": "active", "after": "blocked"}
+FIND_TRANSACTIONS = Tool(name="find_transactions", input_schema={
+    "type": "object", "properties": {"period": {"type": "string", "default": ""}}})
 
 
 class StubMcpPool(McpPool):
-    """An action server that blocks a card on every call and remembers the calls."""
+    """Servers that give one answer to every call, a blocked card by default, and remember the calls."""
 
-    def __init__(self) -> None:
+    def __init__(self, answer: dict = CARD_BLOCKED) -> None:
         super().__init__(Tokens(ANNA.login), resource_keys=())
+        self._tools["find_transactions"] = ("transactions", FIND_TRANSACTIONS)
+        self.answer = answer
         self.called_tool_names: list[str] = []
 
     async def call(self, resource_key: str, tool_name: str, args: dict | None = None) -> dict:
-        """Return what the action server answers after it blocked the card."""
+        """Return the answer."""
         self.called_tool_names.append(tool_name)
-        return {"outcome": "executed", "before": "active", "after": "blocked"}
+        return self.answer
 
 
 class StubPep(Pep):
