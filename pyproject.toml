@@ -28,6 +28,7 @@ dev = [
     "basedpyright",
     "pytest",
     "ruff",
+    "testcontainers[postgres]",
 ]
 
 [tool.uv]

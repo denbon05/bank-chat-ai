@@ -1,10 +1,20 @@
-"""The model's track, and what decides when the model gives none."""
+"""The rules' track, the model's track, and what decides when the model gives none."""
 import asyncio
 
 import pytest
 
+from evals.routing_check import load_routing_cases
 from inference import router
 from inference.guided import AnswerCutOffError
+
+
+# Without the held-out phrases: the rules may miss them, which evals/routing_check.py measures.
+@pytest.mark.parametrize(("message", "track"), [
+    (case.text, case.track) for case in load_routing_cases() if not case.is_held_out
+])
+def test_rules_know_the_seen_phrases(message: str, track: router.Track) -> None:
+    """The rules give each phrase they were written for its labelled track."""
+    assert router.choose_track_by_rules(message) == track
 
 
 @pytest.mark.parametrize(("model_answer", "track"), [

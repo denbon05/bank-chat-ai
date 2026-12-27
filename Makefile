@@ -19,6 +19,10 @@ help:
 	@echo "make snapshot   - пересчитать векторы базы знаний (сервер эмбеддингов из EMBED_*)"
 	@echo "make lint       - ruff по всему коду"
 	@echo "make typecheck  - basedpyright по всему коду"
+	@echo "make test       - test-unit и test-integration"
+	@echo "make test-unit  - юнит-тесты: ни базы, ни сервисов, ни .env"
+	@echo "make test-integration - тесты со своим Postgres, нужен Docker"
+	@echo "make e2e        - сквозные тесты на поднятом стеке, без модели"
 	@echo "make smoke      - проверки по шагам; G=N - одна группа:"
 	@echo "                  0-5 контур, 6 провайдеры, 7 батарея, 8 guided decoding, 9 выпуск,"
 	@echo "                  10 малые модели, 11 гибрид и деградация, 12 экономика, 13 датасет"
@@ -42,7 +46,17 @@ install:
 
 setup: install migrate seed
 
-test: smoke
+test: test-unit test-integration
+
+test-unit:
+	uv run pytest tests/unit
+
+test-integration:
+	uv run pytest tests/integration
+
+# The tests start no service themselves and reset the demo data.
+e2e:
+	uv run pytest tests/e2e
 
 infra:
 	docker compose -p bank-chat-ai up -d

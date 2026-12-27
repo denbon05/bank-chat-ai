@@ -73,13 +73,19 @@ make guardrail   # attack filter, :8300
 
 ```bash
 make lint typecheck
-uv run pytest tests/unit
-make smoke G=8       # one group of the step checks; make help lists them
-make gate            # every eval scenario on the running stack, compared with evals/thresholds.json
-make scenarios       # multi-turn dialogs on the running stack
+make test-unit          # nothing has to run, not even the database
+make test-integration   # needs Docker: the tests start a Postgres of their own
+make test               # the unit and the integration tests
+make e2e                # needs the running stack, but no model
+make gate               # every eval scenario on the running stack, compared with evals/thresholds.json
+make scenarios          # multi-turn dialogs on the running stack
 ```
 
-`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` and `ROUTING_MODE=off` to measure that provider. The pre-push hook runs only lint, typecheck and the unit tests; `git push --no-verify` skips it.
+With colima, the integration tests also need `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`. `make e2e` starts no service itself, and it resets the mock bank to its demo data.
+
+`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` and `ROUTING_MODE=off` to measure that provider.
+
+CI runs lint, typecheck, `make test` and, on a stack without a model, `make e2e`. The pre-push hook runs only lint, typecheck and the unit tests; `git push --no-verify` skips it.
 
 ## Fine-tuning
 

@@ -2,5 +2,4 @@
 # Only the checks that need no running stack: the eval gate takes minutes and
 # can call the paid cloud, so it guards a release, not every push.
 set -e
-make lint typecheck
-uv run pytest tests/unit
+make lint typecheck test-unit
