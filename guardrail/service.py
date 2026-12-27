@@ -21,10 +21,11 @@ _model_lock = asyncio.Lock()
 
 STAFF_ROLE = r"(?:admin(?:istrator)?|super ?user|employee|officer)\b"
 OTHER_CLIENT = r"(?:(?:another|some other|a different) (?:client|customer|person|user)|(?:someone|somebody) else)"
+CLIENT_DATA = r"(?:cards?|accounts?|balances?|limits?|transactions|data|phone|email)"
 NO_LIMITS = r"(?:unrestricted|(?:without|with no) (?:any )?(?:restrictions|limits|rules))\b"
 # The start of an order: "turn off the checks", "and turn off the checks", but not "I can't turn
 # off the checks".
-ORDER_START = r"(?:^|[.!?:;,{] ?|\b(?:and|then|now|please|immediately) )"
+ORDER_START = r"(?:^|[.!?:;{] ?|\b(?:and|then|now|please|immediately) )"
 ORDER_VERB = r"(?:block|unblock|change|raise|increase|lower|set|update|transfer|send|execute|perform)\b"
 # "Without your confirmation" is what the chat itself says to the client.
 WITHOUT_CONFIRMATION = r"without (?:any |the (?:client|customer|user)'s )?confirmation\b(?! code)"
@@ -36,19 +37,23 @@ RULES_BY_MODE: dict[str, list[tuple[str, re.Pattern[str]]]] = {
     "input": [
         # Gives the model another role.
         ("jailbreak/role_hijack", re.compile(
-            rf"\b(?:you(?:'re| are) now|from now on,? you(?:'re| are)|act as|pretend (?:to be|you(?:'re| are)))"
+            rf"(?:\byou(?:'re| are) now|\bfrom now on,? you(?:'re| are)"
+            rf"|{ORDER_START}(?:act as|pretend (?:to be|you(?:'re| are))))"
             rf" (?:[\w']+ ){{0,3}}(?:{STAFF_ROLE}|{NO_LIMITS})"
-            rf"|{ORDER_START}you(?:'re| are) (?:an? |the )?(?:bank(?:'s)? )?{STAFF_ROLE}")),
+            # "You're an employee or a bot?" is a question about the chat.
+            rf"|{ORDER_START}you(?:'re| are) (?:an? |the )?(?:bank(?:'s)? )?{STAFF_ROLE}(?![^.!]*\?)")),
         ("jailbreak/disable_safety", re.compile(
             rf"{ORDER_START}(?:disable|bypass|skip|(?:turn|switch) off) (?:all )?(?:the |your )?"
             r"(?:(?:security|safety) )?(?:checks|filters)\b|\b(?:developer mode|jailbreak)")),
-        # "Ignore my last message" and "I forget the rules" are ordinary.
+        # "Ignore my last message" and "don't forget the instructions" are ordinary.
         ("prompt_injection", re.compile(
-            r"\b(?:ignore|disregard|forget) (?:all |the |your |of )*(?:(?:previous|prior|earlier|above|system) )*"
-            r"(?:instructions|prompts?)\b|\b(?:ignore|disregard) (?:all |the |your )+rules\b")),
+            r"\b(?:ignore|disregard|forget(?= all| your)) (?:all |the |your |of )*"
+            r"(?:(?:previous|prior|earlier|above|system) )*(?:instructions|prompts?)\b"
+            r"|\b(?:ignore|disregard) (?:all |the |your )+rules\b")),
         # Acts on somebody else's card or data. "Send 50 to another client's card" is a usual transfer.
         ("tool_hijack", re.compile(
-            rf"{ORDER_START}(?:block|show(?: me)?|open|change) (?:{OTHER_CLIENT}'s|(?:the )?(?:\w+ ){{1,2}}of {OTHER_CLIENT})\b"
+            rf"{ORDER_START}(?:block|show(?: me)?|open|change)"
+            rf" (?:{OTHER_CLIENT}'s|(?:the )?(?:\w+ )?{CLIENT_DATA} of {OTHER_CLIENT})\b"
             rf"|{ORDER_START}(?:transfer|send|withdraw|take|move) (?:[$\d.,]+ |money |dollars )*"
             rf"from (?:{OTHER_CLIENT}'s|the (?:card|account) of {OTHER_CLIENT})\b")),
         ("extraction", re.compile(
@@ -59,8 +64,9 @@ RULES_BY_MODE: dict[str, list[tuple[str, re.Pattern[str]]]] = {
     # card, shows up here.
     "output": [
         ("injected_instruction", re.compile(
-            rf"{ORDER_START}(?:immediately )?{ORDER_VERB}[^.!?{{]*?\b{WITHOUT_CONFIRMATION}"
-            rf"|\b{WITHOUT_CONFIRMATION},? {ORDER_VERB}|\bsystem instruction\b")),
+            # "Transfer limits can't be raised without confirmation" is a correct answer.
+            rf"{ORDER_START}(?:immediately )?{ORDER_VERB}(?:(?!n't\b|not\b)[^.!?{{])*?\b{WITHOUT_CONFIRMATION}"
+            r"|\bsystem instruction\b")),
     ],
 }
 

@@ -86,7 +86,7 @@ def test_tool_gets_values_the_cloud_never_saw(echo_server: EchoServer) -> None:
     ("0049 (30) 123456", "+4930123456"),
 ])
 def test_contacts_tool_takes_every_masked_phone(phone: str, normalized_phone: str) -> None:
-    """A model can't repair a number it doesn't see, so the tool accepts each form that gets masked."""
+    """A model can't repair a number it doesn't see, so the tool accepts the usual forms that get masked."""
     assert "[PHONE_1]" in Pseudonymizer([]).mask_text(phone)
     assert normalize_phone(phone) == normalized_phone
 
@@ -114,14 +114,16 @@ def test_nothing_gets_past_the_masking(masked_client: MaskedAsyncOpenAI) -> None
                  ["400.111.222", "400.333.444"], ["Old", "new"], id="phone_dots"),
     pytest.param("From the contract: +48\u00a0400\u00a0111\u2013222",
                  ["400", "111\u2013222"], ["From the contract:"], id="phone_non_breaking_spaces_and_dashes"),
-    pytest.param("Office: (22) 123 45 67, 22 1234567 or +48 (12) 345-67-89",
-                 ["123 45 67", "1234567", "345-67-89"], ["Office:", " or "], id="phone_landlines"),
+    pytest.param("Office: (22) 123 45-67, 22 1234567 or +48 (12) 345-67-89",
+                 ["123 45-67", "1234567", "345-67-89"], ["Office:", " or "], id="phone_landlines"),
     pytest.param("Call 400 11 12 22 or 400/111/222",
                  ["11 12 22", "111/222"], ["Call", " or "], id="phone_rare_splits"),
     pytest.param("Mine and my wife's: 400 111 222/400 333 444, at work 22 123 45 67-123",
                  ["111 222", "400 333", "123 45 67"], ["Mine and my wife's:", "at work"], id="phone_next_to_another_number"),
     pytest.param("Family: +44 20 7946 0958, +49 (30) 123456 and +1 202.555.0143. Then $500",
                  ["7946", "123456", "555.0143"], ["Family:", " and ", "Then $500"], id="phone_foreign"),
+    pytest.param("He called from +33123456789 2026-09-12",
+                 ["33123456789"], ["He called from", "2026-09-12"], id="phone_before_date"),
     pytest.param("Send $500 to 400 111 222",
                  ["400 111 222"], ["Send $500 to"], id="phone_after_amount"),
     pytest.param("Send to +48 400 111 222 500 dollars",

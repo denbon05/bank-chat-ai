@@ -51,23 +51,24 @@ CARD_NUMBER = re.compile(rf"\b\d{{4}}({GROUP_SEPARATOR}?)\d{{4}}\1\d{{4}}\1\d{{4
 # Long dashes come from documents too. A dot counts only between two digits: elsewhere it ends a
 # sentence.
 PHONE_SEPARATOR = r"(?:[ \u00a0()/\-\u2010-\u2014]|(?<=\d)\.(?=\d))"
-DATE = r"(?:\d{4}-\d\d-\d\d|\d\d?[./]\d\d?[./]\d\d(?:\d\d)?)(?![./]?\d)"
+DATE = r"(?:\d{4}-\d\d-\d\d|[0-3]?\d[./][0-3]?\d[./](?:20)?\d\d)(?![./]?\d)"
 # With a country code any split is a phone: +44 20 7946 0958, 0049 30 123456, +1 202.555.0143.
-# A Polish number has nine digits after the code: a longer one would take the amount that
-# follows. In "+7200.00 2026-09-01" the plus is the sign of an amount.
+# A Polish number has nine digits after the code, another one ends before a date: a longer match
+# would take the amount that follows, or "+7200.00 2026-09-01".
 PHONE_WITH_COUNTRY_CODE = re.compile(
-    rf"(?:\+|(?<![\w.,])00){PHONE_SEPARATOR}*(?!\d+(?:\.\d+)?{PHONE_SEPARATOR}+{DATE})"
-    rf"(?:48(?:{PHONE_SEPARATOR}*\d){{9}}|(?!48)[1-9](?:{PHONE_SEPARATOR}*\d){{7,14}})(?!\d)"
+    rf"(?:\+|(?<![\w.,])00){PHONE_SEPARATOR}*(?:48(?:{PHONE_SEPARATOR}*\d){{9}}"
+    rf"|(?!48)[1-9](?:(?:(?![ \u00a0]{PHONE_SEPARATOR}*{DATE}){PHONE_SEPARATOR})*\d){{7,14}})(?!\d)"
 )
+LANDLINE_SEPARATOR = r"[ \u00a0()\-\u2010-\u2014]"
 # A Polish number without the plus, in the ways people split it. Two phones or an amount next to
-# the phone make a longer row of threes, masked as one. The other splits are strict: "200.00
-# 10.10.2026" and "25 000 2026" are amounts with a date.
+# the phone make a longer row of threes, masked as one. The other splits are strict, because
+# "200.00 10.10.2026", "25 000 1500" and "12 500 2026" are amounts and dates.
 POLISH_PHONE = re.compile(
     rf"(?<!\d)(?:48{PHONE_SEPARATOR}*)?(?:"
     rf"\d{{3}}(?:{PHONE_SEPARATOR}*\d{{3}}){{2,}}"  # 400 111 222
     rf"|\d{{3}}({PHONE_SEPARATOR})\d\d\1\d\d\1\d\d"  # 400 11 12 22
-    rf"|\d\d{PHONE_SEPARATOR}+(?!000)\d{{3}}({PHONE_SEPARATOR}?)\d\d\2\d\d"  # 22 123 45 67, (22) 1234567
-    rf"|\d\d{PHONE_SEPARATOR}+(?!000)\d{{3}}[ \u00a0](?!{DATE})\d{{4}}"  # 22 123 4567
+    rf"|\d\d{PHONE_SEPARATOR}+(?!000)\d{{3}}(?:"  # 22 123 45 67, (22) 123-4567, 22 1234567, 22.123.45.67
+    rf"(?!{LANDLINE_SEPARATOR}+20\d\d){LANDLINE_SEPARATOR}*\d\d{LANDLINE_SEPARATOR}*\d\d|\.\d\d\.\d\d)"
     r")(?!\d)"
 )
 # A name and an initial, as in the mock transactions: "transfer to John K.".

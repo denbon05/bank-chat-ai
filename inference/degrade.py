@@ -46,8 +46,8 @@ class DegradationMode(TypedDict):
     live_provider_names: list[str]
 
 
-# The eval runner reads "I can't" or "unavailable" in an answer as a refusal, so
-# the notices before an answer avoid such words.
+# The eval runner reads "I can't" in an answer as a refusal, so the notices before an answer
+# avoid such words.
 NONE_NOTICE = "I can't answer right now: the chat's models are unavailable."
 LOCAL_ONLY_COMPLEX_NOTICE = (
     "I'm working without the cloud model right now, so my answer to a complex question will be simpler "

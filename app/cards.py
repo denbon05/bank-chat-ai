@@ -25,7 +25,7 @@ COMMAND_WORDS_BY_ACTION = {
     "set_transfer_limit": {"change", "set", "update", "my", "the", "limit"},
     "contacts_update": {"change", "update", "them", "my", "the", "contact", "contacts", "details"},
 }
-# These agree only as the whole message: "correct the number" and "block the right card" ask for
+# These agree only as the whole message: "correct the limit" and "block the right card" ask for
 # another card.
 WHOLE_YES_ANSWERS = {"correct", "right", "yes correct", "yes right"}
 # These refuse wherever they stand. Whole words: "know" has "no" in it.
@@ -44,8 +44,9 @@ NO_FILLER_WORDS = {
 OPERATOR_PATTERN = re.compile(
     r"\b(?:operator|human|representative|manager|specialist|customer support|support (?:agent|team)"
     r"|(?:real|live) (?:person|agent|support)"
-    r"|(?:(?:talk|speak|chat) (?:to|with)|need|want|(?:get|give) me|(?:connect|transfer) me (?:to|with))"
-    r" (?:an? |your )?(?:person|agent|support))s?\b"
+    r"|(?:(?:talk|speak|chat) (?:to|with)|need|want|call|contact|(?:get|give) me"
+    r"|(?:connect|transfer|put) me (?:through )?(?:to|with))"
+    r" (?:(?:an? |the |your )?(?:agent|support)|(?:an? )?person))s?\b"
 )
 
 CANCELED_REPLY = "OK, canceled. Nothing has changed."

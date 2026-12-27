@@ -31,7 +31,7 @@ from app.cards import classify_answer
     ("cancel it and get me an operator", "operator"),
     ("I need a person", "operator"),
     ("I want to talk to customer support", "operator"),
-    ("transfer me to an agent", "operator"),
+    ("put me through to an agent", "operator"),
     ("I want to talk to someone at the shop first", "topic"),
     ("my phone doesn't support the app", "topic"),
     # A yes with anything else is no yes: another request, or thanks for the last answer.
