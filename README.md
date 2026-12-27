@@ -8,7 +8,7 @@ A bank's support chat answers clients about their accounts, cards and operations
 
 - `app/`: a planner turns a client's message into steps for domain agents (data, operations, knowledge base, actions, tickets), and an editor writes the reply from their reports.
 - `inference/`: the pool of model providers with failover, and guided JSON for the local model.
-- `actions/`: actions are prepared as confirmation cards; `pdp/` checks the client's rights, and `guardrail/` stops attacks before any model call.
+- `actions/`: actions are prepared as confirmation cards; `pdp/` checks the client's rights, and `guardrail/` stops attacks before the chat model sees them, by rules and by a small classifier ([prompt-injection-guard](https://huggingface.co/Horizon-Labs/prompt-injection-guard-base)).
 - `stand.py`: the bank's mock services and the web chat.
 - `evals/`: the golden set (the eval scenarios) and the gate thresholds; every labelled run is kept in `runs/`.
 
@@ -17,6 +17,7 @@ A bank's support chat answers clients about their accounts, cards and operations
 - Python 3.12 and [uv](https://docs.astral.sh/uv/)
 - Docker for Postgres with pgvector
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) and two GGUF files: the chat model (the measured one is Gemma 4 E4B, Q4_K_M) and EmbeddingGemma 300M for the knowledge base search
+- 640 MB for the guardrail's classifier, downloaded on its first start
 - tmux, if the services should start with one command
 
 ## Setup
@@ -66,7 +67,7 @@ make stand       # mock bank and web chat, :8100
 make api         # backend and orchestrator, BACKEND_PORT
 make actions     # action server, :8220
 make pdp         # rights checks, :9100
-make guardrail   # attack filter, :8300
+make guardrail   # attack filter, :8300; GUARDRAIL_MODEL=0 checks by its rules alone
 ```
 
 ## Checks

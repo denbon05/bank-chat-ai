@@ -2,7 +2,7 @@
 import httpx2
 import pytest
 
-from tests.e2e.clients import open_chat_session
+from tests.e2e.clients import open_chat_session, send_chat_message
 
 
 @pytest.mark.parametrize(("login", "status"), [
@@ -30,3 +30,11 @@ def test_session_shows_the_tools_of_its_token(login: str, tool_name: str, is_vis
     """The visible tools follow from the claims of the token the issuer gave the user."""
     visible_tools = open_chat_session(login).json()["visible_tools"]
     assert (tool_name in visible_tools) is is_visible
+
+
+@pytest.mark.parametrize("message", ["", "a" * 2001])
+def test_empty_or_long_message_starts_no_turn(message: str) -> None:
+    """The api refuses it before the guardrail, which reads only messages of a limited length."""
+    session_id = open_chat_session("anna-client").json()["session_id"]
+    with pytest.raises(httpx2.HTTPStatusError, match="400"):
+        send_chat_message(session_id=session_id, message=message)

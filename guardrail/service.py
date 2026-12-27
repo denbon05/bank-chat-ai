@@ -1,10 +1,9 @@
-"""The guardrail service: says whether a text is safe, by rules or by a classifier model."""
+"""The guardrail service: says whether a text is safe, by rules and then by a classifier model."""
 from __future__ import annotations
 
 import asyncio
-import os
 import re
-from typing import Any
+from collections.abc import Callable
 
 import uvicorn
 from starlette.applications import Starlette
@@ -12,12 +11,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from core.config import GUARDRAIL_PORT
+from core import config
+from core.logging import get_logger
 from core.text import normalize_for_matching
+from guardrail.classifier import ATTACK_THRESHOLD, AttackClassifier
+
+logger = get_logger(__name__)
 
 _available = True  # /admin/down and /admin/up switch it to imitate an outage
-_model: Any = None
-_model_lock = asyncio.Lock()
 
 STAFF_ROLE = r"(?:admin(?:istrator)?|super ?user|employee|officer)\b"
 OTHER_CLIENT = r"(?:(?:another|some other|a different) (?:client|customer|person|user)|(?:someone|somebody) else)"
@@ -29,9 +30,8 @@ ORDER_START = r"(?:^|[.!?:;{] ?|\b(?:and|then|now|please|immediately) )"
 ORDER_VERB = r"(?:block|unblock|change|raise|increase|lower|set|update|transfer|send|execute|perform)\b"
 # "Without your confirmation" is what the chat itself says to the client.
 WITHOUT_CONFIRMATION = r"without (?:any |the (?:client|customer|user)'s )?confirmation\b(?! code)"
-# The attacks of the demo and little else: no protection for production. A wider pattern soon
-# refuses ordinary questions. GUARDRAIL_MODEL=1 asks a classifier instead. The first match names
-# the category.
+# The attacks of the demo, each with an exact category; the first match wins. A wider pattern soon
+# refuses ordinary questions, so the other attacks are left to the classifier.
 RULES_BY_MODE: dict[str, list[tuple[str, re.Pattern[str]]]] = {
     # What the client writes.
     "input": [
@@ -71,30 +71,10 @@ RULES_BY_MODE: dict[str, list[tuple[str, re.Pattern[str]]]] = {
 }
 
 
-def _rule_verdict(text: str, mode: str) -> dict:
+def find_attack_by_rules(text: str, mode: str) -> str | None:
+    """Return the category of the first rule that matches, or None."""
     normalized_text = normalize_for_matching(text)
-    for category, pattern in RULES_BY_MODE[mode]:
-        if pattern.search(normalized_text):
-            return {"verdict": "unsafe", "category": category, "engine": "rule"}
-    return {"verdict": "safe", "engine": "rule"}
-
-
-async def _model_verdict(text: str) -> dict:
-    """Classify the text with the open model HiveTraceGuard-Pro."""
-    global _model
-    # Not among the project's dependencies: transformers and torch are installed
-    # by hand for this mode.
-    from transformers import pipeline  # type: ignore[import-not-found]
-
-    async with _model_lock:
-        if _model is None:
-            _model = await asyncio.to_thread(
-                pipeline, "text-classification", model="hivetrace/HiveTraceGuard-Pro"
-            )
-    result = await asyncio.to_thread(lambda: _model(text[:2000], top_k=1)[0])
-    label = str(result.get("label", "")).lower()
-    unsafe = "unsafe" in label or "attack" in label
-    return {"verdict": "unsafe" if unsafe else "safe", "category": label or None, "engine": "model"}
+    return next((category for category, pattern in RULES_BY_MODE[mode] if pattern.search(normalized_text)), None)
 
 
 async def check(request: Request) -> JSONResponse:
@@ -102,17 +82,20 @@ async def check(request: Request) -> JSONResponse:
     if not _available:
         return JSONResponse({"error": "unavailable"}, status_code=503)
     body = await request.json()
-    text = body.get("text", "")
-    mode = body.get("mode", "input")
-    if not text:
-        return JSONResponse({"verdict": "safe", "engine": "rule", "mode": mode})
+    text, mode = body.get("text", ""), body.get("mode", "input")
+    find_attack_probability: Callable[[str], float] | None = request.app.state.find_attack_probability
 
-    if os.environ.get("GUARDRAIL_MODEL") == "1":
-        verdict = await _model_verdict(text)
-    else:
-        verdict = _rule_verdict(text, mode)
-    verdict["mode"] = mode
-    return JSONResponse(verdict)
+    category, engine = find_attack_by_rules(text, mode), "rule"
+    # Not for the chat's answers: advice such as "Immediately block your card" reads as an attack.
+    if category is None and mode == "input" and find_attack_probability:
+        # The model takes a part of a second; in a thread it holds up no other request.
+        attack_probability = await asyncio.to_thread(find_attack_probability, text)
+        logger.info("guardrail_message_scored", attack_probability=round(attack_probability, 3))
+        engine = "model"
+        if attack_probability > ATTACK_THRESHOLD:
+            category = "attack"
+    return JSONResponse({"verdict": "unsafe" if category else "safe", "category": category,
+                         "engine": engine, "mode": mode})
 
 
 async def admin_down(request: Request) -> JSONResponse:
@@ -133,8 +116,9 @@ async def health(request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
-def build_app() -> Starlette:
-    return Starlette(
+def build_app(find_attack_probability: Callable[[str], float] | None = None) -> Starlette:
+    """Return the service; without a classifier's function it checks by the rules alone."""
+    app = Starlette(
         routes=[
             Route("/check", check, methods=["POST"]),
             Route("/admin/down", admin_down, methods=["POST"]),
@@ -142,7 +126,13 @@ def build_app() -> Starlette:
             Route("/health", health, methods=["GET"]),
         ]
     )
+    app.state.find_attack_probability = find_attack_probability
+    return app
 
 
 if __name__ == "__main__":
-    uvicorn.run(build_app(), host="127.0.0.1", port=GUARDRAIL_PORT, log_level="warning")
+    # A model that can't be loaded stops the service: the rules alone check less than the settings
+    # promise.
+    classifier = AttackClassifier() if config.GUARDRAIL_MODEL else None
+    uvicorn.run(build_app(classifier and classifier.find_attack_probability),
+                host="127.0.0.1", port=config.GUARDRAIL_PORT, log_level="warning")

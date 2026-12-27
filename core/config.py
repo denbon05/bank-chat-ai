@@ -34,6 +34,8 @@ PDP_PORT = int(os.environ.get("PDP_PORT", "9100"))
 PDP_URL = f"http://127.0.0.1:{PDP_PORT}"
 GUARDRAIL_PORT = int(os.environ.get("GUARDRAIL_PORT", "8300"))
 GUARDRAIL_URL = f"http://127.0.0.1:{GUARDRAIL_PORT}"
+# Whether the guardrail also asks a classifier model about the messages its rules let through.
+GUARDRAIL_MODEL = os.environ.get("GUARDRAIL_MODEL", "1") == "1"
 
 # DEBUG also logs message texts and tool results, personal data included.
 # The default is quiet: tests and scripts run the app's code in their own process.

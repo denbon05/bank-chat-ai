@@ -44,6 +44,8 @@ jobs:
       LLM_LOCAL_MODEL: none
       LLM_LOCAL_API_KEY: none
       ROUTING_MODE: "off"
+      # The rules alone: the classifier's 640 MB are too much to download on every run.
+      GUARDRAIL_MODEL: "0"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2

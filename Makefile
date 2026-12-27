@@ -107,7 +107,7 @@ pdp:
 	uv run python -m pdp.service
 
 guardrail:
-	uv run python -m guardrail.service
+	LOG_LEVEL=$(LOG_LEVEL) uv run python -m guardrail.service
 
 snapshot:
 	uv run python -m kb.build_snapshot

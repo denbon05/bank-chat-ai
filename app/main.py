@@ -16,6 +16,9 @@ from inference import describe_model_settings, forget_turn_provider, setup_model
 
 logger = get_logger(__name__)
 
+# The guardrail's classifier reads up to 8,192 tokens, and in a rare script a character takes four.
+MAX_MESSAGE_LENGTH = 2000
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -93,8 +96,8 @@ async def chat(request: Request) -> StreamingResponse:
     if session is None:
         raise HTTPException(status_code=404, detail="session not found, open a new one")
     message = str(body.get("message", "")).strip()
-    if not message:
-        raise HTTPException(status_code=400, detail="empty message")
+    if not 0 < len(message) <= MAX_MESSAGE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"a message has 1 to {MAX_MESSAGE_LENGTH} characters")
 
     queue: asyncio.Queue = asyncio.Queue()
 
