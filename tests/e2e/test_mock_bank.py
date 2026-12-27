@@ -1,4 +1,6 @@
 """The mock bank: its demo data, the token issuer and the MCP servers behind it."""
+import json
+
 import pytest
 
 from core import config
@@ -42,11 +44,30 @@ def test_token_opens_the_server_it_was_issued_for(resource_key: str, tool_names:
     assert set(list_tool_schemas(login=ANNA.login, resource_key=resource_key)) == tool_names
 
 
-def test_tools_take_and_return_dollars() -> None:
-    """A model filters by dollars and reads dollars, though the bank keeps cents."""
+def test_transactions_are_filtered_by_dollars() -> None:
+    """A model gives both bounds of the amount in dollars, though the bank keeps cents."""
+    # September has cheaper and dearer transactions than this one.
     found = call_tool(login=ANNA.login, resource_key="transactions", tool_name="find_transactions",
-                      arguments={"period": "2026-09", "amount_min_usd": 2.9, "amount_max_usd": 2.9})
-    assert [transaction["amount"] for transaction in found["transactions"]] == ["$2.90"]
+                      arguments={"period": "2026-09", "amount_min_usd": 5.9, "amount_max_usd": 5.9})
+    assert [transaction["amount"] for transaction in found["transactions"]] == ["$5.90"]
+
+
+@pytest.mark.parametrize(("login", "resource_key", "tool_name", "arguments"), [
+    (ANNA.login, "accounts", "get_my_overview", {}),
+    (ANNA.login, "accounts", "get_card_limits", {"mask": "4417"}),
+    ("olivia-operator", "accounts", "get_client_overview", {"client_id": ANNA.sub}),
+    (ANNA.login, "transactions", "list_recent_transactions", {}),
+    (ANNA.login, "transactions", "get_transaction", {"txn_id": "t_a02"}),
+    (ANNA.login, "transactions", "list_commission_rules", {}),
+])
+def test_model_reads_amounts_in_dollars(
+    login: str, resource_key: str, tool_name: str, arguments: dict
+) -> None:
+    """No tool shows the bank's cents to a model."""
+    result_json = json.dumps(call_tool(
+        login=login, resource_key=resource_key, tool_name=tool_name, arguments=arguments))
+    assert "$" in result_json
+    assert "_cents" not in result_json
 
 
 def test_kb_search_finds_the_article() -> None:

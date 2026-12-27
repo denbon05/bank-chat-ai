@@ -10,10 +10,11 @@ def to_cents(dollars: float) -> int:
 
 def format_usd(cents: int) -> str:
     """Return the amount as people read it: 300000 is $3,000.00."""
-    return f"${cents / 100:,.2f}"
+    sign = "-" if cents < 0 else ""
+    return f"{sign}${abs(cents) / 100:,.2f}"
 
 
-def show_dollars(record: dict) -> dict:
+def convert_cents_to_dollars(record: dict) -> dict:
     """Return the record with its cents as dollars: amount_cents=590 becomes amount="$5.90"."""
     # A small model that has to turn cents into dollars loses a zero one day.
     return {

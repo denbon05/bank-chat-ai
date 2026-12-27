@@ -137,7 +137,7 @@ def set_card_limit(
     with db.connect() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT c.card_id, c.mask, c.product, l." + column + " AS current_cents"
-            " FROM cards c LEFT JOIN card_limits l ON l.card_id = c.card_id"
+            " FROM cards c JOIN card_limits l ON l.card_id = c.card_id"
             " WHERE c.card_id = %s AND c.sub = %s",
             (card_id, sub),
         )
@@ -285,7 +285,7 @@ def admin_set_limit(sub: str, mask: str, period: str, amount_cents: int) -> dict
     row = db.fetchone(
         f"update card_limits l set {column} = %s from cards c"
         " where c.card_id = l.card_id and c.sub = %s and c.mask = %s"
-        " returning c.mask, l." + column + " as value",
+        " returning c.mask, l." + column,
         (amount_cents, sub, mask),
     )
     return row or {"error": "not_found"}

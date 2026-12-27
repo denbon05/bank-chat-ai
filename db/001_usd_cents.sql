@@ -16,3 +16,9 @@ alter table commission_rules
     drop column if exists amount_rub,
     drop column if exists amount,
     add column if not exists amount_cents bigint;
+-- The zeros were for the rows already there: a new row without its amount is an error.
+alter table card_limits
+    alter column daily_limit_cents drop default,
+    alter column monthly_limit_cents drop default;
+alter table transactions
+    alter column amount_cents drop default;

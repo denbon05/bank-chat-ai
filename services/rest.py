@@ -81,7 +81,7 @@ async def limits_set(request: Request) -> JSONResponse:
         sub=body.get("sub", ""),
         card_id=body.get("card_id", ""),
         period=body.get("period", ""),
-        amount_cents=body.get("amount_cents", 0),
+        amount_cents=int(body["amount_cents"]),
         idempotency_key=body.get("idempotency_key", ""),
     )
     return JSONResponse(result)

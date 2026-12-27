@@ -71,9 +71,9 @@ async def prepare_set_transfer_limit(sub: str, mask_raw: str, period_raw: str, a
     card = normalize_mask(mask_raw, cards)
     period = normalize_period(period_raw)
     amount_cents = convert_limit_to_cents(amount_usd)
-    current = (await _call("GET", f"/mock/limits?sub={sub}"))["limits"]
-    row = next((l for l in current if str(l["mask"]) == card["mask"]), None)
-    current_cents = row[f"{period}_limit_cents"] if row else 0
+    limits = (await _call("GET", f"/mock/limits?sub={sub}"))["limits"]
+    limits_by_mask = {card_limits["mask"]: card_limits for card_limits in limits}
+    current_cents = limits_by_mask[card["mask"]][f"{period}_limit_cents"]
     if current_cents == amount_cents:
         raise ActionError(
             "same_limit",
@@ -134,7 +134,8 @@ async def execute_action(sub: str, action: str, details_json: str, idempotency_k
         return await _call(
             "POST", "/mock/limits/set",
             {"sub": sub, "card_id": details.get("card_id", ""),
-             "period": details.get("period", ""), "amount_cents": details.get("amount_cents", 0),
+             # A default would turn a missing amount into a limit of zero.
+             "period": details.get("period", ""), "amount_cents": details["amount_cents"],
              "idempotency_key": idempotency_key},
         )
     if action == "contacts_update":

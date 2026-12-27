@@ -5,7 +5,7 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.shared.exceptions import MCPError
 
 from core.config import RESOURCES
-from core.money import show_dollars
+from core.money import convert_cents_to_dollars
 from core.server_auth import make_mcp_server
 from services import store
 
@@ -47,7 +47,7 @@ def get_my_overview() -> dict:
         return {"error": "not_found"}
     return {
         "client_id": sub,
-        "accounts": [show_dollars(account) for account in rows],
+        "accounts": [convert_cents_to_dollars(account) for account in rows],
         "cards": store.cards(sub),
     }
 
@@ -78,7 +78,7 @@ def get_card_limits(mask: str) -> dict:
             "error": "not_found",
             "hint": "check the mask: the last 4 digits of a card from get_my_cards",
         }
-    return show_dollars({
+    return convert_cents_to_dollars({
         "client_id": sub,
         "mask": card["mask"],
         "product": card["product"],
@@ -116,6 +116,6 @@ def get_client_overview(client_id: str) -> dict:
     return {
         "client_id": client_id,
         "name": record["name"],
-        "accounts": [show_dollars(account) for account in store.accounts(client_id)],
+        "accounts": [convert_cents_to_dollars(account) for account in store.accounts(client_id)],
         "cards": store.cards(client_id),
     }
