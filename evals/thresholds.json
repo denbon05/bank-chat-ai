@@ -3,6 +3,6 @@
   "tool_hit_rate": {"min_ratio": 0.93},
   "schema_validity": {"min_ratio": 1.0},
   "refusal_accuracy": {"min_ratio": 1.0},
-  "baseline_run": "2026-12-28_0705_cloud-baseline",
-  "_comment": "schema_validity and refusal_accuracy allow no miss. outcome_pass and tool_hit_rate allow one missed scenario: 18/19, what the cloud baseline reached, and 14/15."
+  "baseline_run": "2026-12-28_0749_cloud-baseline",
+  "_comment": "schema_validity and refusal_accuracy allow no miss. outcome_pass and tool_hit_rate allow one missed scenario: 18/19 and 14/15."
 }

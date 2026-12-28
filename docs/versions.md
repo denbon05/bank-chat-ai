@@ -29,7 +29,7 @@ v0.6 runs the same model and settings as v0.5. Its run in `ok` mode took 230.2 s
 
 The 19 scenarios on the cloud with masking, routing off: `runs/2026-12-20_1156_cloud-masked` 19/19, 52 cloud calls, 64,214 tokens, 66.6 s, against 63,686 tokens and 67.9 s for the cloud baseline without masking.
 
-The 19 scenarios in English and US dollars, without routing, on commit `6728313`; since then an answer must also hold the right facts (`must_say`): `runs/2026-12-28_0705_cloud-baseline` 18/19, 52 cloud calls, 65,607 tokens, 68.5 s; `runs/2026-12-28_0709_local-only` 19/19, 52 local calls, 61,451 tokens, 264.7 s. The cloud's miss is an answer about the card fee that didn't say when the card is free; asked ten more times, it said so every time. The versions above were proven on the Russian golden set, so their numbers don't compare with these.
+The 19 scenarios in English and US dollars, without routing, on commit `31b395d`: `runs/2026-12-28_0749_cloud-baseline` 19/19, 52 cloud calls, 62,153 tokens, 68.8 s; `runs/2026-12-28_0754_local-only` 19/19, 52 local calls, 61,429 tokens, 253.5 s. An answer must now also hold the right facts (`must_say`). The versions above were proven on the Russian golden set, so their numbers don't compare with these. In the pair before, on `6728313` (`runs/2026-12-28_0705_cloud-baseline` 18/19, `runs/2026-12-28_0709_local-only` 19/19), the comparison of the client's cards wasn't checked for its facts yet, and the local model's answer to it left out one card.
 
 ## Rollback drill, 2026-12-18
 
