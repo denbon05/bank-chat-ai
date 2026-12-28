@@ -6,7 +6,7 @@ import pytest
 from app import cards, guardrail_client, main, orchestrator, sessions
 from app.pep import Decision
 from core import db
-from tests.integration.stubs import StubMcpPool, StubPep, build_session
+from tests.integration.stubs import TOOL_FAILED, StubMcpPool, StubPep, build_session
 
 
 def read_card_state(pending_id: str) -> str:
@@ -37,6 +37,30 @@ def test_card_executed_twice_reaches_the_action_server_once() -> None:
         {"outcome": "executed", "idempotency_key": idempotency_key},
         {"outcome": "duplicate_suppressed", "idempotency_key": idempotency_key},
     ]
+
+
+def test_failed_action_and_ticket_are_not_reported_as_done(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When the bank is down behind the action server, the client and the audit learn about every failure."""
+    session = build_session(mcp_pool=StubMcpPool(TOOL_FAILED))
+    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    monkeypatch.setattr(orchestrator, "PROVIDERS", [])
+    outage_events = []
+
+    async def fail_three_times() -> list[str]:
+        async def collect(event: dict) -> None:
+            outage_events.append(event)
+
+        await orchestrator.run_turn(session, "What is my balance?", collect)
+        return [await orchestrator.execute_pending(session, card), await orchestrator.escalate(session, card, "test")]
+
+    action_reply, ticket_reply = asyncio.run(fail_three_times())
+    assert "didn't go through" in action_reply
+    assert "couldn't open a support ticket" in ticket_reply
+    assert "couldn't open a support ticket" in outage_events[-1]["text"]
+    audit_rows = db.fetchall(
+        "select what, outcome from audit_log where session_id = %s order by id", (session.session_id,))
+    assert [(row["what"], row["outcome"]) for row in audit_rows if row["outcome"] == "error"] == [
+        ("degrade", "error"), ("block_card", "error"), ("escalation", "error")]
 
 
 @pytest.mark.parametrize(("reason", "state"), [

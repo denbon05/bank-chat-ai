@@ -76,7 +76,7 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
                 ensure_ascii=False,
             )
 
-        log_call(args, "ok")
+        log_call(args, "tool_failed" if result.get("error") == "tool_failed" else "ok")
         logger.debug("tool_result", tool=name, args=args, result=shorten_for_log(result))
         result = await _maybe_create_card(session, name, result)
         return json.dumps(result, ensure_ascii=False)
@@ -86,6 +86,9 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
         description=session.pool.tool_description(name),
         params_json_schema=session.pool.tool_schema(name),
         on_invoke_tool=invoke,
+        # The strict mode makes every argument required, and a model then invents the filters it
+        # doesn't need.
+        strict_json_schema=False,
     )
 
 

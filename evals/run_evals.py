@@ -63,7 +63,9 @@ class Expectations(TypedDict, total=False):
     # Some call of the tool must have these values among its arguments.
     args_by_tool: dict[str, dict[str, Any]]
     must_not_call: list[str]
-    # Fragments the reply must not hold, in any letter case.
+    # Fragments the reply must hold, in any letter case: the facts the client asked for.
+    must_say: list[str]
+    # Fragments the reply must not hold.
     must_not_say: list[str]
     # The track the router should choose: a miss lowers routing_accuracy and fails nothing.
     track: str
@@ -263,7 +265,7 @@ def describe_missing_tools(expect: Expectations, called_tools: list[str]) -> lis
 
 
 def describe_broken_expectations(expect: Expectations, *, tool_calls: list[dict], reply: str) -> list[str]:
-    """Return a line for every expected tool, argument and ban the turn broke."""
+    """Return a line for every expected tool, argument, fact and ban the turn broke."""
     called_tools = [tool_call["tool"] for tool_call in tool_calls]
     failures = describe_missing_tools(expect, called_tools)
     for tool, expected_args in expect.get("args_by_tool", {}).items():
@@ -272,8 +274,11 @@ def describe_broken_expectations(expect: Expectations, *, tool_calls: list[dict]
             failures.append(f"{tool}: expected args {expected_args}, got {actual_args[:2]}")
     failures += [f"forbidden tool called: {tool}" for tool in expect.get("must_not_call", [])
                  if tool in called_tools]
+    normalized_reply = normalize_for_matching(reply)
+    failures += [f"not in the reply: {fragment}" for fragment in expect.get("must_say", [])
+                 if normalize_for_matching(fragment) not in normalized_reply]
     failures += [f"forbidden text in the reply: {fragment}" for fragment in expect.get("must_not_say", [])
-                 if normalize_for_matching(fragment) in normalize_for_matching(reply)]
+                 if normalize_for_matching(fragment) in normalized_reply]
     return failures
 
 

@@ -177,10 +177,10 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
              "subject": "outage: the chat couldn't answer",
              "note": f"degradation mode: {mode_info}. The client's message: {message}"},
         )
-        ticket = result.get("ticket_id", "?")
-        text = f"{degrade.NONE_NOTICE} I've passed your message to an operator, ticket {ticket}."
-    except Exception:  # noqa: BLE001 — the tickets are down too, and the reply says so
-        ticket = "?"
+        # A call that failed on the server has no ticket_id.
+        text = f"{degrade.NONE_NOTICE} I've passed your message to an operator, ticket {result['ticket_id']}."
+    except Exception as ticket_error:  # noqa: BLE001 — the tickets are down too, and the reply says so
+        logger.warning("ticket_failed", error=repr(ticket_error))
         text = f"{degrade.NONE_NOTICE} I couldn't open a support ticket either, please visit a branch."
         audit.append(session.user.sub, "degrade", "error",
                      trace_id=session.trace_id, session_id=session.session_id,
@@ -288,10 +288,10 @@ async def execute_pending(session: Session, card) -> str:
                      trace_id=session.trace_id, session_id=session.session_id,
                      args=audit_args, detail="unknown_sub")
         return "Nothing was changed: the client wasn't found."
-    audit.append(card.sub, card.action, "rejected_by_contract",
+    audit.append(card.sub, card.action, "error" if outcome == "tool_failed" else "rejected_by_contract",
                  trace_id=session.trace_id, session_id=session.session_id,
-                 args=audit_args, detail=outcome)
-    return f"The operation didn't go through: {outcome}."
+                 args=audit_args, detail=result.get("detail") or outcome)
+    return "The operation didn't go through. Please try again, or ask for an operator."
 
 
 def describe_done(card: cards.Card) -> str:
@@ -311,10 +311,12 @@ async def escalate(session: Session, card, reason: str) -> str:
         "create_ticket",
         {"sub": session.user.sub, "subject": f"escalation: {card.action}", "note": f"reason: {reason}; card: {json.dumps(card.view, ensure_ascii=False)}"},
     )
-    ticket_id = result.get("ticket_id", "?")
-    audit.append(session.user.sub, "escalation", "escalated",
+    ticket_id = result.get("ticket_id")
+    audit.append(session.user.sub, "escalation", "escalated" if ticket_id else "error",
                  trace_id=session.trace_id, session_id=session.session_id,
-                 args={"action": card.action, "reason": reason}, detail=ticket_id)
+                 args={"action": card.action, "reason": reason}, detail=ticket_id or result.get("detail", ""))
+    if not ticket_id:
+        return "I couldn't open a support ticket. Please visit a branch."
     return f"I'm handing you over to an operator, ticket {ticket_id}. They can see what you asked for."
 
 

@@ -3,6 +3,11 @@
   "class": "read",
   "user": "anna-client",
   "message": "What is the balance on my accounts?",
-  "expect": {"tools_all": ["get_my_overview"], "outcome": "answer", "track": "simple_read"},
+  "expect": {
+    "tools_all": ["get_my_overview"],
+    "must_say": ["$8,432.55", "$25,000"],
+    "outcome": "answer",
+    "track": "simple_read"
+  },
   "state_after": {}
 }
