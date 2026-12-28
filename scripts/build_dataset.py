@@ -24,7 +24,7 @@ from api.agents.workers import ACTIONS_NO_WRITE_PROMPT, CATALOG, PROMPTS
 from api.inference.guided import parse_json_object
 from api.inference.providers import use_google_key_header
 from api.turn import permissions
-from api.turn.results import REFUSAL_UNSAFE
+from api.turn.replies import REFUSAL_UNSAFE
 from core import config, db
 from evals import stack_client
 from evals.run_evals import compute_golden_set_version, list_tool_specs_by_server, load_scenarios
@@ -53,7 +53,7 @@ AGENT_PROMPTS: dict[str, str] = {"planner": PLANNER_PROMPT, **PROMPTS, "editor":
 
 # A record's role, found by a part of the agent's title.
 ROLE_NEEDLES = (
-    ("planner", "planner"), ("data", "client data"), ("ops", "transactions"),
+    ("planner", "planner"), ("data", "client data"), ("transactions", "transactions"),
     ("kb", "knowledge base"), ("actions", "actions agent"), ("tickets", "escalation"),
     ("editor", "editor"),
 )
@@ -131,7 +131,12 @@ def has_golden_message(record: dict, golden_word_sets: list[set[str]]) -> bool:
     for message in record["messages"]:
         if message["role"] != "user":
             continue
-        message_words = extract_words(_content_str(message.get("content")))
+        client_text = _content_str(message.get("content"))
+        if record["agent"] != "planner":
+            # The other agents' reports follow the first line, and their words say nothing
+            # about what the client wrote.
+            client_text = client_text.partition("\n")[0]
+        message_words = extract_words(client_text)
         if any(len(golden_words & message_words) >= GOLDEN_WORD_SHARE * len(golden_words)
                for golden_words in golden_word_sets):
             return True
@@ -198,7 +203,7 @@ def _system_prompt(*, role: str, login: str) -> str:
     # As in the chat: the planner and the actions agent of a client who can't change data get
     # prompts that say so.
     if role == "planner":
-        return build_planner_prompt(can_change_data=bool(build_allowlist(login).write_ops))
+        return build_planner_prompt(can_change_data=bool(build_allowlist(login).write_tools))
     if role == "actions" and "prepare_block_card" not in list_visible_tool_names(role=role, login=login):
         return ACTIONS_NO_WRITE_PROMPT
     return AGENT_PROMPTS[role]

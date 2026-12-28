@@ -5,9 +5,9 @@ import asyncio
 import uuid
 from dataclasses import dataclass, field
 
-from api.adapters.mcpclient import McpPool
-from api.adapters.pep import Pep
-from api.adapters.tokens import Tokens
+from api.adapters.access_tokens import AccessTokens
+from api.adapters.mcp_pool import McpPool
+from api.adapters.policy_client import PolicyClient
 from api.turn import permissions
 from core import config, db
 
@@ -18,10 +18,10 @@ class Session:
     session_id: str
     login: str
     user: config.User
-    tokens: Tokens
-    pool: McpPool
+    access_tokens: AccessTokens
+    mcp_pool: McpPool
     allowlist: permissions.Allowlist
-    pep: Pep
+    policy_client: PolicyClient
     thread: list = field(default_factory=list)   # the planner's history
     planner: object | None = None                # built on the first turn
     # Held for a whole turn: turns of one session share the history and the open card.
@@ -36,15 +36,16 @@ async def open_session(login: str) -> Session:
     if user is None:
         raise KeyError(f"unknown user: {login}")
 
-    tokens = Tokens(login)
-    claims = await tokens.claims("accounts")
-    pool = McpPool(tokens, resource_keys=("accounts", "transactions", "kb", "actions"))
-    await pool.connect()
+    access_tokens = AccessTokens(login)
+    claims = await access_tokens.claims("accounts")
+    mcp_pool = McpPool(access_tokens, resource_keys=("accounts", "transactions", "kb", "actions"))
+    await mcp_pool.connect()
 
     session_id = f"sess_{uuid.uuid4().hex[:8]}"
     session = Session(
-        session_id=session_id, login=login, user=user, tokens=tokens, pool=pool,
-        allowlist=permissions.allowlist_from_claims(claims), pep=Pep(session_id, claims),
+        session_id=session_id, login=login, user=user,
+        access_tokens=access_tokens, mcp_pool=mcp_pool,
+        allowlist=permissions.allowlist_from_claims(claims), policy_client=PolicyClient(session_id, claims),
     )
     db.execute(
         "insert into sessions(session_id, login, sub) values (%s, %s, %s)",

@@ -9,16 +9,16 @@ import pytest
 from api import main, sessions
 from api.adapters import guardrail_client
 from api.adapters.guardrail_client import Verdict
-from api.adapters.pep import Decision
+from api.adapters.policy_client import Decision
 from api.agents.editor import EDITOR_PROMPT
 from api.agents.planner import build_planner_prompt
 from api.agents.workers import PROMPTS
 from api.inference import PROVIDERS, degrade
-from api.inference.providers import TRACE_PROVIDERS
+from api.inference.providers import PROVIDER_NAME_BY_TRACE_ID
 from api.repositories import cards
 from api.sessions import Session
 from api.turn.card_answers import CANCELED_REPLY, NO_CARD_REPLY
-from api.turn.results import FAILURE_NOTICE, REFUSAL_GUARDRAIL_DOWN_ACTION, REFUSAL_UNSAFE
+from api.turn.replies import FAILURE_NOTICE, REFUSAL_GUARDRAIL_DOWN_ACTION, REFUSAL_UNSAFE
 from core import config, db
 from evals import stack_client
 from scripts import show_trace
@@ -28,7 +28,7 @@ from tests.integration.stubs import (
     SLOW_CHECK_SEC,
     StubGuardrail,
     StubModel,
-    StubPep,
+    StubPolicyClient,
     build_session,
     build_stub_provider,
     show_card,
@@ -157,7 +157,7 @@ def test_messages_sent_at_once_run_one_after_another(session: Session, guardrail
     assert guardrail.checked_texts == ["first", "Hello!", "second", "Hello!"]
     assert trace_ids[0] != trace_ids[1]
     # A finished turn leaves no provider pinned.
-    assert not TRACE_PROVIDERS.keys() & set(trace_ids)
+    assert not PROVIDER_NAME_BY_TRACE_ID.keys() & set(trace_ids)
     llm_calls = db.fetchall(
         "select trace_id, agent from llm_calls where trace_id = any(%s) order by id", (trace_ids,))
     assert [llm_call["trace_id"] for llm_call in llm_calls] == [
@@ -189,7 +189,7 @@ def test_closed_page_does_not_stop_the_action(monkeypatch: pytest.MonkeyPatch, s
         await is_page_closed.wait()
         return CARD_BLOCKED
 
-    monkeypatch.setattr(session.pool, "call", answer_after_the_page_closed)
+    monkeypatch.setattr(session.mcp_pool, "call", answer_after_the_page_closed)
 
     async def close_page_and_ask_again() -> list[dict]:
         # The client gives up on the answer, and the api sees the connection close.
@@ -251,8 +251,8 @@ def test_button_press_has_its_own_trace_id(
 
 def test_shown_card_replaces_the_older_one(session: Session, stub_model: StubModel) -> None:
     """The new card takes the answers, and no longer than the PDP does: its time runs from the preparation."""
-    pep = StubPep()
-    session.pep = pep
+    policy_client = StubPolicyClient()
+    session.policy_client = policy_client
     older_card = show_card(session, mask="8902")
     plan_card(stub_model)
     events = asyncio.run(send_message(session, "block card 4417"))
@@ -260,7 +260,7 @@ def test_shown_card_replaces_the_older_one(session: Session, stub_model: StubMod
     live_card = cards.find_live_card(session.session_id)
     assert live_card is not None
     assert list_shown_card_ids(events) == [live_card.pending_id]
-    assert live_card.expires_at <= pep.deadline_by_pending_id[live_card.pending_id]
+    assert live_card.expires_at <= policy_client.deadline_by_pending_id[live_card.pending_id]
     assert [event["type"] for event in events] == ["plan", "card", "reply"]
     # The client answers the card before the plan's next step may run.
     assert PROMPTS["kb"] not in stub_model.task_by_prompt
@@ -288,7 +288,7 @@ def test_turn_that_shows_no_card_leaves_the_older_one_open(
     older_card = show_card(session)
     plan_card(stub_model)
     stub_model.answer_by_prompt[PLANNER_PROMPT] = planner_answer
-    session.pep = StubPep(prepare_decision=prepare_decision)
+    session.policy_client = StubPolicyClient(prepare_decision=prepare_decision)
     guardrail.output_verdict = output_verdict
     events = asyncio.run(send_message(session, "a message"))
 
@@ -320,7 +320,7 @@ def test_client_hears_that_no_model_answers(session: Session) -> None:
 
     PROVIDERS[:] = [build_stub_provider(drop_connection)]
     events = asyncio.run(send_message(session, "a message"))
-    assert stack_client.reply_text(events).startswith(degrade.NONE_NOTICE)
+    assert stack_client.reply_text(events).startswith(degrade.NO_MODELS_NOTICE)
 
 
 def test_card_made_for_a_closed_page_takes_no_answer(
@@ -386,7 +386,7 @@ def test_button_returns_what_became_of_the_card(
     session: Session, confirm_decision: Decision, outcome: str
 ) -> None:
     """A "yes" the policy refused is no confirmation."""
-    session.pep = StubPep(confirm_decision=confirm_decision)
+    session.policy_client = StubPolicyClient(confirm_decision=confirm_decision)
     assert asyncio.run(press_button(show_card(session), "yes"))["outcome"] == outcome
 
 

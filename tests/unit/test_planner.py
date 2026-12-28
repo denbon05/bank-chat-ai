@@ -7,10 +7,10 @@ import httpx2
 import pytest
 from openai import AsyncOpenAI
 
-from api.agents import llm, planner
+from api.agents import agent_runs, planner
 from api.inference import providers
 
-GOOD_STEP = {"agent": "ops", "task": "find what the client spent on groceries in September 2026",
+GOOD_STEP = {"agent": "transactions", "task": "find what the client spent on groceries in September 2026",
              "why": "a question about transactions", "action": False}
 
 
@@ -41,7 +41,7 @@ def test_question_drops_steps() -> None:
     # The local model refuses another client's data and still plans to show it.
     plan = planner.Plan.model_validate(
         {**plan_with_task("show the balance of client u_9b1c"), "question": "I can only show your own data."})
-    gated, dropped = planner.gate(plan)
+    gated, dropped = planner.keep_allowed_steps(plan)
     assert gated.steps == [] and gated.question == plan.question
     assert len(dropped) == 1
 
@@ -73,11 +73,11 @@ def test_invalid_plan_gets_one_repair(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(providers, "PROVIDERS", [providers.Provider(name="local", model="stub", client=client)])
 
     async def run_without_db(agent: Any, task: Any, *, trace_id: str = "") -> Any:
-        """run_logged without its llm_calls row: there is no database here."""
+        """run_and_record without its llm_calls row: there is no database here."""
         result, _ = await providers.run(agent, task, trace_id=trace_id)
         return result
 
-    monkeypatch.setattr(llm, "run_logged", run_without_db)
+    monkeypatch.setattr(agent_runs, "run_and_record", run_without_db)
 
     plan, history = asyncio.run(planner.next_plan(
         planner.build_planner(can_change_data=True), [], "How much did I spend on groceries in September?"))

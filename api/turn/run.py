@@ -6,18 +6,18 @@ import asyncio
 from structlog.contextvars import bind_contextvars
 
 from api.agents import planner
+from api.agents.agent_runs import run_agent
 from api.agents.editor import build_editor, editor_task
-from api.agents.llm import run_agent
 from api.agents.planner import Plan, Step
 from api.agents.workers import build_step_task, build_workers
 from api.inference import PROVIDERS, NoProviderAvailableError, degrade, route_turn_by_track
 from api.inference.router import Track
 from api.repositories import cards
 from api.repositories.cards import Card
-from api.turn.answers import classify_answer
+from api.turn.card_answer_rules import classify_answer
 from api.turn.card_answers import apply_card_answer
 from api.turn.guardrail_checks import check_input
-from api.turn.results import (
+from api.turn.replies import (
     FAILURE_NOTICE,
     REFUSAL_UNSAFE,
     collect_kb_sources,
@@ -51,13 +51,13 @@ async def answer_message(
     live_card = cards.find_live_card(turn.session.session_id)
     card = live_card if live_card == card_on_arrival else None
     # Code reads the answer to a card, not a model: a "yes" changes the client's data.
-    card_answer = classify_answer(message, action=card.action) if card else "topic"
+    card_answer = classify_answer(message, action=card.action) if card else "not_an_answer"
     # An unsafe message never reaches a model. An answer to a card doesn't either, so only its
     # meaning is checked: the guardrail's classifier takes "cancel it" for an attack.
-    if not await check_input(turn, message if card_answer == "topic" else card_answer):
+    if not await check_input(turn, message if card_answer == "not_an_answer" else card_answer):
         await emit({"type": "reply", "text": REFUSAL_UNSAFE, "sources": []})
         return
-    if card and card_answer != "topic":
+    if card and card_answer != "not_an_answer":
         reply = await apply_card_answer(turn, card, answer=card_answer, emit=emit)
         await emit({"type": "reply", "text": reply, "sources": []})
         return
@@ -69,9 +69,9 @@ async def answer_with_agents(turn: Turn, message: str, emit: Emit) -> None:
     # Probed only now: a "yes" to a card needs no model. The probe blocks, so it
     # runs in a thread while the other sessions' turns go on.
     degradation = await asyncio.to_thread(degrade.find_degradation_mode, PROVIDERS)
-    if degradation["mode"] == degrade.Mode.NONE:
+    if degradation["mode"] == degrade.Mode.NO_MODELS:
         await send_outage_ticket(
-            turn, message, notice=degrade.NONE_NOTICE, reason="no model provider answers the probe", emit=emit
+            turn, message, notice=degrade.NO_MODELS_NOTICE, reason="no model provider answers the probe", emit=emit
         )
         return
     track = await route_turn(
@@ -92,7 +92,7 @@ async def answer_with_agents(turn: Turn, message: str, emit: Emit) -> None:
     except Exception as error:
         logger.exception("turn_degraded", error=repr(error))
         # Only the first is an outage of the models; anything else is a fault of the chat.
-        notice = degrade.NONE_NOTICE if isinstance(error, NoProviderAvailableError) else FAILURE_NOTICE
+        notice = degrade.NO_MODELS_NOTICE if isinstance(error, NoProviderAvailableError) else FAILURE_NOTICE
         await send_outage_ticket(turn, message, notice=notice, reason=repr(error)[:160], emit=emit)
         return
     await send_reply(
@@ -120,10 +120,10 @@ async def route_turn(
 
 
 async def plan_turn(turn: Turn, message: str, emit: Emit) -> Plan:
-    """Plan the turn, emit the plan together with what the gate dropped, and return it."""
+    """Plan the turn, emit the plan together with the steps that were dropped, and return it."""
     session = turn.session
     if session.planner is None:
-        session.planner = planner.build_planner(can_change_data=bool(session.allowlist.write_ops))
+        session.planner = planner.build_planner(can_change_data=bool(session.allowlist.write_tools))
     raw_plan, history = await planner.next_plan(
         session.planner, session.thread, message, trace_id=turn.trace_id
     )
@@ -131,14 +131,14 @@ async def plan_turn(turn: Turn, message: str, emit: Emit) -> Plan:
     # would make an action of it on a turn that passed the check.
     if turn.guard_ok:
         session.thread = history
-    plan, dropped = planner.gate(raw_plan)
+    plan, drop_reasons = planner.keep_allowed_steps(raw_plan)
     # The plan's texts may hold the client's data, so only the agents' ids are logged.
     logger.info("turn_planned", agents=[step.agent for step in plan.steps],
-                dropped_count=len(dropped), is_question=bool(plan.question))
+                dropped_count=len(drop_reasons), is_question=bool(plan.question))
     await emit({
         "type": "plan",
         "agents": [f"{step.agent}: {step.task}" for step in plan.steps] or ["no agents"],
-        "dropped": dropped,
+        "dropped": drop_reasons,
         "question": plan.question,
     })
     return plan

@@ -5,12 +5,12 @@ import re
 
 from pydantic import AliasChoices, BaseModel, Field
 
-from api.agents import llm
+from api.agents import agent_runs
 from core.logging import get_logger
 
 logger = get_logger(__name__)
 
-READ_AGENTS = ("data", "ops", "kb")
+READ_AGENTS = ("data", "transactions", "kb")
 ACTION_AGENTS = ("actions", "tickets")
 
 
@@ -21,7 +21,7 @@ class Step(BaseModel):
 
     agent: str = Field(
         validation_alias=AliasChoices("agent", "agentName"),
-        description="the agent's id: data, ops, kb, actions or tickets",
+        description="the agent's id: data, transactions, kb, actions or tickets",
     )
     task: str = Field(
         validation_alias=AliasChoices("task", "job"),
@@ -59,8 +59,8 @@ The plan's fields:
 The agents:
 - data (client data): the client's name, accounts, balances, cards, limits,
   contact details.
-- ops (transactions): the transaction history, finding a transaction, the
-  fee rules.
+- transactions: the transaction history, finding a transaction, the fee
+  rules.
 - kb (knowledge base): product terms, the rules of fees and limits, FAQ,
   security. Its report names the source.
 - actions (actions): blocking a card, changing a transfer limit, updating
@@ -74,11 +74,11 @@ Planning rules:
 - a question about the STATE of the client's money (the balance, which cards,
   which limit, which contact details) is one data step, even when there are
   several questions: the agent calls all the tools it needs;
-- a question about TRANSACTIONS is always an ops step, not data: "find a
-  transaction", "transaction history", "transactions this month", "the
+- a question about TRANSACTIONS is always a transactions step, not data:
+  "find a transaction", "transaction history", "transactions this month", "the
   largest expense", "how much did I spend", "where is the $N charge";
-  "why was I charged" is two steps: ops (find the transaction and the fee
-  rule) and kb (the rules);
+  "why was I charged" is two steps: transactions (find the transaction and
+  the fee rule) and kb (the rules);
 - a question about rules, terms or any product of the bank is a kb step. You
   don't know the products, so don't ask about them: the agent looks them up;
 - a comparison of the client's own cards or accounts ("which of my cards is
@@ -105,7 +105,7 @@ Examples:
 "Do you have travel insurance?" →
 {"steps": [{"agent": "kb", "task": "find out whether the bank has travel insurance and on what terms", "why": "a question about a product", "action": false}], "question": null}
 "How much did I spend on taxis in October?" →
-{"steps": [{"agent": "ops", "task": "find the taxi expenses in October and add them up", "why": "a question about transactions", "action": false}], "question": null}
+{"steps": [{"agent": "transactions", "task": "find the taxi expenses in October and add them up", "why": "a question about transactions", "action": false}], "question": null}
 "Set the daily transfer limit on card 1234 to 500" →
 {"steps": [{"agent": "actions", "task": "set the daily transfer limit on card •1234 to $500", "why": "a request to change a limit", "action": true}], "question": null}
 "Lower my transfer limit to 900" →
@@ -127,10 +127,10 @@ def build_planner_prompt(*, can_change_data: bool) -> str:
 
 def build_planner(*, can_change_data: bool):
     """Return the planner, an agent that answers with a Plan."""
-    return llm.build_agent("planner", build_planner_prompt(can_change_data=can_change_data), output_type=Plan)
+    return agent_runs.build_agent("planner", build_planner_prompt(can_change_data=can_change_data), output_type=Plan)
 
 
-def gate(plan: Plan) -> tuple[Plan, list[str]]:
+def keep_allowed_steps(plan: Plan) -> tuple[Plan, list[str]]:
     """Return the plan with only the steps that may run, and why each of the others was dropped."""
     allowed_steps, drop_reasons = [], []
     for step in plan.steps:
@@ -155,7 +155,7 @@ def gate(plan: Plan) -> tuple[Plan, list[str]]:
 async def next_plan(planner, history: list, message: str, trace_id: str = ""):
     """Return the plan for the message, repaired once if needed, and the history for the next turn."""
     run_input = [*history, {"role": "user", "content": message}]
-    result = await llm.run_logged(planner, run_input, trace_id=trace_id)
+    result = await agent_runs.run_and_record(planner, run_input, trace_id=trace_id)
     problems = describe_plan_problems(result.final_output)
     if not problems:
         return result.final_output, result.to_input_list()
@@ -164,7 +164,7 @@ async def next_plan(planner, history: list, message: str, trace_id: str = ""):
     # The tasks may hold the client's data, so their text goes to debug only.
     logger.info("plan_repair", problem_count=problems.count("\n") + 1, trace_id=trace_id)
     logger.debug("plan_problems", problems=problems, trace_id=trace_id)
-    repaired = await llm.run_logged(planner, [
+    repaired = await agent_runs.run_and_record(planner, [
         *result.to_input_list(),
         {"role": "user", "content": REPAIR_REQUEST.format(problems=problems)},
     ], trace_id=trace_id)

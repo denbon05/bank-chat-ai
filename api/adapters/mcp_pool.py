@@ -8,6 +8,7 @@ from agents.mcp import MCPServerStreamableHttp
 from mcp.shared.exceptions import MCPError
 from mcp.types import REQUEST_TIMEOUT, TextContent, Tool
 
+from api.adapters.access_tokens import AccessTokens
 from core import config
 from core.logging import get_logger
 from core.mcp_errors import FORBIDDEN_CODE, REFUSED_CODE
@@ -19,7 +20,7 @@ logger = get_logger(__name__)
 FINAL_ERROR_CODES = (FORBIDDEN_CODE, REFUSED_CODE, REQUEST_TIMEOUT)
 
 
-def _client_factory(headers=None, timeout=None, auth=None, **kwargs):
+def build_http_client_without_proxy(headers=None, timeout=None, auth=None, **kwargs):
     """Return an HTTP client that ignores the system proxy."""
     return httpx.AsyncClient(headers=headers, timeout=timeout, auth=auth, trust_env=False)
 
@@ -27,8 +28,8 @@ def _client_factory(headers=None, timeout=None, auth=None, **kwargs):
 class McpPool:
     """The MCP servers a session is connected to, by resource key."""
 
-    def __init__(self, tokens, resource_keys: tuple[str, ...]) -> None:
-        self.tokens = tokens
+    def __init__(self, access_tokens: AccessTokens, resource_keys: tuple[str, ...]) -> None:
+        self.access_tokens = access_tokens
         self.resource_keys = resource_keys
         self._servers: dict[str, MCPServerStreamableHttp] = {}
         self._tools: dict[str, tuple[str, Tool]] = {}  # tool name → (resource key, tool)
@@ -41,7 +42,7 @@ class McpPool:
                 self._tools[tool.name] = (key, tool)
 
     async def _connect(self, key: str) -> MCPServerStreamableHttp:
-        token = await self.tokens.get(key)
+        token = await self.access_tokens.get(key)
         url = self._url(key)
         server = MCPServerStreamableHttp(
             params={
@@ -49,7 +50,7 @@ class McpPool:
                 # Sent with every request of the connection, so a new token
                 # needs a new connection.
                 "headers": {"Authorization": f"Bearer {token}"},
-                "httpx_client_factory": _client_factory,
+                "httpx_client_factory": build_http_client_without_proxy,
             },
         )
         await server.__aenter__()
@@ -86,7 +87,7 @@ class McpPool:
             return await self._recover_and_retry(resource_key, tool_name, args)
 
     async def _recover_and_retry(self, resource_key: str, tool_name: str, args: dict | None) -> dict:
-        await self.tokens.refresh(resource_key)
+        await self.access_tokens.refresh(resource_key)
         old = self._servers.pop(resource_key, None)
         if old is not None:
             await self._close_server(old)

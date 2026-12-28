@@ -47,11 +47,11 @@ OPERATOR_PATTERN = re.compile(
 
 
 def classify_answer(message: str, *, action: str) -> str:
-    """Return what a message says about the live card of an action: yes, no, operator or topic."""
+    """Return what a message says about the live card of an action: yes, no, operator or not_an_answer."""
     message = normalize_for_matching(message)
     # A question is never an answer, even with "yes" in it: the agents take it and the card waits.
     if "?" in message:
-        return "topic"
+        return "not_an_answer"
     # An operator goes first: a request for one cancels the card too.
     if OPERATOR_PATTERN.search(message):
         return "operator"
@@ -68,4 +68,4 @@ def classify_answer(message: str, *, action: str) -> str:
     command_words = COMMAND_WORDS_BY_ACTION.get(action, set())
     if word_set & YES_WORDS and word_set <= YES_WORDS | YES_FILLER_WORDS | command_words:
         return "yes"
-    return "topic"
+    return "not_an_answer"

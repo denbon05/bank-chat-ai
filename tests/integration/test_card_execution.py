@@ -5,7 +5,7 @@ from collections.abc import Callable
 import pytest
 
 from api.adapters import guardrail_client
-from api.adapters.pep import Decision
+from api.adapters.policy_client import Decision
 from api.repositories import cards
 from api.sessions import Session
 from api.turn.card_answers import ACTION_FAILED_REPLY, confirm_and_execute, escalate_card
@@ -16,7 +16,7 @@ from tests.integration.stubs import (
     CARD_BLOCKED,
     TOOL_FAILED,
     StubMcpPool,
-    StubPep,
+    StubPolicyClient,
     build_session,
     show_card,
 )
@@ -113,7 +113,7 @@ def test_failed_card_waits_for_another_yes(answer: dict | Exception, reason: str
 ])
 def test_only_an_outage_leaves_a_refused_card_open(step: str, reason: str, state: str) -> None:
     """A "yes" the policy refused closes the card, unless the guardrail or the PDP was down."""
-    session = build_session(pep=StubPep(**{step: Decision(allowed=False, reason=reason)}))
+    session = build_session(policy_client=StubPolicyClient(**{step: Decision(allowed=False, reason=reason)}))
     card = show_card(session)
     asyncio.run(confirm_and_execute(Turn(session), card))
     assert read_card_state(card.pending_id) == state

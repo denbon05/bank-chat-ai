@@ -36,7 +36,7 @@ def git_dirty() -> bool:
     return bool(out.stdout.strip())
 
 
-def run_of_last() -> str:
+def find_last_run_dir() -> str:
     """Return the folder of the run that runs/last is a copy of, or ''."""
     try:
         name = json.loads((RUNS_LAST / "manifest.json").read_text(encoding="utf-8")).get("run", "")
@@ -133,7 +133,7 @@ def main() -> None:
     if git_dirty():
         print("there are uncommitted changes: commit them first, a version names its commit")
         raise SystemExit(1)
-    run = run_of_last()
+    run = find_last_run_dir()
     if not run:
         print("runs/last/manifest.json names no run folder: record a new run, make eval LABEL=<label>")
         raise SystemExit(1)

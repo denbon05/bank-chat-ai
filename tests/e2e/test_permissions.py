@@ -6,8 +6,8 @@ import httpx2
 import pytest
 from mcp.shared.exceptions import MCPError
 
-from api.adapters.mcpclient import FORBIDDEN_CODE, McpPool
-from api.adapters.tokens import Tokens
+from api.adapters.access_tokens import AccessTokens
+from api.adapters.mcp_pool import FORBIDDEN_CODE, McpPool
 from core import config
 from tests.e2e.clients import ANNA, HTTP_CLIENT, call_tool, issue_token, read_policy_events
 
@@ -120,7 +120,7 @@ def test_pool_replaces_an_expired_token(monkeypatch: pytest.MonkeyPatch) -> None
 
     async def call_after_expiry() -> tuple[dict, bool]:
         """Return the call's result and whether the pool connected again for it."""
-        mcp_pool = McpPool(Tokens(BEN.login), resource_keys=("accounts",))
+        mcp_pool = McpPool(AccessTokens(BEN.login), resource_keys=("accounts",))
         await mcp_pool.connect()
         first_connection = mcp_pool._servers["accounts"]
         await asyncio.sleep(config.TOKEN_TTL_SEC)

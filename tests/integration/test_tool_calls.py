@@ -8,8 +8,8 @@ from agents.tool_context import ToolContext
 
 from api.adapters import guardrail_client
 from api.adapters.guardrail_client import Verdict
-from api.adapters.pep import Decision
-from api.agents.wrap import build_agent_tool
+from api.adapters.policy_client import Decision
+from api.agents.tools import build_agent_tool
 from api.turn.guardrail_checks import check_input
 from api.turn.state import Turn
 from core import db
@@ -17,7 +17,7 @@ from tests.integration.stubs import (
     FIND_TRANSACTIONS,
     TOOL_FAILED,
     StubMcpPool,
-    StubPep,
+    StubPolicyClient,
     build_session,
 )
 
@@ -88,8 +88,8 @@ def test_later_checked_turn_does_not_open_the_actions_of_an_unchecked_one(
 ])
 def test_agent_learns_why_the_card_was_refused(reason: str, explanation: str) -> None:
     """During an outage the client must not hear that they have no right to the change."""
-    pep = StubPep(prepare_decision=Decision(allowed=False, reason=reason))
-    turn = Turn(build_session(pep=pep), guard_ok=True)
+    policy_client = StubPolicyClient(prepare_decision=Decision(allowed=False, reason=reason))
+    turn = Turn(build_session(policy_client=policy_client), guard_ok=True)
     refusal = call_tool(build_agent_tool(turn, "prepare_block_card"), mask="4417")
     assert explanation in refusal["next"]
 

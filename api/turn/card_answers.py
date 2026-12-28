@@ -66,11 +66,11 @@ def cancel_card(turn: Turn, card: Card) -> str:
 
 async def confirm_and_execute(turn: Turn, card: Card) -> str:
     """Carry out the card if the policy allows it, and return the reply to the client."""
-    pep = turn.session.pep
-    confirm_decision = await pep.confirm(card, guard_ok=turn.guard_ok)
+    policy_client = turn.session.policy_client
+    confirm_decision = await policy_client.confirm(card, guard_ok=turn.guard_ok)
     if not confirm_decision.allowed:
         return refuse_confirmation(turn, card, reason=confirm_decision.reason)
-    execute_decision = await pep.execute(card, guard_ok=turn.guard_ok)
+    execute_decision = await policy_client.execute(card, guard_ok=turn.guard_ok)
     if not execute_decision.allowed:
         return refuse_execution(turn, card, reason=execute_decision.reason)
     return await execute_confirmed_card(turn, card)
@@ -104,7 +104,7 @@ def refuse_execution(turn: Turn, card: Card, *, reason: str) -> str:
 
 async def request_execution(turn: Turn, card: Card) -> dict:
     """Return what the action server did with the card; raise when its answer doesn't say."""
-    execution = await turn.session.pool.call(
+    execution = await turn.session.mcp_pool.call(
         "actions",
         "execute_action",
         {
@@ -167,7 +167,7 @@ async def escalate_card(turn: Turn, card: Card) -> str:
     """Hand the card over to the operators with a ticket, and return the reply; without a ticket it stays open."""
     reason = "user_asked_operator"
     try:
-        ticket = await turn.session.pool.call(
+        ticket = await turn.session.mcp_pool.call(
             "actions",
             "create_ticket",
             {"sub": turn.session.user.sub, "subject": f"escalation: {card.action}",

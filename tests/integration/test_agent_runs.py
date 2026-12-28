@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from agents import Agent
 
-from api.agents.llm import run_logged
+from api.agents.agent_runs import run_and_record
 from api.inference import providers
 from core import db
 from tests.integration.stubs import build_stub_provider
@@ -21,7 +21,7 @@ def test_model_call_leaves_one_row(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     (tmp_path / "versions.json").write_text(json.dumps(versions), encoding="utf-8")
     monkeypatch.setattr(providers, "ROOT", tmp_path)
 
-    asyncio.run(run_logged(Agent(name="planner"), "hi", trace_id="tr_stub"))
+    asyncio.run(run_and_record(Agent(name="planner"), "hi", trace_id="tr_stub"))
 
     rows = db.fetchall(
         "select agent, provider, model, model_version, input_tokens, output_tokens"

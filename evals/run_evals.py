@@ -23,7 +23,8 @@ from api.agents import editor, planner, workers
 from api.inference import (
     PROVIDERS,
     describe_model_settings,
-    get_model_version,
+    get_release_version,
+    router,
     setup_model_providers,
 )
 from api.repositories import audit
@@ -152,7 +153,7 @@ async def hash_layer_components() -> dict[str, str]:
         "planner": planner.PLANNER_PROMPT, "planner_read_only_note": planner.READ_ONLY_CLIENT_NOTE,
         "editor": editor.EDITOR_PROMPT,
         **workers.PROMPTS, "actions_no_write": workers.ACTIONS_NO_WRITE_PROMPT,
-        "plan_repair": planner.REPAIR_REQUEST,
+        "plan_repair": planner.REPAIR_REQUEST, "routing": router.TRACK_PROMPT,
     }
     components = {f"prompt:{name}": text for name, text in prompts.items()}
     components["schema:Plan"] = json.dumps(planner.Plan.model_json_schema(), sort_keys=True)
@@ -163,7 +164,7 @@ async def hash_layer_components() -> dict[str, str]:
     # change here changes answers like a prompt does. Comments count too.
     components["code:plan_check"] = planner.TOOL_CALL.pattern + inspect.getsource(planner.describe_plan_problems)
     components["code:plan_repair"] = inspect.getsource(planner.next_plan)
-    components["code:plan_gate"] = inspect.getsource(planner.gate)
+    components["code:allowed_steps"] = inspect.getsource(planner.keep_allowed_steps)
     components["code:step_task"] = inspect.getsource(workers.build_step_task)
     return {name: short_sha256(text) for name, text in sorted(components.items())}
 
@@ -465,7 +466,7 @@ def write_run(results: list[dict], scenarios: list[dict], *, label: str, notes: 
         # The hashes of the prompts, schemas and tools: a diff of two manifests
         # names the components a change touched.
         "layer": run_start["layer"],
-        "model_version": get_model_version(PROVIDERS[0]),
+        "model_version": get_release_version(PROVIDERS[0]),
         "label": label,
         "notes": notes,
         "is_partial": is_partial,
