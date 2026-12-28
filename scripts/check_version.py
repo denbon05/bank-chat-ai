@@ -16,7 +16,7 @@ import httpx2 as httpx
 
 from core import db  # its config loads .env, as the api does
 from evals import stack_client
-from evals.run_evals import read_llama_server_settings, run_smoke_evals
+from evals.run_evals import hash_layer_components, read_llama_server_settings, run_smoke_evals
 from scripts.release import compute_file_sha256, resolve_from_root
 
 VERSIONS_FILE = ROOT / "versions.json"
@@ -49,23 +49,15 @@ async def read_api_settings() -> dict:
 
 
 def check_settings_match_release_run(name: str, settings_request: Coroutine[Any, Any, dict], *,
-                                     release: dict) -> None:
-    """Check that a running service has the settings the release's run had.
-
-    A flag that changes nothing the service reports, such as the thread count,
-    passes unseen; the smoke evals check behavior.
-    """
-    # The release's run is its proof: its manifest holds what the services
-    # that passed the gate reported about themselves.
-    manifest = json.loads((ROOT / release["run"] / "manifest.json").read_text(encoding="utf-8"))
+                                     proven: dict, run: str) -> None:
+    """Check that the settings are now the ones the release's run had."""
     try:
         live_settings = asyncio.run(settings_request)
     except (httpx.HTTPError, ValueError) as error:
         report_check_result(name, passed=False, detail=f"can't read the running settings: {error!r}")
         return
-    mismatches = describe_setting_mismatches(proven=manifest["inference"], live=live_settings)
-    report_check_result(name, passed=not mismatches,
-                        detail="; ".join(mismatches) or f"as in {release['run']}")
+    mismatches = describe_setting_mismatches(proven=proven, live=live_settings)
+    report_check_result(name, passed=not mismatches, detail="; ".join(mismatches) or f"as in {run}")
 
 
 def main() -> None:
@@ -88,12 +80,21 @@ def main() -> None:
     else:
         report_check_result("model_file_exists", passed=False, detail=str(model_path))
 
-    # The file, its alias, the flags and the build of the model server.
+    # The release's run is its proof: its manifest holds the prompts, the tools and the
+    # settings that passed the gate.
+    run = release["run"]
+    manifest = json.loads((ROOT / run / "manifest.json").read_text(encoding="utf-8"))
+    check_settings_match_release_run(
+        "prompts_and_tools_match_run", hash_layer_components(), proven=manifest["layer"], run=run)
+    # What the model server reports: its file, context and templates. A flag that changes
+    # none of it, such as the thread count, passes unseen.
     server_url = os.environ.get("LLM_LOCAL_BASE_URL", "").rstrip("/").removesuffix("/v1")
-    check_settings_match_release_run("model_server_matches_run", read_llama_server_settings(server_url),
-                                     release=release)
+    check_settings_match_release_run(
+        "model_server_matches_run", read_llama_server_settings(server_url),
+        proven=manifest["inference"], run=run)
     # The providers, their models, the routing and the masking.
-    check_settings_match_release_run("api_matches_run", read_api_settings(), release=release)
+    check_settings_match_release_run(
+        "api_matches_run", read_api_settings(), proven=manifest["inference"], run=run)
 
     if not args.skip_smoke_evals:
         report_check_result("smoke_evals", passed=asyncio.run(run_smoke_evals()) == 0)

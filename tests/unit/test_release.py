@@ -50,7 +50,7 @@ def test_last_run_check(tmp_path: Path, run_rev: str, metrics: dict | None,
 ])
 def test_local_run_proves_model_file(tmp_path: Path, pool_head: str, served_file: str,
                                      is_proof: bool) -> None:
-    """A local release needs a run in which the local model answered from the same file."""
+    """A release needs a run in which the local model answered from the same file."""
     write_run(tmp_path, manifest={"provider": {"name": pool_head},
                                   "inference": {"server_model_file": served_file}})
     problem = release.describe_local_run_problem(model_path=Path(MODEL_FILE), run_dir=tmp_path)

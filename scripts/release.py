@@ -91,9 +91,9 @@ def describe_local_run_problem(*, model_path: Path, run_dir: Path) -> str:
     head = (manifest.get("provider") or {}).get("name", "")
     routing = (manifest.get("inference") or {}).get("routing_mode", "off")
     if head != "local" and routing not in ("rule", "prompt"):
-        return (f"the run was answered by the first provider, {head or '?'}, without routing, and a local "
-                "version needs a run of the local model: export LLM_PROVIDER_ORDER=local, restart "
-                "the api, make eval LABEL=<label>")
+        return (f"the run was answered by the first provider, {head or '?'}, without routing, and a "
+                "release needs a run of the local model: put local first in LLM_PROVIDER_ORDER, "
+                "restart the api, make eval LABEL=<label>")
     # The run proves the file its server had loaded: a release of another file
     # would borrow a proof that was never made for it.
     served_file = (manifest.get("inference") or {}).get("server_model_file") or ""
@@ -174,7 +174,7 @@ def main() -> None:
         "run": run,
         "notes": args.notes,
         "model": model_name,
-        "provider": {"name": "local", "model": model_name},
+        "provider": {"name": "local"},
     }
     versions["current"] = args.version
     VERSIONS_FILE.write_text(json.dumps(versions, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
