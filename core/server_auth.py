@@ -85,6 +85,8 @@ def make_mcp_server(name: str, *, resource: str, instructions: str = ""):
     server = MCPServer(
         name=name,
         instructions=instructions or None,
+        # The SDK sets the root logger to this level, its INFO by default: every HTTP request would be a line.
+        log_level="WARNING",
         auth=AuthSettings(
             issuer_url=AnyHttpUrl(ISSUER_URL),
             resource_server_url=AnyHttpUrl(resource),

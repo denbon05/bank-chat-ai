@@ -6,7 +6,6 @@ import asyncio
 import hashlib
 import inspect
 import json
-import logging
 import os
 import re
 import shutil
@@ -608,8 +607,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main() -> None:
-    # The MCP SDK sets an unconfigured root logger to INFO: every HTTP request would be a line.
-    logging.basicConfig(level=logging.WARNING)
     raise SystemExit(asyncio.run(main_async(parse_args())))
 
 
