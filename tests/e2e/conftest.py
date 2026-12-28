@@ -5,8 +5,8 @@ from collections.abc import Iterator
 import httpx2
 import pytest
 
-from api.adapters.pep import Decision, Pep
-from api.adapters.tokens import Tokens
+from api.adapters.access_tokens import AccessTokens
+from api.adapters.policy_client import Decision, PolicyClient
 from api.repositories import cards
 from core import config
 from tests.e2e.clients import ANNA, HTTP_CLIENT, open_chat_session
@@ -65,8 +65,8 @@ def prepare_card() -> cards.Card:
 
     async def ask_pdp_to_prepare() -> Decision:
         """Record the card in the PDP's session, where the api finds it on the "yes"."""
-        claims = await Tokens(ANNA.login).claims("accounts")
-        return await Pep(session_id, claims).prepare(card, guard_ok=True)
+        claims = await AccessTokens(ANNA.login).claims("accounts")
+        return await PolicyClient(session_id, claims).prepare(card, guard_ok=True)
 
     assert asyncio.run(ask_pdp_to_prepare()) == Decision(allowed=True)
     cards.save_shown_card(card)

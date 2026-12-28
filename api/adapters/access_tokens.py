@@ -7,7 +7,7 @@ import jwt as pyjwt
 from core import config
 
 
-class Tokens:
+class AccessTokens:
     """The access tokens of one user, by resource key."""
 
     def __init__(self, user_name: str) -> None:

@@ -60,14 +60,14 @@ async def send_outage_ticket(
 ) -> None:
     """Turn a message that can't be answered into a ticket for the operators, and tell the client."""
     session = turn.session
-    mode = "none"
+    mode = degrade.Mode.NO_MODELS
     try:
         mode = degrade.find_degradation_mode(PROVIDERS)["mode"]
     except Exception as error:  # noqa: BLE001 — a failed check counts as the worst case
         logger.warning("degradation_mode_failed", error=repr(error))
     record_entry(turn, "degrade", outcome="escalated", detail=f"mode={mode}; {reason}")
     try:
-        ticket = await session.pool.call(
+        ticket = await session.mcp_pool.call(
             "actions", "create_ticket",
             {"sub": session.user.sub,
              "subject": "outage: the chat couldn't answer",

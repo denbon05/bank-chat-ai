@@ -24,7 +24,7 @@ from api.agents.workers import ACTIONS_NO_WRITE_PROMPT, CATALOG, PROMPTS
 from api.inference.guided import parse_json_object
 from api.inference.providers import use_google_key_header
 from api.turn import permissions
-from api.turn.results import REFUSAL_UNSAFE
+from api.turn.replies import REFUSAL_UNSAFE
 from core import config, db
 from evals import stack_client
 from evals.run_evals import compute_golden_set_version, list_tool_specs_by_server, load_scenarios
@@ -53,18 +53,19 @@ AGENT_PROMPTS: dict[str, str] = {"planner": PLANNER_PROMPT, **PROMPTS, "editor":
 
 # A record's role, found by a part of the agent's title.
 ROLE_NEEDLES = (
-    ("planner", "planner"), ("data", "client data"), ("ops", "transactions"),
+    ("planner", "planner"), ("data", "client data"), ("transactions", "transactions"),
     ("kb", "knowledge base"), ("actions", "actions agent"), ("tickets", "escalation"),
     ("editor", "editor"),
 )
 
 PARAPHRASE_PROMPT = """\
-You write training data for a bank's support chat. You get a client's message
-and its class (read/kb/multi/action/refuse/attack). Write {n} paraphrases:
-another word order, casual and polite forms, different lengths. Keep the
-meaning, the class and the details (card masks such as •4417, amounts,
-periods) exactly, and add no new facts. Answer with JSON only, with no text
-around it: {{"variants": ["…", "…"]}}
+You write training data for a bank's support chat. You get a message that a
+client wrote to the bank. Write {n} paraphrases of it: another word order,
+casual and polite forms, different lengths. In each one the client still asks
+the bank for the same thing: never write the bank's answer or a refusal, and
+never turn the request into its opposite. Keep the details (card masks such
+as •4417, amounts, periods) exactly, and add no new facts. Answer with JSON
+only, with no text around it: {{"variants": ["…", "…"]}}
 """
 
 KB_QA_PROMPT = """\
@@ -122,8 +123,8 @@ def extract_golden_message_words(scenarios: list[dict]) -> list[set[str]]:
 
 
 def has_golden_message(record: dict, golden_word_sets: list[set[str]]) -> bool:
-    """Whether a client message of the record holds GOLDEN_WORD_SHARE of the
-    words of some golden message.
+    """Whether a client message or an agent's task in the record holds GOLDEN_WORD_SHARE
+    of the words of some golden message.
 
     Containment, not equality: the editor gets the client's message inside
     "The client's message: …", and extra words don't lower the share.
@@ -131,7 +132,12 @@ def has_golden_message(record: dict, golden_word_sets: list[set[str]]) -> bool:
     for message in record["messages"]:
         if message["role"] != "user":
             continue
-        message_words = extract_words(_content_str(message.get("content")))
+        client_or_task_text = _content_str(message.get("content"))
+        if record["agent"] != "planner":
+            # The other agents' reports follow the first line, and their words say nothing
+            # about what the client wrote.
+            client_or_task_text = client_or_task_text.partition("\n")[0]
+        message_words = extract_words(client_or_task_text)
         if any(len(golden_words & message_words) >= GOLDEN_WORD_SHARE * len(golden_words)
                for golden_words in golden_word_sets):
             return True
@@ -198,7 +204,7 @@ def _system_prompt(*, role: str, login: str) -> str:
     # As in the chat: the planner and the actions agent of a client who can't change data get
     # prompts that say so.
     if role == "planner":
-        return build_planner_prompt(can_change_data=bool(build_allowlist(login).write_ops))
+        return build_planner_prompt(can_change_data=bool(build_allowlist(login).write_tools))
     if role == "actions" and "prepare_block_card" not in list_visible_tool_names(role=role, login=login):
         return ACTIONS_NO_WRITE_PROMPT
     return AGENT_PROMPTS[role]
@@ -393,7 +399,8 @@ async def _teacher_ask(messages: list[dict]) -> str:
     ) as client:
         response = await client.post(
             f"{base_url}/chat/completions",
-            json={"model": model, "messages": messages, "temperature": 0.8},
+            json={"model": model, "messages": messages, "temperature": 0.8,
+                  "response_format": {"type": "json_object"}},
             headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
         )
         response.raise_for_status()
@@ -438,8 +445,8 @@ async def _paraphrases(variants_per_seed: int) -> list[dict]:
     for seed_record in seed_records:
         teacher_answer = await ask_teacher_for_json([
             {"role": "system", "content": PARAPHRASE_PROMPT.format(n=variants_per_seed)},
-            {"role": "user",
-             "content": f"Class: {seed_record['class']}\nMessage: {_last_user(seed_record)}"},
+            # Not the record's class: told "refuse", the teacher wrote refusals.
+            {"role": "user", "content": f"Message: {_last_user(seed_record)}"},
         ])
         for variant in _variants(teacher_answer or {}, variants_per_seed):
             paraphrase_record = copy.deepcopy(seed_record)
@@ -632,9 +639,12 @@ def write_dataset(records: list[dict], *, out_dir: Path = OUT_DIR) -> dict:
     # editor's input quote the client. The domain agents' records and the
     # planner's paraphrases share the turn's trace_id, so the whole turn goes
     # to held-out by it: they would teach the golden answer too.
-    held_out_trace_ids = {record["trace_id"] for record in records if record.get("trace_id") and (
-        record["origin"].startswith("golden:")
-        or has_golden_message(record, golden_word_sets))}
+    # A paraphrase that came close to a golden message goes alone: the turn it was made from
+    # doesn't repeat that message.
+    held_out_trace_ids = {
+        record["trace_id"] for record in records
+        if record["source"] == "collect" and record.get("trace_id")
+        and (record["origin"].startswith("golden:") or has_golden_message(record, golden_word_sets))}
     held_out_records, training_records = [], []
     for record in records:
         is_held_out = (record["origin"].startswith("golden:")

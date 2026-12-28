@@ -4,6 +4,6 @@ user: anna-client
 turns:
   - say: why was I charged a $5.90 card fee?
     expect:
-      plan_has: [ops, kb]
+      plan_has: [transactions, kb]
       reply_contains: ["5.9", "source"]
       card: false

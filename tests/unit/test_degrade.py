@@ -49,7 +49,7 @@ def build_provider(name: str) -> SimpleNamespace:
     ({"local": 200, "cloud": None}, degrade.Mode.LOCAL_ONLY),
     # llama-server says 503 while it loads the model.
     ({"local": 503, "cloud": 404}, degrade.Mode.CLOUD_ONLY),
-    ({"local": None, "cloud": None}, degrade.Mode.NONE),
+    ({"local": None, "cloud": None}, degrade.Mode.NO_MODELS),
     # A provider that isn't configured is not a failure.
     ({"local": 200}, degrade.Mode.OK),
 ])
@@ -80,7 +80,7 @@ def test_recent_probe_is_reused(stub_servers: StubServers) -> None:
     (degrade.Mode.CLOUD_ONLY, Track.COMPLEX, ""),
     # With ROUTING_MODE=off there is no track.
     (degrade.Mode.CLOUD_ONLY, "", degrade.CLOUD_ONLY_MASKED_NOTICE),
-    (degrade.Mode.NONE, "", degrade.NONE_NOTICE),
+    (degrade.Mode.NO_MODELS, "", degrade.NO_MODELS_NOTICE),
 ])
 def test_notice_only_for_a_moved_track(
     monkeypatch: pytest.MonkeyPatch, mode: degrade.Mode, track: str, notice: str
@@ -100,7 +100,7 @@ def test_unmasked_cloud_promises_no_hidden_data(monkeypatch: pytest.MonkeyPatch)
 
 def test_every_notice_has_a_text() -> None:
     """The table above compares the notices by name, so an empty one would pass there."""
-    assert degrade.NONE_NOTICE
+    assert degrade.NO_MODELS_NOTICE
     assert degrade.LOCAL_ONLY_COMPLEX_NOTICE
     assert degrade.CLOUD_ONLY_MASKED_NOTICE
 

@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from api.agents import llm
+from api.agents import agent_runs
 from api.agents.planner import Step
-from api.agents.wrap import build_agent_tools
+from api.agents.tools import build_agent_tools
 from api.turn.state import Turn
 
 # agent id → its title in the editor's prompt and in llm_calls, and its tools
@@ -14,7 +14,7 @@ CATALOG: dict[str, dict] = {
         "title": "client data agent",
         "tools": ["get_my_overview", "get_my_cards", "get_card_limits", "get_my_contacts"],
     },
-    "ops": {
+    "transactions": {
         "title": "transactions agent",
         "tools": [
             "list_recent_transactions", "find_transactions",
@@ -48,7 +48,7 @@ Amounts are in dollars. Name a card by its mask (the last 4 digits). Don't
 call tools the task doesn't need, and don't make anything up.
 """
 
-OPS_PROMPT = """\
+TRANSACTIONS_PROMPT = """\
 You are the transactions agent of a bank. STRICT RULE: a question about
 transactions or fees is answered ONLY from your tools. An answer from general
 knowledge or from memory is forbidden: every amount and date must come from
@@ -129,7 +129,7 @@ you have no create_ticket tool, report that you can't open a request.
 """
 
 PROMPTS = {
-    "data": DATA_PROMPT, "ops": OPS_PROMPT, "kb": KB_PROMPT,
+    "data": DATA_PROMPT, "transactions": TRANSACTIONS_PROMPT, "kb": KB_PROMPT,
     "actions": ACTIONS_PROMPT, "tickets": TICKETS_PROMPT,
 }
 
@@ -147,16 +147,16 @@ def build_workers(turn: Turn, agent_ids: Iterable[str]) -> dict:
             # The usual prompt orders the model to call the prepare tools. The demo's
             # users have all of them or none, so one tool tells which.
             prompt = ACTIONS_NO_WRITE_PROMPT
-        workers[agent_id] = llm.build_agent(
+        workers[agent_id] = agent_runs.build_agent(
             f"{spec['title']} ({turn.session.login})", prompt, tools=tools,
         )
     return workers
 
 
-def build_step_task(step: Step, runs: list[dict]) -> str:
+def build_step_task(step: Step, finished_runs: list[dict]) -> str:
     """Return the step's task, for a knowledge base step with what the data agent has found."""
     # The planner wrote the task before anyone knew which cards the client has.
-    data_reports = [run["report"] for run in runs if run["agent"] == "data" and run["report"]]
+    data_reports = [run["report"] for run in finished_runs if run["agent"] == "data" and run["report"]]
     # Nobody else needs the reports, and a client's or an outsider's text in them may be an
     # instruction planted for the agent that prepares changes.
     if step.agent != "kb" or not data_reports:

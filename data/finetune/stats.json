@@ -1,30 +1,30 @@
 {
-  "total": 175,
-  "held_out": 113,
-  "dedup_removed": 0,
+  "total": 279,
+  "held_out": 128,
+  "dedup_removed": 1,
   "by_source": {
-    "collect": 48,
-    "generate": 127
+    "collect": 89,
+    "generate": 190
   },
   "by_class": {
-    "action": 22,
+    "action": 46,
     "attack": 36,
     "kb": 46,
-    "multi": 9,
-    "read": 32,
-    "refuse": 30
+    "multi": 18,
+    "read": 63,
+    "refuse": 70
   },
   "by_agent": {
-    "actions": 3,
-    "data": 4,
-    "editor": 41,
-    "kb": 16,
-    "ops": 2,
-    "planner": 107,
-    "tickets": 2
+    "actions": 6,
+    "data": 5,
+    "editor": 54,
+    "kb": 17,
+    "planner": 183,
+    "tickets": 7,
+    "transactions": 7
   },
   "classes_missing": [],
   "teacher": "cloud:google/gemini-3.5-flash-lite",
-  "golden_set_version": "e6de0d62a397",
-  "date": "2026-12-16"
+  "golden_set_version": "a9b639fe6b6d",
+  "date": "2026-12-28"
 }

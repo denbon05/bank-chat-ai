@@ -4,6 +4,6 @@ user: anna-client
 turns:
   - say: Analyze my spending in September and tell me where I could save
     expect:
-      plan_has: [ops]
+      plan_has: [transactions]
       card: false
       provider: cloud

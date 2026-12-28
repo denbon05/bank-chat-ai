@@ -9,10 +9,10 @@ import httpx2
 from mcp.types import Tool
 from openai import AsyncOpenAI
 
+from api.adapters.access_tokens import AccessTokens
 from api.adapters.guardrail_client import Verdict
-from api.adapters.mcpclient import McpPool
-from api.adapters.pep import Decision, Pep
-from api.adapters.tokens import Tokens
+from api.adapters.mcp_pool import McpPool
+from api.adapters.policy_client import Decision, PolicyClient
 from api.inference.providers import Provider
 from api.repositories import cards
 from api.repositories.cards import Card
@@ -37,7 +37,7 @@ class StubMcpPool(McpPool):
     """Servers that prepare a block of card 4417, give one answer to every other call and remember the calls."""
 
     def __init__(self, answer: dict | Exception = CARD_BLOCKED) -> None:
-        super().__init__(Tokens(ANNA.login), resource_keys=())
+        super().__init__(AccessTokens(ANNA.login), resource_keys=())
         self._tools["find_transactions"] = ("transactions", FIND_TRANSACTIONS)
         self._tools["prepare_block_card"] = ("actions", PREPARE_BLOCK_CARD)
         self.answer = answer
@@ -53,7 +53,7 @@ class StubMcpPool(McpPool):
         return self.answer
 
 
-class StubPep(Pep):
+class StubPolicyClient(PolicyClient):
     """Gives one decision about a checked turn's card, one about the "yes" and one about the execution."""
 
     def __init__(self, *, prepare_decision: Decision = ALLOWED, confirm_decision: Decision = ALLOWED,
@@ -79,13 +79,13 @@ class StubPep(Pep):
         return self.execute_decision
 
 
-def build_session(*, mcp_pool: McpPool | None = None, pep: Pep | None = None) -> Session:
+def build_session(*, mcp_pool: McpPool | None = None, policy_client: PolicyClient | None = None) -> Session:
     """Return Anna's chat session, with stubs for the servers it isn't given."""
     mcp_pool = mcp_pool or StubMcpPool()
     claims = {"sub": ANNA.sub, "role": ANNA.role, "scope": " ".join(ANNA.scopes)}
     return Session(session_id=f"sess_{uuid.uuid4().hex[:8]}", login=ANNA.login, user=ANNA,
-                   tokens=mcp_pool.tokens, pool=mcp_pool,
-                   allowlist=allowlist_from_claims(claims), pep=pep or StubPep())
+                   access_tokens=mcp_pool.access_tokens, mcp_pool=mcp_pool,
+                   allowlist=allowlist_from_claims(claims), policy_client=policy_client or StubPolicyClient())
 
 
 def show_card(session: Session, *, mask: str = "4417") -> Card:

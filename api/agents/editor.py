@@ -1,7 +1,7 @@
 """The editor: the agent that writes the answer to the client from the other agents' reports."""
 from __future__ import annotations
 
-from api.agents import llm
+from api.agents import agent_runs
 from api.agents.workers import CATALOG
 
 EDITOR_PROMPT = """\
@@ -21,7 +21,7 @@ writes in.
 
 
 def build_editor(session):
-    return llm.build_agent(f"editor ({session.login})", EDITOR_PROMPT)
+    return agent_runs.build_agent(f"editor ({session.login})", EDITOR_PROMPT)
 
 
 def editor_task(message: str, runs: list[dict]) -> str:

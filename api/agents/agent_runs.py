@@ -10,7 +10,7 @@ from pathlib import Path
 
 from agents import Agent, AgentOutputSchema, ModelSettings
 
-from api.inference import get_model_version, run
+from api.inference import get_release_version, run
 from api.repositories import telemetry
 from core import config
 from core.logging import get_logger, shorten_for_log
@@ -32,29 +32,29 @@ def build_agent(name: str, instructions: str, tools: list | None = None, output_
     )
 
 
-def _attr(raw, key):
+def read_item_field(raw, key):
     return raw.get(key) if isinstance(raw, dict) else getattr(raw, key, None)
 
 
-_CAPTURE_SEQ = 0
+CAPTURED_RUN_COUNT = 0
 
 
-def _slug(text: str) -> str:
+def slugify(text: str) -> str:
     keep = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
     return keep[:40] or "call"
 
 
-def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -> None:
+def save_run_texts(trace_id, agent_label, provider, task, result, latency_ms, usage) -> None:
     """Write a run with its texts to LLM_CAPTURE_DIR, if that is set."""
     # llm_calls keeps only counters, and a fine-tuning dataset needs the texts.
     out = os.environ.get("LLM_CAPTURE_DIR", "")
     if not out:
         return
-    global _CAPTURE_SEQ
+    global CAPTURED_RUN_COUNT
     try:
         capture_dir = Path(out)
         capture_dir.mkdir(parents=True, exist_ok=True)
-        _CAPTURE_SEQ += 1
+        CAPTURED_RUN_COUNT += 1
         final = result.final_output
         dump = getattr(final, "model_dump", None)
         payload = {
@@ -70,24 +70,24 @@ def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -
             "output_tokens": usage.output_tokens or 0,
             "latency_ms": latency_ms,
         }
-        name = f"{_CAPTURE_SEQ:04d}_{trace_id or 'notrace'}_{_slug(agent_label)}.json"
+        name = f"{CAPTURED_RUN_COUNT:04d}_{trace_id or 'notrace'}_{slugify(agent_label)}.json"
         (capture_dir / name).write_text(
             json.dumps(payload, ensure_ascii=False, default=str), encoding="utf-8")
     except Exception as error:  # noqa: BLE001 — a failed capture must not break the turn
         logger.warning("capture_failed", agent=agent_label, error=repr(error))
 
 
-async def run_logged(agent, task, *, trace_id: str = ""):
+async def run_and_record(agent, task, *, trace_id: str = ""):
     """Run an agent, record its provider, tokens and latency in llm_calls, and return the SDK's result."""
     t0 = time.perf_counter()
     result, provider = await run(agent, task, trace_id=trace_id)
     latency_ms = int((time.perf_counter() - t0) * 1000)
 
     usage = result.context_wrapper.usage
-    _capture(trace_id, f"{provider.name}:{agent.name}", provider, task, result, latency_ms, usage)
+    save_run_texts(trace_id, f"{provider.name}:{agent.name}", provider, task, result, latency_ms, usage)
     telemetry.record_llm_call(
         trace_id=trace_id or None, agent=f"{provider.name}:{agent.name}", model=provider.model,
-        provider=provider.name, model_version=get_model_version(provider),
+        provider=provider.name, model_version=get_release_version(provider),
         input_tokens=usage.input_tokens or 0, output_tokens=usage.output_tokens or 0, latency_ms=latency_ms,
     )
     logger.info(
@@ -105,19 +105,19 @@ async def run_logged(agent, task, *, trace_id: str = ""):
 async def run_agent(agent, task: str, *, trace_id: str = "") -> dict:
     """Run an agent and return its report, its tool calls with their results, and the seconds it took."""
     t0 = time.perf_counter()
-    result = await run_logged(agent, task, trace_id=trace_id)
+    result = await run_and_record(agent, task, trace_id=trace_id)
 
     outputs = {}
     for item in result.new_items:
         if item.type == "tool_call_output_item":
-            outputs[_attr(item.raw_item, "call_id")] = item.output
+            outputs[read_item_field(item.raw_item, "call_id")] = item.output
 
     tools = []
     for item in result.new_items:
         if item.type != "tool_call_item":
             continue
-        call_id = _attr(item.raw_item, "call_id")
-        args = _attr(item.raw_item, "arguments")
+        call_id = read_item_field(item.raw_item, "call_id")
+        args = read_item_field(item.raw_item, "arguments")
         if isinstance(args, str):
             try:
                 args = json.loads(args) if args.strip() else {}
@@ -131,7 +131,7 @@ async def run_agent(agent, task: str, *, trace_id: str = "") -> dict:
                 pass
         tools.append(
             {
-                "tool": item.tool_name or _attr(item.raw_item, "name"),
+                "tool": item.tool_name or read_item_field(item.raw_item, "name"),
                 "args": args or {},
                 "result": output,
             }

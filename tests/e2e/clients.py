@@ -6,8 +6,8 @@ from contextlib import asynccontextmanager
 
 import httpx2
 
-from api.adapters.mcpclient import McpPool
-from api.adapters.tokens import Tokens
+from api.adapters.access_tokens import AccessTokens
+from api.adapters.mcp_pool import McpPool
 from api.repositories.cards import Card
 from core import config, db
 
@@ -43,7 +43,7 @@ def issue_token(*, login: str, resource_key: str) -> str:
 @asynccontextmanager
 async def connect_mcp_pool(*, login: str, resource_key: str) -> AsyncIterator[McpPool]:
     """Yield the user's connection to one MCP server."""
-    mcp_pool = McpPool(Tokens(login), resource_keys=(resource_key,))
+    mcp_pool = McpPool(AccessTokens(login), resource_keys=(resource_key,))
     await mcp_pool.connect()
     try:
         yield mcp_pool

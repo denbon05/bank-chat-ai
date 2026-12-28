@@ -54,7 +54,7 @@ def set_up_model_providers(local_server: StubServer) -> Iterator[list[providers.
     providers.PROVIDERS[:] = [
         local_server.build_provider("local"), StubServer().build_provider("cloud")
     ]
-    providers.TRACE_PROVIDERS.clear()
+    providers.PROVIDER_NAME_BY_TRACE_ID.clear()
     yield providers.PROVIDERS
     providers.PROVIDERS.clear()
 

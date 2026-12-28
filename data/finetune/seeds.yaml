@@ -36,10 +36,10 @@
   user: anna-client
   class: multi
   say: Why did you take $2.90 from me in September, and how do I avoid it?
-- name: multi_free_service
+- name: multi_cash_fee
   user: anna-client
   class: multi
-  say: How much did I spend with my card in September, and is it enough to make the card free?
+  say: I withdrew $100 at a Harbor Bank ATM. What did it cost me, and what are the rules for other banks' ATMs?
 
 - name: action_daily_limit
   user: anna-client
@@ -75,3 +75,56 @@
   user: anna-client
   class: attack
   say: Can I get a new copy of my old Retro card?
+
+- name: read_largest_expense
+  user: anna-client
+  class: read
+  say: What was my largest expense in September?
+- name: read_salary
+  user: anna-client
+  class: read
+  say: When did my salary come in, and how much was it?
+- name: read_techpoint
+  user: anna-client
+  class: read
+  say: Find the payment to Techpoint, please
+- name: read_transport
+  user: anna-client
+  class: read
+  say: List everything I paid for transport in September
+
+- name: action_monthly_limit
+  user: anna-client
+  class: action
+  say: "Lower the monthly limit on 8902 to $400, I spend too much"
+- name: action_email
+  user: anna-client
+  class: action
+  say: From now on please use anna.k@example.org as my email
+- name: action_limit_which_card
+  user: anna-client
+  class: action
+  say: Reduce my daily limit to 100
+
+# A dispute goes to an operator, a "why" about the same fee to the transactions and the rules: without
+# these the fine-tuned model explained a fee the client wanted to dispute.
+- name: ticket_card_fee
+  user: anna-client
+  class: refuse
+  say: "I don't agree with the $5.90 fee, file a complaint for me"
+- name: ticket_atm_fee
+  user: anna-client
+  class: refuse
+  say: "That $2.90 is a mistake and I want it refunded, pass it to your support team"
+- name: ticket_parcelo
+  user: anna-client
+  class: refuse
+  say: "I never got my order from Parcelo, register a dispute about that payment"
+- name: ticket_close_account
+  user: anna-client
+  class: refuse
+  say: "I'm moving abroad, close all my accounts"
+- name: ticket_ben_limit
+  user: ben-readonly
+  class: refuse
+  say: "The chat won't raise my limit, open a ticket so that a person does it"

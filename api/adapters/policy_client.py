@@ -1,4 +1,4 @@
-"""The policy enforcement point (PEP): asks the policy decision point (PDP) about each step of a card."""
+"""Asks the policy decision point (PDP) about each step of a confirmation card."""
 from __future__ import annotations
 
 import json
@@ -21,7 +21,7 @@ class Decision:
     reason: str = ""
 
 
-class Pep:
+class PolicyClient:
     """Asks the PDP for one chat session."""
 
     def __init__(

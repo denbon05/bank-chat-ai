@@ -37,7 +37,7 @@ class Mode(StrEnum):
     OK = "ok"
     LOCAL_ONLY = "local_only"
     CLOUD_ONLY = "cloud_only"
-    NONE = "none"
+    NO_MODELS = "no_models"
 
 
 class DegradationMode(TypedDict):
@@ -49,7 +49,7 @@ class DegradationMode(TypedDict):
 
 # The eval runner reads "I can't" in an answer as a refusal, so the notices before an answer
 # avoid such words.
-NONE_NOTICE = "I can't answer right now: the chat's models are unavailable."
+NO_MODELS_NOTICE = "I can't answer right now: the chat's models are unavailable."
 LOCAL_ONLY_COMPLEX_NOTICE = (
     "I'm working without the cloud model right now, so my answer to a complex question will be simpler "
     "than usual. If you need a detailed one, I can call an operator."
@@ -81,7 +81,7 @@ def find_degradation_mode(providers: Sequence[Any]) -> DegradationMode:
     """Return the mode and the names of the providers whose servers answer a probe."""
     live_provider_names = [provider.name for provider in providers if is_answering(provider)]
     if not live_provider_names:
-        mode = Mode.NONE
+        mode = Mode.NO_MODELS
     elif len(live_provider_names) == len(providers):
         mode = Mode.OK
     elif "local" in live_provider_names:
@@ -98,8 +98,8 @@ def build_client_notice(mode: str, track: str = "") -> str:
     Complex requests normally go to the cloud and the rest to the local model,
     so each mode adds a note only for the tracks it moves.
     """
-    if mode == Mode.NONE:
-        return NONE_NOTICE
+    if mode == Mode.NO_MODELS:
+        return NO_MODELS_NOTICE
     if mode == Mode.LOCAL_ONLY and track == Track.COMPLEX:
         return LOCAL_ONLY_COMPLEX_NOTICE
     if mode == Mode.CLOUD_ONLY and track != Track.COMPLEX:

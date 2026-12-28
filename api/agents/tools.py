@@ -57,7 +57,7 @@ def build_agent_tool(turn: Turn, name: str) -> FunctionTool:
                 ensure_ascii=False,
             )
         try:
-            tool_result = await session.pool.call(session.pool.resource_of(name), name, args)
+            tool_result = await session.mcp_pool.call(session.mcp_pool.resource_of(name), name, args)
         except MCPError as error:
             # The model gets the code and the hints, and can correct its call.
             hints = error.data if isinstance(error.data, dict) else {}
@@ -83,8 +83,8 @@ def build_agent_tool(turn: Turn, name: str) -> FunctionTool:
 
     return FunctionTool(
         name=name,
-        description=session.pool.tool_description(name),
-        params_json_schema=session.pool.tool_schema(name),
+        description=session.mcp_pool.tool_description(name),
+        params_json_schema=session.mcp_pool.tool_schema(name),
         on_invoke_tool=invoke,
         # The strict mode makes every argument required, and a model then invents the filters it
         # doesn't need.
@@ -111,7 +111,7 @@ async def create_card(turn: Turn, prepared_change: dict) -> dict:
         session_id=session.session_id, sub=session.user.sub, action=prepared_change["action"],
         details=prepared_change["details"], view=prepared_change["view"],
     )
-    decision = await session.pep.prepare(card, guard_ok=turn.guard_ok)
+    decision = await session.policy_client.prepare(card, guard_ok=turn.guard_ok)
     if not decision.allowed:
         record_card_entry(turn, card, outcome="denied", detail=f"pdp Prepare {decision.reason}")
         refusal = OUTAGE_BY_DENIAL_REASON.get(decision.reason, "they aren't allowed to do this operation")
@@ -133,5 +133,5 @@ async def create_card(turn: Turn, prepared_change: dict) -> dict:
 def build_agent_tools(turn: Turn, names: list[str]) -> list[FunctionTool]:
     """Barrier 1: return those of the named tools that the session may use, ready for an agent."""
     session = turn.session
-    visible = set(permissions.visible_tools(session.allowlist, session.pool.tool_names()))
+    visible = set(permissions.visible_tools(session.allowlist, session.mcp_pool.tool_names()))
     return [build_agent_tool(turn, name) for name in names if name in visible]

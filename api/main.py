@@ -73,7 +73,7 @@ async def create_session(body: dict) -> dict:
         logger.exception("session_not_opened", login=login, error=repr(error))
         # An unhandled error leaves without the CORS headers, and the page can't read it.
         raise HTTPException(status_code=503, detail="one of the bank's services isn't answering") from error
-    visible = permissions.visible_tools(session.allowlist, session.pool.tool_names())
+    visible = permissions.visible_tools(session.allowlist, session.mcp_pool.tool_names())
     return {
         "session_id": session.session_id,
         "name": user.name,

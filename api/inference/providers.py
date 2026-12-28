@@ -103,7 +103,7 @@ ACCOUNT_ERROR_STATUSES = (401, 402, 403)
 PROVIDERS: list[Provider] = []
 # Sticky routing: the provider each running turn is pinned to, by trace_id.
 # Kept in this process's memory, so all calls of a turn must run in this process.
-TRACE_PROVIDERS: dict[str, str] = {}
+PROVIDER_NAME_BY_TRACE_ID: dict[str, str] = {}
 
 
 async def use_google_key_header(request: httpx2.Request) -> None:
@@ -155,7 +155,7 @@ def setup_model_providers() -> list[Provider]:
     if routing_mode not in router.ROUTING_MODES:
         raise SystemExit(f"ROUTING_MODE={routing_mode!r} in .env, expected one of {router.ROUTING_MODES}")
     PROVIDERS[:] = configured_providers
-    TRACE_PROVIDERS.clear()
+    PROVIDER_NAME_BY_TRACE_ID.clear()
     return PROVIDERS
 
 
@@ -181,7 +181,7 @@ def order_providers(trace_id: str) -> list[Provider]:
     # With every provider cooling down, trying them beats giving up at once:
     # a lone provider would otherwise refuse all requests after a single failure.
     candidates = [provider for provider in PROVIDERS if provider.is_live()] or PROVIDERS
-    turn_provider_name = TRACE_PROVIDERS.get(trace_id)
+    turn_provider_name = PROVIDER_NAME_BY_TRACE_ID.get(trace_id)
     # The sort is stable: the turn's provider comes first, the rest keep their order.
     return sorted(candidates, key=lambda provider: provider.name != turn_provider_name)
 
@@ -208,17 +208,17 @@ async def route_turn_by_track(
         # A hung server would hold each request for the whole timeout before the next provider gets it.
         provider_name = next(iter(live_provider_names), "")
     if provider_name:
-        TRACE_PROVIDERS[trace_id] = provider_name
+        PROVIDER_NAME_BY_TRACE_ID[trace_id] = provider_name
     logger.info("turn_routed", mode=mode, track=track, provider=provider_name)
     return track
 
 
 def forget_turn_provider(trace_id: str) -> None:
     """Drop the provider a finished turn was pinned to."""
-    TRACE_PROVIDERS.pop(trace_id, None)
+    PROVIDER_NAME_BY_TRACE_ID.pop(trace_id, None)
 
 
-def get_model_version(provider: Provider) -> str:
+def get_release_version(provider: Provider) -> str:
     """Return the current release's version when that release runs on this provider, or ''."""
     try:
         versions = json.loads((ROOT / "versions.json").read_text(encoding="utf-8"))
@@ -319,7 +319,7 @@ class FailoverModel(Model):
                 continue
             self.last_provider = provider
             if self.trace_id:
-                TRACE_PROVIDERS[self.trace_id] = provider.name
+                PROVIDER_NAME_BY_TRACE_ID[self.trace_id] = provider.name
             return response
         raise NoProviderAvailableError("every provider failed") from last_error
 

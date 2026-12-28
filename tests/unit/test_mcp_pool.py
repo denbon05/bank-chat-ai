@@ -5,8 +5,8 @@ import pytest
 from mcp.shared.exceptions import MCPError
 from mcp.types import INTERNAL_ERROR, REQUEST_TIMEOUT
 
-from api.adapters.mcpclient import McpPool
-from api.adapters.tokens import Tokens
+from api.adapters.access_tokens import AccessTokens
+from api.adapters.mcp_pool import McpPool
 from core.mcp_errors import REFUSED_CODE
 
 
@@ -14,7 +14,7 @@ class FailingPool(McpPool):
     """Servers that answer every first call with an error and the repeated one with a ticket."""
 
     def __init__(self, error_code: int) -> None:
-        super().__init__(Tokens("anna-client"), resource_keys=())
+        super().__init__(AccessTokens("anna-client"), resource_keys=())
         self.error = MCPError(code=error_code, message="failed")
         self.call_count = 0
 
