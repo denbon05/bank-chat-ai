@@ -1,26 +1,49 @@
-"""Postgres: connections, queries and migrations."""
+"""Postgres: the process's connection pool, queries and migrations."""
 from __future__ import annotations
 
 import sys
+from contextlib import AbstractContextManager
 from typing import LiteralString
 
 import psycopg
+from psycopg_pool import ConnectionPool
 
 from core.config import PG_DSN, ROOT
 
 DB_DIR = ROOT / "db"
 
+# A process runs a few queries at a time: its event loop's and its worker threads'.
+POOL_MAX_SIZE = 4
+# With the database down a query fails in seconds, not in the pool's default 30.
+POOL_TIMEOUT_SEC = 5
 
-def connect() -> psycopg.Connection:
-    # Every query opens its own connection. That is enough for a demo; a busy
-    # service would keep a pool of open connections.
-    return psycopg.connect(PG_DSN)
+
+def build_pool(dsn: str) -> ConnectionPool:
+    """Return a pool of connections to the database, not opened yet."""
+    return ConnectionPool(
+        dsn, min_size=1, max_size=POOL_MAX_SIZE, timeout=POOL_TIMEOUT_SEC, open=False,
+        # The pauses between its attempts to reconnect double. Given up early, they start again with
+        # the next query, so the pool is back soon after a long outage.
+        reconnect_timeout=POOL_TIMEOUT_SEC,
+        # Without the check the first queries after a restart of Postgres would fail.
+        check=ConnectionPool.check_connection,
+    )
+
+
+# One per process, opened by its first query.
+POOL = build_pool(PG_DSN)
+
+
+def borrow_connection() -> AbstractContextManager[psycopg.Connection]:
+    """Return a connection of the pool for a with block, which commits at its end or rolls back on an error."""
+    POOL.open()  # does nothing once the pool is open
+    return POOL.connection()
 
 
 def migrate() -> list[str]:
     """Apply db/*.sql in order and return the file names; safe to repeat."""
     applied = []
-    with connect() as conn, conn.cursor() as cur:
+    with borrow_connection() as conn, conn.cursor() as cur:
         for sql_file in sorted(DB_DIR.glob("*.sql")):
             # Migrations are trusted SQL from this repository, not user input.
             cur.execute(sql_file.read_text(encoding="utf-8"))  # pyright: ignore[reportCallIssue, reportArgumentType]
@@ -30,7 +53,7 @@ def migrate() -> list[str]:
 
 
 def fetchall(sql: LiteralString, params: tuple = ()) -> list[dict]:
-    with connect() as conn, conn.cursor() as cur:
+    with borrow_connection() as conn, conn.cursor() as cur:
         cur.execute(sql, params)
         cols = [d.name for d in cur.description or []]
         return [dict(zip(cols, row)) for row in cur.fetchall()]
@@ -42,7 +65,7 @@ def fetchone(sql: LiteralString, params: tuple = ()) -> dict | None:
 
 
 def execute(sql: LiteralString, params: tuple = ()) -> None:
-    with connect() as conn, conn.cursor() as cur:
+    with borrow_connection() as conn, conn.cursor() as cur:
         cur.execute(sql, params)
         conn.commit()
 

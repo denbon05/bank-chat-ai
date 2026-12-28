@@ -19,7 +19,7 @@ def _vector_literal(v: list[float]) -> str:
 def seed() -> dict:
     demo = yaml.safe_load(DEMO_FILE.read_text(encoding="utf-8"))
 
-    with db.connect() as conn, conn.cursor() as cur:
+    with db.borrow_connection() as conn, conn.cursor() as cur:
         # Sessions, confirmation cards and idempotency keys go too: they refer to
         # the data that is replaced.
         for table in (

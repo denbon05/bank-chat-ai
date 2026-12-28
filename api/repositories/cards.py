@@ -40,7 +40,7 @@ def build_new_card(*, session_id: str, sub: str, action: str, details: dict, vie
 
 def save_shown_card(card: Card) -> None:
     """Save the card as the one that waits for an answer; the session's older one becomes replaced."""
-    with db.connect() as conn, conn.cursor() as cur:
+    with db.borrow_connection() as conn, conn.cursor() as cur:
         cur.execute(
             "update pending_cards set state = 'replaced'"
             " where session_id = %s and state = 'pending'",
