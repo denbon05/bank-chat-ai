@@ -93,6 +93,8 @@ async function send(text) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session_id: sessionId, message: text }),
     });
+    // For example, the api was restarted and has forgotten this page's session.
+    if (!r.ok) { addMsg('sys', `the message wasn't accepted: ${(await r.json()).detail}`); return; }
     const reader = r.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
