@@ -12,7 +12,7 @@ from scripts.markdown_table import format_markdown_table
 
 
 def find_percentile(values: list[float], percent: int) -> float:
-    """The value that this percent of the values don't exceed; 0 without values."""
+    """The value at this percent of the sorted list, rounded down; 0 without values."""
     ordered = sorted(values)
     return ordered[int(percent / 100 * (len(ordered) - 1))] if ordered else 0.0
 

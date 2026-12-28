@@ -60,7 +60,7 @@ def format_cost_report(*, cost_by_setup: dict[str, dict[str, float]], break_even
 
 
 def main() -> None:
-    # The defaults are the measured inputs; docs/cost.md names their sources.
+    # The defaults are the inputs of docs/cost.md, measured or assumed there.
     parser = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     parser.add_argument("--hardware-cost", type=float, default=1206, help="price of the hardware, USD")
     parser.add_argument("--amort-years", type=float, default=4, help="years the hardware's price is spread over")
@@ -68,7 +68,7 @@ def main() -> None:
     parser.add_argument("--kwh-price", type=float, default=0.2275, help="price of electricity, USD per kWh")
     parser.add_argument("--staff-monthly", type=float, default=0,
                         help="staff and maintenance of the local stack, USD a month")
-    parser.add_argument("--dialogs-per-month", type=float, default=20000)
+    parser.add_argument("--dialogs-per-month", type=float, default=20000, help="volume, an assumption")
     parser.add_argument("--input-tokens", type=float, default=9000, help="input tokens of a dialog")
     parser.add_argument("--output-tokens", type=float, default=1200, help="output tokens of a dialog")
     parser.add_argument("--local-share", type=float, default=0.8,
