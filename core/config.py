@@ -45,12 +45,10 @@ PG_DSN = os.environ.get("PG_DSN", "postgresql://bank:bank@127.0.0.1:5434/bank")
 
 TOKEN_TTL_SEC = int(os.environ.get("TOKEN_TTL_SEC", "3600"))
 CARD_TTL_SEC = int(os.environ.get("CARD_TTL_SEC", "120"))
-# POST-QA: the cost reports move to USD. Their prices are in RUB, per 1M tokens.
-LLM_CLOUD_PRICE_IN_RUB_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_IN_RUB_PER_1M", "60"))
-LLM_CLOUD_PRICE_OUT_RUB_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_OUT_RUB_PER_1M", "180"))
-# POST-QA: drop the template's 2, which counts electricity and amortization a second time, for
-# the measured per-token energy cost. Until then that goes in tco's --local-rub-per-1m.
-LLM_LOCAL_RUB_PER_1M = float(os.environ.get("LLM_LOCAL_RUB_PER_1M", "2"))
+# For the cost reports only.
+LLM_CLOUD_PRICE_IN_USD_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_IN_USD_PER_1M", "0.30"))
+LLM_CLOUD_PRICE_OUT_USD_PER_1M = float(os.environ.get("LLM_CLOUD_PRICE_OUT_USD_PER_1M", "2.50"))
+LLM_LOCAL_PRICE_USD_PER_1M = float(os.environ.get("LLM_LOCAL_PRICE_USD_PER_1M", "0.0066"))
 # For every model call of the chat; a run's manifest records it.
 LLM_TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0.1"))
 
