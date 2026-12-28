@@ -1,4 +1,4 @@
-"""Prints one turn's rows of llm_calls, tool_calls and audit_log in time order."""
+"""Prints the rows of a turn, and of the turns about the same card, from llm_calls, tool_calls and audit_log."""
 from __future__ import annotations
 
 import json
@@ -8,9 +8,9 @@ from typing import LiteralString
 from core import db
 
 QUERY_BY_TABLE: dict[str, LiteralString] = {
-    "llm_calls": "select * from llm_calls where trace_id = %s",
-    "tool_calls": "select * from tool_calls where trace_id = %s",
-    "audit_log": "select * from audit_log where trace_id = %s",
+    "llm_calls": "select * from llm_calls where trace_id = any(%s)",
+    "tool_calls": "select * from tool_calls where trace_id = any(%s)",
+    "audit_log": "select * from audit_log where trace_id = any(%s)",
 }
 
 
@@ -31,8 +31,22 @@ def find_newest_trace_id() -> str | None:
     return newest_row["trace_id"] if newest_row else None
 
 
+def find_card_trace_ids(trace_id: str) -> set[str]:
+    """Returns the turn's id with the ids of the other turns about its cards."""
+    # A card spans two turns, the one that shows it and the one that answers it: both leave its key.
+    card_entries = db.fetchall(
+        """
+        select trace_id from audit_log where idempotency_key in (
+            select idempotency_key from audit_log where trace_id = %s
+        )
+        """,
+        (trace_id,),
+    )
+    return {trace_id, *(entry["trace_id"] for entry in card_entries)}
+
+
 def describe_trace_row(table: str, row: dict) -> str:
-    """Returns one printed line: the time, the table and the row's main fields."""
+    """Returns one printed line: the time, the turn, the table and the row's main fields."""
     if table == "llm_calls":
         fields = [row["agent"], row["provider"], row["model"],
                   f"in={row['input_tokens']} out={row['output_tokens']}", f"{row['latency_ms']} ms"]
@@ -47,8 +61,10 @@ def describe_trace_row(table: str, row: dict) -> str:
                           f"{json.dumps(row['after'], ensure_ascii=False)}")
         if row["detail"]:
             fields.append(row["detail"])
+        if row["idempotency_key"]:
+            fields.append(f"key={row['idempotency_key']}")
     time_of_day = row["ts"].astimezone().strftime("%H:%M:%S.%f")[:-3]
-    return f"{time_of_day} {table:<10} " + "  ".join(str(field) for field in fields)
+    return f"{time_of_day} {row['trace_id']} {table:<10} " + "  ".join(str(field) for field in fields)
 
 
 def main() -> int:
@@ -56,8 +72,10 @@ def main() -> int:
     if trace_id is None:
         print("no turns recorded yet")
         return 1
-    rows_by_table = {table: db.fetchall(query, (trace_id,)) for table, query in QUERY_BY_TABLE.items()}
-    print(f"trace {trace_id}: " + ", ".join(f"{len(rows)} in {table}" for table, rows in rows_by_table.items()))
+    trace_ids = find_card_trace_ids(trace_id)
+    rows_by_table = {table: db.fetchall(query, (list(trace_ids),)) for table, query in QUERY_BY_TABLE.items()}
+    print(f"trace {trace_id}, turns: {len(trace_ids)}; "
+          + ", ".join(f"{len(rows)} in {table}" for table, rows in rows_by_table.items()))
     timeline = sorted(
         ((table, row) for table, rows in rows_by_table.items() for row in rows),
         key=lambda table_and_row: table_and_row[1]["ts"],

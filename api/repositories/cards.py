@@ -1,17 +1,12 @@
-"""Confirmation cards in the pending_cards table: created, found and settled."""
+"""Confirmation cards in the pending_cards table: saved once shown, found and settled."""
 from __future__ import annotations
 
 import json
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
 
 from core import config, db
-
-# For type hints only: a session holds its card, so sessions imports this module.
-if TYPE_CHECKING:
-    from api.sessions import Session
 
 
 @dataclass
@@ -24,59 +19,62 @@ class Card:
     view: dict
     session_id: str
     sub: str
+    expires_at: datetime
 
-    def public_view(self, ttl_sec: int) -> dict:
-        return {**self.view, "action": self.action, "ttl_sec": ttl_sec}
+    @property
+    def idempotency_key(self) -> str:
+        """Return the key the card is executed under, which its audit entries carry too."""
+        return f"{self.action}:{self.pending_id}"
+
+    def public_view(self) -> dict:
+        """Return the card as the client's page and the agent get it."""
+        return {**self.view, "action": self.action, "ttl_sec": config.CARD_TTL_SEC}
 
 
-def create(session: Session, *, action: str, details: dict, view: dict) -> Card:
-    """Save a new card for the session; the one that still waits becomes replaced."""
-    card = Card(pending_id=f"p_{uuid.uuid4().hex[:8]}", action=action, details=details, view=view,
-                session_id=session.session_id, sub=session.user.sub)
-    expires_at = datetime.now(UTC) + timedelta(seconds=config.CARD_TTL_SEC)
+def build_new_card(*, session_id: str, sub: str, action: str, details: dict, view: dict) -> Card:
+    """Return a new card, not saved yet; its lifetime starts now."""
+    return Card(pending_id=f"p_{uuid.uuid4().hex[:8]}", action=action, details=details, view=view,
+                session_id=session_id, sub=sub,
+                expires_at=datetime.now(UTC) + timedelta(seconds=config.CARD_TTL_SEC))
+
+
+def save_shown_card(card: Card) -> None:
+    """Save the card as the one that waits for an answer; the session's older one becomes replaced."""
     with db.connect() as conn, conn.cursor() as cur:
         cur.execute(
             "update pending_cards set state = 'replaced'"
             " where session_id = %s and state = 'pending'",
-            (session.session_id,),
+            (card.session_id,),
         )
         cur.execute(
             "insert into pending_cards(pending_id, session_id, sub, action, details, card, expires_at)"
             " values (%s, %s, %s, %s, %s, %s, %s)",
             (
-                card.pending_id, card.session_id, card.sub, action,
-                json.dumps(details, ensure_ascii=False), json.dumps(view, ensure_ascii=False), expires_at,
+                card.pending_id, card.session_id, card.sub, card.action,
+                json.dumps(card.details, ensure_ascii=False), json.dumps(card.view, ensure_ascii=False),
+                card.expires_at,
             ),
         )
         conn.commit()
-    session.pending_card = card
-    return card
 
 
-def find_active(session: Session) -> Card | None:
-    """Return the card that waits for the client's answer, or None."""
-    # It may be too old by now: the policy service checks that when the client
-    # says "yes".
-    if session.pending_card is not None:
-        return session.pending_card
+def find_live_card(session_id: str) -> Card | None:
+    """Return the session's card that waits for an answer and hasn't expired, or None."""
     card_row = db.fetchone(
-        "select pending_id, action, details, card, sub from pending_cards"
-        " where session_id = %s and state = 'pending' and expires_at > now()"
-        " order by created_at desc limit 1",
-        (session.session_id,),
+        "select pending_id, action, details, card, sub, expires_at from pending_cards"
+        " where session_id = %s and state = 'pending' and expires_at > %s",
+        # Not the database's now(): this process's clock set expires_at.
+        (session_id, datetime.now(UTC)),
     )
     if card_row is None:
         return None
-    session.pending_card = Card(
+    return Card(
         pending_id=card_row["pending_id"], action=card_row["action"],
         details=card_row["details"], view=card_row["card"],
-        session_id=session.session_id, sub=card_row["sub"],
+        session_id=session_id, sub=card_row["sub"], expires_at=card_row["expires_at"],
     )
-    return session.pending_card
 
 
-def settle(session: Session, card: Card, *, state: str) -> None:
+def settle_card(card: Card, *, state: str) -> None:
     """Close the card as confirmed, rejected, expired or denied."""
     db.execute("update pending_cards set state = %s where pending_id = %s", (state, card.pending_id))
-    if session.pending_card is card:
-        session.pending_card = None

@@ -34,7 +34,7 @@ help:
 	@echo "make verify     - check that the current version is the one that answers"
 	@echo "make rollback   - go back to a version: python -m scripts.rollback v0.X"
 	@echo "make metrics    - report on the recent model calls (llm_calls)"
-	@echo "make trace      - one turn: llm_calls, tool_calls, audit_log; T=trace_id, the newest without it"
+	@echo "make trace      - a turn and the others about its card, in time order; T=trace_id, the newest without it"
 	@echo "make tco        - what a dialog costs in the cloud and locally, and the break-even point"
 	@echo "make reset      - put the mock bank's demo data back"
 

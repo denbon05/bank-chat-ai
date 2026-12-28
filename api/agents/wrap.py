@@ -10,11 +10,17 @@ from mcp.shared.exceptions import MCPError
 
 from api.repositories import cards, telemetry
 from api.turn import permissions
-from api.turn.journal import record_entry
+from api.turn.journal import record_card_entry, record_entry
 from api.turn.state import Turn
 from core.logging import get_logger, shorten_for_log
 
 logger = get_logger(__name__)
+
+# The reasons to refuse a card that say nothing about the client's rights, and what the client hears.
+OUTAGE_BY_DENIAL_REASON = {
+    "guard_not_ok": "you can't make changes right now, because the safety check isn't working",
+    "pdp_unavailable": "you can't make changes right now, because the permission check isn't working",
+}
 
 
 def build_agent_tool(turn: Turn, name: str) -> FunctionTool:
@@ -88,23 +94,26 @@ def build_agent_tool(turn: Turn, name: str) -> FunctionTool:
 async def create_card(turn: Turn, prepared_change: dict) -> dict:
     """Make a confirmation card of a prepared change, if the policy allows it; return what the agent is told."""
     session = turn.session
-    card = cards.create(session, action=prepared_change["action"], details=prepared_change["details"],
-                        view=prepared_change["view"])
+    # Built before the policy is asked: the PDP counts the same lifetime from its own decision, so a
+    # card that is live here is live there too.
+    card = cards.build_new_card(
+        session_id=session.session_id, sub=session.user.sub, action=prepared_change["action"],
+        details=prepared_change["details"], view=prepared_change["view"],
+    )
     decision = await session.pep.prepare(card, guard_ok=turn.guard_ok)
     if not decision.allowed:
-        cards.settle(session, card, state="denied")
-        record_entry(turn, card.action, outcome="denied", args=card.details,
-                     detail=f"pdp Prepare {decision.reason}")
+        record_card_entry(turn, card, outcome="denied", detail=f"pdp Prepare {decision.reason}")
+        refusal = OUTAGE_BY_DENIAL_REASON.get(decision.reason, "they aren't allowed to do this operation")
         return {
             "card_denied": True,
             "reason": decision.reason,
-            "next": "tell the user plainly that the operation didn't pass the permission check; "
-            "offer an operator if they insist",
+            "next": f"tell the user plainly that {refusal}; offer an operator if they insist",
         }
+    turn.new_card = card
     logger.info("card_created", pending_id=card.pending_id, action=card.action)
     return {
         "card_created": True,
-        "card": card.public_view(ttl_sec=120),
+        "card": card.public_view(),
         "next": "tell the user what the card says and ask them to confirm with \"yes\" or \"no\"; "
         "you can't carry it out yourself, that happens after their \"yes\"",
     }

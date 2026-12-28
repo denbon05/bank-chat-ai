@@ -1,10 +1,12 @@
-"""A throwaway Postgres for the tests of this folder; it needs Docker."""
+"""A throwaway Postgres, which needs Docker, and a stub guardrail for the tests of this folder."""
 from collections.abc import Iterator
 
 import pytest
 from testcontainers.community.postgres import PostgresContainer
 
+from api.adapters import guardrail_client
 from core import db
+from tests.integration.stubs import StubGuardrail
 
 # The image of docker-compose.yml: the tables need its pgvector extension.
 POSTGRES_IMAGE = "pgvector/pgvector:pg16"
@@ -22,3 +24,12 @@ def start_postgres() -> Iterator[None]:
         package_monkeypatch.setattr(db, "PG_DSN", container.get_connection_url())
         db.migrate()
         yield
+
+
+# For every test: a turn would otherwise ask the guardrail that may be running on this machine.
+@pytest.fixture(name="guardrail", autouse=True)
+def stub_guardrail(monkeypatch: pytest.MonkeyPatch) -> StubGuardrail:
+    """Put a stub in place of the guardrail's client."""
+    guardrail = StubGuardrail()
+    monkeypatch.setattr(guardrail_client, "check", guardrail.check)
+    return guardrail

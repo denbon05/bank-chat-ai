@@ -12,7 +12,7 @@ from api.turn.card_answers import confirm_and_execute, escalate_card
 from api.turn.run import run_turn
 from api.turn.state import Turn
 from core import db
-from tests.integration.stubs import TOOL_FAILED, StubMcpPool, StubPep, build_session
+from tests.integration.stubs import TOOL_FAILED, StubMcpPool, StubPep, build_session, show_card
 
 
 def read_card_state(pending_id: str) -> str:
@@ -26,7 +26,7 @@ def test_card_executed_twice_reaches_the_action_server_once() -> None:
     """The card's key suppresses the second execution, and the audit has a row for both."""
     mcp_pool = StubMcpPool()
     session = build_session(mcp_pool=mcp_pool)
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    card = show_card(session)
 
     first_reply = asyncio.run(confirm_and_execute(Turn(session), card))
     second_reply = asyncio.run(confirm_and_execute(Turn(session), card))
@@ -38,17 +38,16 @@ def test_card_executed_twice_reaches_the_action_server_once() -> None:
         "select outcome, idempotency_key from audit_log where session_id = %s order by id",
         (session.session_id,),
     )
-    idempotency_key = f"block_card:{card.pending_id}"
     assert audit_rows == [
-        {"outcome": "executed", "idempotency_key": idempotency_key},
-        {"outcome": "duplicate_suppressed", "idempotency_key": idempotency_key},
+        {"outcome": "executed", "idempotency_key": card.idempotency_key},
+        {"outcome": "duplicate_suppressed", "idempotency_key": card.idempotency_key},
     ]
 
 
 def test_failed_action_and_ticket_are_not_reported_as_done() -> None:
     """When the bank is down behind the action server, the client and the audit learn about every failure."""
     session = build_session(mcp_pool=StubMcpPool(TOOL_FAILED))
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    card = show_card(session)
     outage_events = []
 
     async def fail_three_times() -> list[str]:
@@ -64,9 +63,10 @@ def test_failed_action_and_ticket_are_not_reported_as_done() -> None:
     assert "couldn't open a support ticket" in ticket_reply
     assert "couldn't open a support ticket" in outage_events[-1]["text"]
     audit_rows = db.fetchall(
-        "select what, outcome from audit_log where session_id = %s order by id", (session.session_id,))
-    assert [(row["what"], row["outcome"]) for row in audit_rows if row["outcome"] == "error"] == [
-        ("degrade", "error"), ("block_card", "error"), ("escalation", "error")]
+        "select what, idempotency_key from audit_log where session_id = %s and outcome = 'error' order by id",
+        (session.session_id,))
+    assert [(row["what"], row["idempotency_key"]) for row in audit_rows] == [
+        ("degrade", None), ("block_card", card.idempotency_key), ("escalation", card.idempotency_key)]
 
 
 @pytest.mark.parametrize(("reason", "state"), [
@@ -77,8 +77,8 @@ def test_failed_action_and_ticket_are_not_reported_as_done() -> None:
 ])
 def test_only_a_missing_text_check_leaves_the_card_open(reason: str, state: str) -> None:
     """A "yes" the policy refused closes the card, unless the guardrail was down."""
-    session = build_session(pep=StubPep(Decision(allowed=False, reason=reason)))
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    session = build_session(pep=StubPep(confirm_decision=Decision(allowed=False, reason=reason)))
+    card = show_card(session)
     asyncio.run(confirm_and_execute(Turn(session), card))
     assert read_card_state(card.pending_id) == state
 
@@ -105,37 +105,30 @@ def test_answer_to_a_card_is_checked_by_its_meaning(
 
     monkeypatch.setattr(guardrail_client, "check", refuse_all_but_answers)
     session = build_session()
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    card = show_card(session)
     asyncio.run(run_turn(Turn(session), message, ignore_event))
     assert checked_texts == [checked_text]
     assert read_card_state(card.pending_id) == state
 
 
-def open_card(session: Session, mask: str = "4417") -> cards.Card:
-    """Open a card to block the bank card with this mask."""
-    return cards.create(session, action="block_card", details={"mask": mask}, view={"card": f"card •{mask}"})
+def replace_card(session: Session) -> None:
+    """Show another card in place of the open one."""
+    show_card(session, mask="8902")
 
 
 def cancel_card(session: Session) -> None:
     """Close the open card, as a press of "no" does."""
-    card = cards.find_active(session)
+    card = cards.find_live_card(session.session_id)
     assert card is not None
-    cards.settle(session, card, state="rejected")
+    cards.settle_card(card, state="rejected")
 
 
-@pytest.mark.parametrize(("has_card", "change_cards"), [
-    pytest.param(True, cancel_card, id="canceled"),
-    pytest.param(True, open_card, id="replaced"),
-    pytest.param(False, open_card, id="first_card"),
-])
-def test_waiting_yes_executes_no_card_it_was_not_sent_for(
-    has_card: bool, change_cards: Callable[[Session], object]
-) -> None:
-    """A "yes" sent during another turn can't confirm what that turn left open: the client hasn't seen it."""
+@pytest.mark.parametrize("change_cards", [cancel_card, replace_card])
+def test_waiting_yes_executes_no_card_it_was_not_sent_for(change_cards: Callable[[Session], None]) -> None:
+    """A "yes" sent during another turn answers the card of that moment, not what the turn left open."""
     mcp_pool = StubMcpPool()
     session = build_session(mcp_pool=mcp_pool)
-    if has_card:
-        open_card(session)
+    show_card(session)
 
     async def ignore_event(event: dict) -> None:
         pass

@@ -3,10 +3,8 @@ from __future__ import annotations
 
 from api.inference import PROVIDERS, degrade
 from api.repositories import cards
-from api.repositories.cards import Card
-from api.sessions import Session
 from api.turn.guardrail_checks import check_output
-from api.turn.journal import record_entry
+from api.turn.journal import record_card_entry, record_entry
 from api.turn.state import Emit, Turn
 from core.logging import get_logger
 
@@ -33,28 +31,26 @@ def collect_kb_sources(runs: list[dict]) -> list[str]:
     return sorted(sources)
 
 
-def find_new_card(session: Session, *, card_before: Card | None) -> Card | None:
-    """Return the card that waits for an answer now, if it isn't the one from before the agents ran."""
-    card = cards.find_active(session)
-    if card and card_before and card.pending_id == card_before.pending_id:
-        return None
-    return card
-
-
 async def send_reply(turn: Turn, reply: str, *, sources: list[str], notice: str, emit: Emit) -> None:
-    """Check the reply and the card before the client sees them, and emit them or a refusal."""
-    card = cards.find_active(turn.session)
-    verdict = await check_output(turn, reply, card)
-    if card and not (verdict.available and verdict.safe):
-        cards.settle(turn.session, card, state="denied")
+    """Check the reply and the turn's new card, then show the client both or a refusal."""
+    card = turn.new_card
+    verdict = await check_output(turn, reply)
     if not verdict.safe:
         await emit({"type": "reply", "text": REFUSAL_UNSAFE, "sources": []})
         return
     if card and not verdict.available:
         await emit({"type": "reply", "text": REFUSAL_GUARDRAIL_DOWN_ACTION, "sources": []})
         return
+    if card and not turn.is_page_open:
+        # Nobody sees this card, and saved it would take the client's next "yes".
+        logger.info("card_not_shown", pending_id=card.pending_id, reason="the page is closed")
+        return
     if card:
-        await emit({"type": "card", "pending_id": card.pending_id, "card": card.public_view(ttl_sec=120)})
+        # Saved only here: a card that was held back or whose turn failed has no row for a "yes" to find.
+        cards.save_shown_card(card)
+        await emit({"type": "card", "pending_id": card.pending_id, "card": card.public_view()})
+        record_card_entry(turn, card, outcome="shown")
+        logger.info("card_shown", pending_id=card.pending_id)
     await emit({"type": "reply", "text": f"{notice}\n\n{reply}" if notice else reply, "sources": sources})
 
 
