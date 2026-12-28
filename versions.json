@@ -11,17 +11,6 @@
     }
   },
   "releases": {
-    "v0.6": {
-      "date": "2026-12-20T15:33:27",
-      "git_rev": "99f55f5",
-      "run": "runs/2026-12-20_1533_v0.6-hybrid",
-      "notes": "v0.5 with degradation modes: local_only and cloud_only pass 19/19, none opens an operator ticket",
-      "model": "gemma-4-e4b-it-q4_k_m",
-      "provider": {
-        "name": "local",
-        "model": "gemma-4-e4b-it-q4_k_m"
-      }
-    },
     "v1.0": {
       "date": "2026-12-28T12:19:09",
       "git_rev": "88a4fea",

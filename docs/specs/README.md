@@ -1,6 +1,6 @@
 # Specs
 
-These specs record the decisions behind each part, in the order it was built. They are frozen history: the code and the tests are the source of truth, and compact docs will replace them.
+These specs record the decisions behind each part, in the order it was built. They are frozen history: the code and the tests are the source of truth. The documents and runs they name are in the tag v1.0.
 
 | Step | Spec | Smoke | Status |
 | --- | --- | --- | --- |
