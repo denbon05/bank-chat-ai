@@ -13,6 +13,7 @@ from api.agents.editor import EDITOR_PROMPT
 from api.agents.planner import build_planner_prompt
 from api.agents.workers import PROMPTS
 from api.inference import PROVIDERS, degrade
+from api.inference.providers import TRACE_PROVIDERS
 from api.repositories import cards
 from api.sessions import Session
 from api.turn.card_answers import NO_CARD_REPLY
@@ -137,6 +138,8 @@ def test_messages_sent_at_once_run_one_after_another(session: Session, checked_t
 
     assert checked_texts == ["first", "Hello!", "second", "Hello!"]
     assert trace_ids[0] != trace_ids[1]
+    # A finished turn leaves no provider pinned.
+    assert not TRACE_PROVIDERS.keys() & set(trace_ids)
     llm_calls = db.fetchall(
         "select trace_id, agent from llm_calls where trace_id = any(%s) order by id", (trace_ids,))
     assert [llm_call["trace_id"] for llm_call in llm_calls] == [

@@ -9,7 +9,7 @@ from agents.tool_context import ToolContext
 from api.adapters import guardrail_client
 from api.adapters.guardrail_client import Verdict
 from api.agents.wrap import build_agent_tool
-from api.turn.journal import check_input
+from api.turn.guardrail_checks import check_input
 from api.turn.state import Turn
 from core import db
 from tests.integration.stubs import FIND_TRANSACTIONS, TOOL_FAILED, StubMcpPool, build_session

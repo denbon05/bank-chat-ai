@@ -7,7 +7,8 @@ from structlog.contextvars import bind_contextvars
 
 from api.repositories import cards, idempotency
 from api.repositories.cards import Card
-from api.turn.journal import check_input, record_entry
+from api.turn.guardrail_checks import check_input
+from api.turn.journal import record_entry
 from api.turn.state import Emit, Turn
 from core.logging import get_logger
 

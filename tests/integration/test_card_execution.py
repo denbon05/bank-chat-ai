@@ -1,11 +1,13 @@
 """The client's "yes" to a card with a real database: the card's state, the key and the audit."""
 import asyncio
+from collections.abc import Callable
 
 import pytest
 
 from api.adapters import guardrail_client
 from api.adapters.pep import Decision
 from api.repositories import cards
+from api.sessions import Session
 from api.turn.card_answers import confirm_and_execute, escalate_card
 from api.turn.run import run_turn
 from api.turn.state import Turn
@@ -107,3 +109,43 @@ def test_answer_to_a_card_is_checked_by_its_meaning(
     asyncio.run(run_turn(Turn(session), message, ignore_event))
     assert checked_texts == [checked_text]
     assert read_card_state(card.pending_id) == state
+
+
+def open_card(session: Session, mask: str = "4417") -> cards.Card:
+    """Open a card to block the bank card with this mask."""
+    return cards.create(session, action="block_card", details={"mask": mask}, view={"card": f"card •{mask}"})
+
+
+def cancel_card(session: Session) -> None:
+    """Close the open card, as a press of "no" does."""
+    card = cards.find_active(session)
+    assert card is not None
+    cards.settle(session, card, state="rejected")
+
+
+@pytest.mark.parametrize(("has_card", "change_cards"), [
+    pytest.param(True, cancel_card, id="canceled"),
+    pytest.param(True, open_card, id="replaced"),
+    pytest.param(False, open_card, id="first_card"),
+])
+def test_waiting_yes_executes_no_card_it_was_not_sent_for(
+    has_card: bool, change_cards: Callable[[Session], object]
+) -> None:
+    """A "yes" sent during another turn can't confirm what that turn left open: the client hasn't seen it."""
+    mcp_pool = StubMcpPool()
+    session = build_session(mcp_pool=mcp_pool)
+    if has_card:
+        open_card(session)
+
+    async def ignore_event(event: dict) -> None:
+        pass
+
+    async def say_yes_during_another_turn() -> None:
+        async with session.turn_lock:
+            waiting_yes = asyncio.create_task(run_turn(Turn(session), "yes", ignore_event))
+            await asyncio.sleep(0)  # the "yes" arrives and waits for the lock
+            change_cards(session)
+        await waiting_yes
+
+    asyncio.run(say_yes_during_another_turn())
+    assert "execute_action" not in mcp_pool.called_tool_names

@@ -16,7 +16,7 @@ from api.repositories import cards
 from api.repositories.cards import Card
 from api.turn.answers import classify_answer
 from api.turn.card_answers import apply_card_answer
-from api.turn.journal import check_input
+from api.turn.guardrail_checks import check_input
 from api.turn.results import (
     REFUSAL_UNSAFE,
     collect_kb_sources,
@@ -32,18 +32,23 @@ logger = get_logger(__name__)
 
 async def run_turn(turn: Turn, message: str, emit: Emit) -> None:
     """Handle one message of the client and emit the events of the turn."""
+    # Read before the wait: a turn that runs now may open a card the client hasn't seen yet.
+    card_on_arrival = cards.find_active(turn.session)
     # One turn at a time: a message sent meanwhile waits here for the running turn.
     async with turn.session.turn_lock:
         bind_contextvars(trace_id=turn.trace_id)
         logger.info("turn_started", login=turn.session.login)
         logger.debug("client_message", text=message)
-        await answer_message(turn, message, emit)
+        await answer_message(turn, message, card_on_arrival=card_on_arrival, emit=emit)
         logger.info("turn_finished")
 
 
-async def answer_message(turn: Turn, message: str, emit: Emit) -> None:
+async def answer_message(
+    turn: Turn, message: str, *, card_on_arrival: Card | None, emit: Emit
+) -> None:
     """Check the message, then take it for an answer to the waiting card or give it to the agents."""
-    card = cards.find_active(turn.session)
+    # A "yes" answers only the card that was open when it was sent, and only if it still is.
+    card = card_on_arrival if cards.find_active(turn.session) == card_on_arrival else None
     # Code reads the answer to a card, not a model: a "yes" changes the client's data.
     card_answer = classify_answer(message, action=card.action) if card else "topic"
     # An unsafe message never reaches a model. An answer to a card doesn't either, so only its

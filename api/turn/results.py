@@ -5,7 +5,8 @@ from api.inference import PROVIDERS, degrade
 from api.repositories import cards
 from api.repositories.cards import Card
 from api.sessions import Session
-from api.turn.journal import check_output, record_entry
+from api.turn.guardrail_checks import check_output
+from api.turn.journal import record_entry
 from api.turn.state import Emit, Turn
 from core.logging import get_logger
 
