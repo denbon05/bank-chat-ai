@@ -27,3 +27,5 @@ class Turn:
     guard_ok: bool = False
     # The card an agent has made in this turn. Nothing can answer it until send_reply shows and saves it.
     new_card: Card | None = None
+    # Whether the client still gets the events of the turn.
+    is_page_open: bool = True

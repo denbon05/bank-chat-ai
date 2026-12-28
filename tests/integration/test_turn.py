@@ -37,7 +37,9 @@ from tests.integration.stubs import (
 PLANNER_PROMPT = build_planner_prompt(can_change_data=True)
 PLAN_WITHOUT_STEPS = json.dumps({"steps": [], "question": None})
 PLAN_WITH_A_CARD = json.dumps({"question": None, "steps": [
-    {"agent": "actions", "task": "block card 4417", "why": "the client asked", "action": True}]})
+    {"agent": "actions", "task": "block card 4417", "why": "the client asked", "action": True},
+    {"agent": "kb", "task": "how to get a new card", "why": "the client asked", "action": False}]})
+CHECKED_REPLY_WITH_A_CARD = 'Hello!\n{"card": "card •4417"}'
 QUESTION_OF_THE_PLANNER = json.dumps({"steps": [], "question": "Which card?"})
 
 
@@ -99,7 +101,8 @@ def list_audit_outcomes(session: Session) -> list[str]:
 
 def plan_card(stub_model: StubModel) -> None:
     """Have every turn from now on prepare a card to block 4417."""
-    stub_model.answer_by_prompt |= {PLANNER_PROMPT: PLAN_WITH_A_CARD, PROMPTS["actions"]: "The card is ready."}
+    stub_model.answer_by_prompt |= {PLANNER_PROMPT: PLAN_WITH_A_CARD, PROMPTS["actions"]: "The card is ready.",
+                                    PROMPTS["kb"]: "Order it in the app."}
     stub_model.tool_call_by_prompt[PROMPTS["actions"]] = ("prepare_block_card", {"mask": "4417"})
 
 
@@ -251,7 +254,7 @@ def test_shown_card_replaces_the_older_one(session: Session, stub_model: StubMod
     """The new card takes the answers, and no longer than the PDP does: its time runs from the preparation."""
     pep = StubPep()
     session.pep = pep
-    show_card(session, mask="8902")
+    older_card = show_card(session, mask="8902")
     plan_card(stub_model)
     events = asyncio.run(send_message(session, "block card 4417"))
 
@@ -260,6 +263,10 @@ def test_shown_card_replaces_the_older_one(session: Session, stub_model: StubMod
     assert list_shown_card_ids(events) == [live_card.pending_id]
     assert live_card.expires_at <= pep.deadline_by_pending_id[live_card.pending_id]
     assert [event["type"] for event in events] == ["plan", "card", "reply"]
+    # The client answers the card before the plan's next step may run.
+    assert PROMPTS["kb"] not in stub_model.task_by_prompt
+    # The page keeps the buttons of the older card.
+    assert asyncio.run(press_button(older_card, "yes")) == NO_CARD_REPLY
 
 
 @pytest.mark.parametrize(("planner_answer", "prepare_decision", "output_verdict", "reply"), [
@@ -288,6 +295,10 @@ def test_turn_that_shows_no_card_leaves_the_older_one_open(
     assert stack_client.reply_text(events) == reply
     assert list_shown_card_ids(events) == []
     assert cards.find_live_card(session.session_id) == older_card
+    # The journal names the card that wasn't shown.
+    key_rows = db.fetchall("select idempotency_key from audit_log where session_id = %s"
+                           " and idempotency_key is not null", (session.session_id,))
+    assert bool(key_rows) == (planner_answer == PLAN_WITH_A_CARD)
 
 
 def test_card_of_a_failed_turn_takes_no_answer(session: Session, stub_model: StubModel) -> None:
@@ -301,6 +312,23 @@ def test_card_of_a_failed_turn_takes_no_answer(session: Session, stub_model: Stu
     assert cards.find_live_card(session.session_id) == older_card
 
 
+def test_card_made_for_a_closed_page_takes_no_answer(
+    session: Session, stub_model: StubModel, guardrail: StubGuardrail
+) -> None:
+    """The connection drops during the turn, and the next "yes" is meant for the card on the page."""
+    older_card = show_card(session, mask="8902")
+    plan_card(stub_model)
+
+    async def close_page_before_the_card() -> None:
+        page = asyncio.create_task(send_message(session, "block card 4417"))
+        await wait_for_check(guardrail, CHECKED_REPLY_WITH_A_CARD)
+        page.cancel()
+        await asyncio.wait(main.RUNNING_TURNS)
+
+    asyncio.run(close_page_before_the_card())
+    assert cards.find_live_card(session.session_id) == older_card
+
+
 def test_yes_sent_before_the_card_is_shown_does_not_confirm_it(
     session: Session, stub_model: StubModel, guardrail: StubGuardrail
 ) -> None:
@@ -309,7 +337,7 @@ def test_yes_sent_before_the_card_is_shown_does_not_confirm_it(
 
     async def say_yes_before_the_card_is_shown() -> list[dict]:
         card_turn = asyncio.create_task(send_message(session, "block card 4417"))
-        await wait_for_check(guardrail, 'Hello!\n{"card": "card •4417"}')
+        await wait_for_check(guardrail, CHECKED_REPLY_WITH_A_CARD)
         await send_message(session, "yes")
         return await card_turn
 

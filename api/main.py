@@ -128,11 +128,14 @@ async def chat(request: Request) -> StreamingResponse:
     running_turn.add_done_callback(RUNNING_TURNS.discard)
 
     async def stream():
-        while True:
-            event = await queue.get()
-            if event is None:
-                break
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-        yield "data: {\"type\": \"done\"}\n\n"
+        try:
+            while True:
+                event = await queue.get()
+                if event is None:
+                    break
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+            yield "data: {\"type\": \"done\"}\n\n"
+        finally:
+            turn.is_page_open = False
 
     return StreamingResponse(stream(), media_type="text/event-stream")

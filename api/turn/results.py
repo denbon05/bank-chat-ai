@@ -41,6 +41,10 @@ async def send_reply(turn: Turn, reply: str, *, sources: list[str], notice: str,
     if card and not verdict.available:
         await emit({"type": "reply", "text": REFUSAL_GUARDRAIL_DOWN_ACTION, "sources": []})
         return
+    if card and not turn.is_page_open:
+        # Nobody sees this card, and saved it would take the client's next "yes".
+        logger.info("card_not_shown", pending_id=card.pending_id, reason="the page is closed")
+        return
     if card:
         # Saved only here: a card that was held back or whose turn failed has no row for a "yes" to find.
         cards.save_shown_card(card)
