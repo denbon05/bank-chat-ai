@@ -20,20 +20,17 @@ class Verdict:
     available: bool = True
 
 
-async def check(text: str, mode: str = "input") -> Verdict:
+async def check(text: str, mode: str = "input", *, transport: httpx.AsyncBaseTransport | None = None) -> Verdict:
     """Return the guardrail's verdict on a text; without an answer the text counts as safe but unchecked."""
     try:
-        async with httpx.AsyncClient(trust_env=False, timeout=TIMEOUT) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=TIMEOUT, transport=transport) as client:
             r = await client.post(
                 f"{config.GUARDRAIL_URL}/check", json={"text": text, "mode": mode}
             )
-        if r.status_code == 503:
-            logger.warning("guardrail_unavailable", mode=mode)
-            return Verdict(safe=True, available=False)
         r.raise_for_status()
         body = r.json()
-    except httpx.HTTPError:
-        logger.warning("guardrail_unavailable", mode=mode)
+    except httpx.HTTPError as error:
+        logger.warning("guardrail_unavailable", mode=mode, error=repr(error))
         return Verdict(safe=True, available=False)
     logger.info("guardrail_checked", mode=mode, verdict=body.get("verdict"))
     return Verdict(

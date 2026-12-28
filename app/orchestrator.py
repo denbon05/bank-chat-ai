@@ -70,13 +70,17 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
     logger.info("turn_started", login=session.login)
     logger.debug("client_message", text=message)
 
-    # An unsafe message never reaches a model.
-    if not await check_input(session, message):
+    card = cards.active(session)
+    # Code reads the answer to a card, not a model: a "yes" changes the client's data.
+    card_answer = cards.classify_answer(message, action=card.action) if card else "topic"
+    # An unsafe message never reaches a model. An answer to a card doesn't either, so only its
+    # meaning is checked: the guardrail's classifier takes "cancel it" for an attack.
+    if not await check_input(session, message if card_answer == "topic" else card_answer):
         await emit({"type": "reply", "text": REFUSAL_UNSAFE, "sources": []})
         return
-
-    card = cards.active(session)
-    if card is not None and await _handle_card(session, card, message, emit):
+    if card and card_answer != "topic":
+        reply = await _handle_card(session, card, card_answer, emit)
+        await emit({"type": "reply", "text": reply, "sources": []})
         return
 
     # Probed only now: a "yes" to a card needs no model. The probe blocks, so it
@@ -188,25 +192,21 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
     await emit({"type": "reply", "text": text, "sources": []})
 
 
-async def _handle_card(session: Session, card, message: str, emit: Emit) -> bool:
-    """Carry out the client's answer to the waiting card; return False if the message is no answer."""
-    # Code reads the answer, not a model: a "yes" changes the client's data.
-    answer = cards.classify_answer(message, action=card.action)
+async def _handle_card(session: Session, card: cards.Card, answer: str, emit: Emit) -> str:
+    """Carry out the client's answer to the card, yes, no or operator, and return the reply."""
+    waiting_card = cards.active(session)
+    # A press of the card's button may have closed it while the answer was checked.
+    if waiting_card is None or waiting_card.pending_id != card.pending_id:
+        return cards.NO_CARD_REPLY
     if answer == "yes":
         await emit({"type": "plan", "agents": [f"carrying out what you confirmed: {card.action}"], "dropped": []})
-        await emit({"type": "reply", "text": await execute_pending(session, card), "sources": []})
-        return True
-    if answer == "no":
-        cards.settle(session, card, "rejected")
-        audit.append(session.user.sub, card.action, "rejected_by_user",
-                     trace_id=session.trace_id, session_id=session.session_id, args=card.details)
-        await emit({"type": "reply", "text": cards.CANCELED_REPLY, "sources": []})
-        return True
+        return await execute_pending(session, card)
+    cards.settle(session, card, "rejected")
     if answer == "operator":
-        cards.settle(session, card, "rejected")
-        await emit({"type": "reply", "text": await escalate(session, card, "user_asked_operator"), "sources": []})
-        return True
-    return False  # another topic: a normal turn, and the card keeps waiting
+        return await escalate(session, card, "user_asked_operator")
+    audit.append(session.user.sub, card.action, "rejected_by_user",
+                 trace_id=session.trace_id, session_id=session.session_id, args=card.details)
+    return cards.CANCELED_REPLY
 
 
 async def execute_pending(session: Session, card) -> str:

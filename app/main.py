@@ -16,6 +16,9 @@ from inference import describe_model_settings, forget_turn_provider, setup_model
 
 logger = get_logger(__name__)
 
+# A question to the bank is much shorter, and every character costs tokens.
+MAX_MESSAGE_LENGTH = 2000
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -78,7 +81,7 @@ async def decide_card(pending_id: str, body: dict) -> dict:
     await orchestrator.check_input(session, answer)
     card = cards.active(session)
     if card is None or card.pending_id != pending_id:
-        return {"outcome": "no_card", "text": "I can't find that confirmation, or it has expired. Please ask me again."}
+        return {"outcome": "no_card", "text": cards.NO_CARD_REPLY}
     if answer == "yes":
         return {"outcome": "confirmed", "text": await orchestrator.execute_pending(session, card)}
     cards.settle(session, card, "rejected")
@@ -93,8 +96,8 @@ async def chat(request: Request) -> StreamingResponse:
     if session is None:
         raise HTTPException(status_code=404, detail="session not found, open a new one")
     message = str(body.get("message", "")).strip()
-    if not message:
-        raise HTTPException(status_code=400, detail="empty message")
+    if not 0 < len(message) <= MAX_MESSAGE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"a message has 1 to {MAX_MESSAGE_LENGTH} characters")
 
     queue: asyncio.Queue = asyncio.Queue()
 
