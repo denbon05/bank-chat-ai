@@ -14,20 +14,32 @@ DB_DIR = ROOT / "db"
 
 # A process runs a few queries at a time: its event loop's and its worker threads'.
 POOL_MAX_SIZE = 4
-# With the database down a query fails in seconds, not in the pool's default 30.
-POOL_TIMEOUT_SEC = 5
+# How long a query waits for a connection. Less than the 5 s the services wait for each other: the PDP
+# decides without the database, and its answer must still come in time.
+POOL_TIMEOUT_SEC = 3
 
 
 def build_pool(dsn: str) -> ConnectionPool:
     """Return a pool of connections to the database, not opened yet."""
-    return ConnectionPool(
+    def check_or_replace_all(connection: psycopg.Connection) -> None:
+        """Raise if the connection is dead, and have the pool replace the others too."""
+        try:
+            ConnectionPool.check_connection(connection)
+        except psycopg.OperationalError:
+            # A restart of Postgres ends them all, and the pool pauses longer after each dead one.
+            pool.drain()
+            raise
+
+    pool: ConnectionPool = ConnectionPool(
         dsn, min_size=1, max_size=POOL_MAX_SIZE, timeout=POOL_TIMEOUT_SEC, open=False,
+        # A statement prepared on a connection that stays open fails after a migration of its table.
+        kwargs={"prepare_threshold": None},
         # The pauses between its attempts to reconnect double. Given up early, they start again with
         # the next query, so the pool is back soon after a long outage.
         reconnect_timeout=POOL_TIMEOUT_SEC,
-        # Without the check the first queries after a restart of Postgres would fail.
-        check=ConnectionPool.check_connection,
+        check=check_or_replace_all,
     )
+    return pool
 
 
 # One per process, opened by its first query.
