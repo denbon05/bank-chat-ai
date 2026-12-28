@@ -5,7 +5,6 @@ import argparse
 import hashlib
 import json
 import os
-import shlex
 import subprocess
 import sys
 from datetime import datetime
@@ -116,18 +115,16 @@ def compute_file_sha256(path: Path) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("version", help="for example v0.2")
-    parser.add_argument("--local", action="store_true",
-                        help="release the local model, with its file's sha256 and its launch flags")
-    parser.add_argument("--status", default="candidate", help="baseline | candidate | stable")
+    parser.add_argument("version", help="for example v1.1")
     parser.add_argument("--notes", default="", help="what is new, for versions.json and the commit message")
-    parser.add_argument("--launch-args", default="",
-                        help="llama-server flags on top of the usual ones, as one string: "
-                             '--launch-args="--threads 8"')
     parser.add_argument("--model-source", default="",
-                        help="where the model file comes from: hf://<repository>@<tag or commit>")
+                        help="where a new model file comes from: hf://<repository>@<tag or commit>")
     args = parser.parse_args()
 
+    versions = json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
+    if args.version in versions["releases"]:
+        print(f"{args.version} is already released: give the new release its own version")
+        raise SystemExit(1)
     ok, why = check_run_for_release(run_dir=RUNS_LAST, head_rev=git_rev())
     print(why)
     if not ok:
@@ -147,77 +144,53 @@ def main() -> None:
               "Record a run with one, make eval LABEL=<label>")
         raise SystemExit(1)
     model_path_setting = os.environ.get("LLM_LOCAL_MODEL_PATH", "")
-    if args.local:
-        if not model_path_setting or not Path(model_path_setting).exists():
-            print("LLM_LOCAL_MODEL_PATH is not set or names no file, so there is no sha256 to record")
-            raise SystemExit(1)
-        if problem := describe_local_run_problem(model_path=Path(model_path_setting), run_dir=RUNS_LAST):
-            print(problem)
-            raise SystemExit(1)
+    if not model_path_setting or not Path(model_path_setting).exists():
+        print("LLM_LOCAL_MODEL_PATH is not set or names no file, so there is no sha256 to record")
+        raise SystemExit(1)
+    model_path = Path(model_path_setting)
+    if problem := describe_local_run_problem(model_path=model_path, run_dir=RUNS_LAST):
+        print(problem)
+        raise SystemExit(1)
 
-    data = json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
-    # POST-QA: record ROUTING_MODE and LLM_PROVIDER_ORDER, so that verify and
-    # rollback restore how turns are routed; now only --notes names them.
-    release: dict = {
+    model_name = os.environ.get("LLM_LOCAL_MODEL", "local")
+    digest = compute_file_sha256(model_path)
+    # Releases share the record of their model: overwriting it with another
+    # file would leave the earlier release with a checksum it can't pass.
+    released_model = versions["models"].get(model_name, {})
+    if released_model and released_model["sha256"] != digest:
+        print(f"the model {model_name} is already released with another file ({released_model['file']}): "
+              "give this file its own name in LLM_LOCAL_MODEL")
+        raise SystemExit(1)
+    versions["models"][model_name] = {
+        "file": model_path.name,
+        "sha256": digest,
+        "bytes": model_path.stat().st_size,
+        "path": str(model_path),
+        "source": args.model_source or released_model.get("source", ""),
+    }
+    versions["releases"][args.version] = {
         "date": datetime.now().isoformat(timespec="seconds"),
         "git_rev": git_rev(),
         "run": run,
-        "status": args.status,
         "notes": args.notes,
+        "model": model_name,
+        "provider": {"name": "local", "model": model_name},
     }
-
-    if args.local:
-        path = Path(model_path_setting)
-        digest = compute_file_sha256(path)
-        key = os.environ.get("LLM_LOCAL_MODEL", "local")
-        # Releases share the record of their model: overwriting it with another
-        # file would leave the earlier release with a checksum it can't pass.
-        released_model = data.get("models", {}).get(key)
-        if released_model and released_model.get("sha256") != digest:
-            print(f"the model {key} is already released with another file ({released_model.get('file')}): "
-                  "give this file its own name in LLM_LOCAL_MODEL")
-            raise SystemExit(1)
-        data.setdefault("models", {})[key] = {
-            "file": path.name,
-            "sha256": digest,
-            "bytes": path.stat().st_size,
-            "path": str(path),
-            "source": args.model_source,
-        }
-        release["model"] = key
-        release["launch"] = {
-            "cmd": "llama-server",
-            "args": shlex.split(args.launch_args),
-            "note": "args: llama-server flags on top of the usual ones in scripts/launch_local.py "
-                    "(--launch-args)",
-        }
-        release["provider"] = {"name": "local", "model": os.environ.get("LLM_LOCAL_MODEL", "")}
-    else:
-        release["model"] = "cloud-baseline"
-        release["provider"] = {
-            "name": "cloud",
-            "model": os.environ.get("LLM_CLOUD_MODEL", ""),
-        }
-
-    data["releases"][args.version] = release
-    # POST-QA: make only a stable release current; a candidate becomes current by its own command.
-    data["current"] = args.version
-    VERSIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    versions["current"] = args.version
+    VERSIONS_FILE.write_text(json.dumps(versions, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     # The run that proves the release goes into its commit. The commit moves HEAD, so
     # the next release needs a new run.
-    subprocess.run(["git", "add", str(VERSIONS_FILE.relative_to(ROOT)), run], cwd=ROOT, check=False)
-    commit = subprocess.run(
-        ["git", "commit", "-m", f"release {args.version}: {args.notes or release['model']}"],
-        capture_output=True, text=True, cwd=ROOT, check=False,
-    )
-    if commit.returncode == 0:
-        subprocess.run(["git", "tag", args.version], cwd=ROOT, check=False)
-        print(f"released {args.version}: tagged and made current")
-    else:
-        print(f"versions.json is written, but the commit failed: {commit.stderr.strip()[:120]}")
-        print(f"commit versions.json and {run} yourself, then tag that commit: git tag {args.version}")
-    raise SystemExit(0)
+    release_title = f"release {args.version}: {args.notes or model_name}"
+    try:
+        for git_args in (["add", str(VERSIONS_FILE.relative_to(ROOT)), run],
+                         ["commit", "-m", release_title],
+                         ["tag", "-a", args.version, "-m", release_title]):
+            subprocess.run(["git", *git_args], cwd=ROOT, check=True)
+    except subprocess.CalledProcessError as error:
+        print(f"versions.json is written, but the release isn't finished: {error!r}")
+        raise SystemExit(1) from error
+    print(f"released {args.version}: committed, tagged and made current")
 
 
 if __name__ == "__main__":
