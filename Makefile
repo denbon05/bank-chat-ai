@@ -3,10 +3,9 @@
 
 help:
 	@echo "make install    - dependencies (uv sync) and the pre-push hook"
-	@echo "make setup      - install + migrate + seed"
 	@echo "make infra      - Postgres with pgvector (docker compose)"
 	@echo "make migrate    - apply db/*.sql"
-	@echo "make seed       - load the demo data and the knowledge base into Postgres"
+	@echo "make seed       - load the demo data and the knowledge base into Postgres, or put them back"
 	@echo "make up         - start the database, both model servers and the five services in tmux (session bank)"
 	@echo "make down       - stop them; the database keeps running"
 	@echo "make llm        - the local model on llama.cpp (:8081)"
@@ -34,13 +33,10 @@ help:
 	@echo "make metrics    - report on the recent model calls (llm_calls)"
 	@echo "make trace      - a turn and the others about its card, in time order; T=trace_id, the newest without it"
 	@echo "make tco        - what a dialog costs in the cloud and locally, and the break-even point"
-	@echo "make reset      - put the mock bank's demo data back"
 
 install:
 	uv sync
 	git config core.hooksPath .githooks
-
-setup: install migrate seed
 
 test: test-unit test-integration
 
@@ -151,6 +147,3 @@ trace:
 
 tco:
 	uv run python -m scripts.tco
-
-reset:
-	curl -s -X POST http://127.0.0.1:8100/mock/admin/reset

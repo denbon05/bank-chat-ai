@@ -51,9 +51,9 @@ def _provider_config(cloud: bool) -> tuple[str, str, str, str]:
             "cloud",
         )
     return (
-        os.environ.get("LLM_LOCAL_BASE_URL", os.environ.get("LLM_BASE_URL", "")),
+        os.environ.get("LLM_LOCAL_BASE_URL", ""),
         os.environ.get("LLM_LOCAL_API_KEY", "none"),
-        os.environ.get("LLM_LOCAL_MODEL", os.environ.get("LLM_MODEL", "")),
+        os.environ.get("LLM_LOCAL_MODEL", ""),
         "local",
     )
 
