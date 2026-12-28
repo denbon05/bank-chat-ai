@@ -15,6 +15,8 @@ from inference.providers import Provider
 ANNA = config.USERS["anna-client"]
 ALLOWED = Decision(allowed=True)
 CARD_BLOCKED = {"outcome": "executed", "before": "active", "after": "blocked"}
+# What the pool makes of a tool that crashed on its server.
+TOOL_FAILED = {"error": "tool_failed", "detail": "Error executing tool"}
 FIND_TRANSACTIONS = Tool(name="find_transactions", input_schema={
     "type": "object", "properties": {"period": {"type": "string", "default": ""}}})
 

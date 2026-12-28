@@ -6,7 +6,7 @@ from agents.tool_context import ToolContext
 
 from app.wrap import wrap_mcp_tool
 from core import db
-from tests.integration.stubs import FIND_TRANSACTIONS, StubMcpPool, build_session
+from tests.integration.stubs import FIND_TRANSACTIONS, TOOL_FAILED, StubMcpPool, build_session
 
 
 def test_optional_arguments_stay_optional_for_the_model() -> None:
@@ -17,7 +17,7 @@ def test_optional_arguments_stay_optional_for_the_model() -> None:
 
 @pytest.mark.parametrize(("answer", "outcome"), [
     ({"transactions": []}, "ok"),
-    ({"error": "tool_failed", "detail": "period: input should be a valid string"}, "tool_failed"),
+    (TOOL_FAILED, "tool_failed"),
     # An answer about the data, not a broken call.
     ({"error": "not_found"}, "ok"),
 ])

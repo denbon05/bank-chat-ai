@@ -53,10 +53,14 @@ def test_transactions_are_filtered_by_dollars() -> None:
 
 
 def test_search_finds_a_transfer_by_its_recipient() -> None:
-    """John's name stands in the description, not where a purchase has its shop."""
-    found = call_tool(login=ANNA.login, resource_key="transactions", tool_name="find_transactions",
-                      arguments={"merchant": "John"})
-    assert [transaction["amount"] for transaction in found["transactions"]] == ["$200.00"]
+    """John's name stands in the transfer's description, and only there: "Al" is no "withdrawal"."""
+    def find_amounts(merchant: str) -> list[str]:
+        found = call_tool(login=ANNA.login, resource_key="transactions", tool_name="find_transactions",
+                          arguments={"merchant": merchant})
+        return [transaction["amount"] for transaction in found["transactions"]]
+
+    assert find_amounts("John") == ["$200.00"]
+    assert find_amounts("Al") == []
 
 
 def test_search_sums_the_matches() -> None:
@@ -64,7 +68,7 @@ def test_search_sums_the_matches() -> None:
     found = call_tool(login=ANNA.login, resource_key="transactions", tool_name="find_transactions",
                       arguments={"period": "2026-09", "category": "Groceries"})
     assert [transaction["amount"] for transaction in found["transactions"]] == ["$87.50", "$62.35"]
-    assert (found["total_spent"], found["total_received"], found["count"]) == ("$149.85", "$0.00", 2)
+    assert found["spent"] == {"count": 2, "total": "$149.85"}
 
 
 def test_call_with_wrong_arguments_is_an_error() -> None:

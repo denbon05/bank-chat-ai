@@ -194,7 +194,7 @@ def find_transactions(
         params.append(f"%{category}%")
     if merchant:
         # A transfer names its recipient in the description only.
-        where.append("(merchant ILIKE %s OR description ILIKE %s)")
+        where.append("(merchant ILIKE %s OR category = 'Transfers' AND description ILIKE %s)")
         params += [f"%{merchant}%"] * 2
     if min_cents is not None:
         where.append("amount_cents >= %s")

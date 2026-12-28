@@ -29,25 +29,36 @@ def list_recent_transactions(limit: int = 10) -> dict:
     return {"client_id": sub, "transactions": [convert_cents_to_dollars(row) for row in rows]}
 
 
-def sum_completed(rows: list[dict], *, direction: str) -> str:
-    """Return the sum, in dollars, of the transactions in this direction that weren't declined."""
-    return format_usd(sum(row["amount_cents"] for row in rows
-                          if row["direction"] == direction and row["status"] == "completed"))
+def sum_up(rows: list[dict], *, direction: str) -> dict:
+    """Return the count and the total of the transactions in this direction that weren't declined."""
+    amounts = [row["amount_cents"] for row in rows
+               if row["direction"] == direction and row["status"] == "completed"]
+    return {"count": len(amounts), "total": format_usd(sum(amounts))}
+
+
+def build_search_result(matches: list[dict]) -> dict:
+    """Return what was spent and received over all the matches, and the first 20 of them."""
+    return {
+        # A small model adds amounts up wrong.
+        "spent": sum_up(matches, direction="out"),
+        "received": sum_up(matches, direction="in"),
+        "transactions": [convert_cents_to_dollars(row) for row in matches[:20]],
+    }
 
 
 @transactions.tool()
 def find_transactions(
-    period: str = "",
-    category: str = "",
-    merchant: str = "",
+    period: str | None = None,
+    category: str | None = None,
+    merchant: str | None = None,
     amount_min_usd: float | None = None,
     amount_max_usd: float | None = None,
-    direction: str = "",
+    direction: str | None = None,
 ) -> dict:
     """Find the calling client's transactions and their totals. Every filter is optional.
 
-    Returns total_spent and total_received of all the matches, their count and
-    the latest 20 of them.
+    Returns the count and the total of what was spent and received over all
+    the matches, and the latest 20 of them.
     period: a month as "YYYY-MM", for example 2026-09; category: Income, Groceries,
     Cafes and restaurants, Shopping, Subscriptions, Transport, Phone, Health,
     Transfers, Cash or Fees; merchant: a shop or a recipient;
@@ -57,21 +68,14 @@ def find_transactions(
     sub = _subject()
     matches = store.find_transactions(
         sub,
-        period=period or None,
-        category=category or None,
-        merchant=merchant or None,
+        period=period,
+        category=category,
+        merchant=merchant,
         min_cents=None if amount_min_usd is None else to_cents(amount_min_usd),
         max_cents=None if amount_max_usd is None else to_cents(amount_max_usd),
-        direction=direction or None,
+        direction=direction,
     )
-    return {
-        "client_id": sub,
-        # A small model adds amounts up wrong.
-        "total_spent": sum_completed(matches, direction="out"),
-        "total_received": sum_completed(matches, direction="in"),
-        "count": len(matches),
-        "transactions": [convert_cents_to_dollars(row) for row in matches[:20]],
-    }
+    return {"client_id": sub, **build_search_result(matches)}
 
 
 @transactions.tool()
@@ -85,12 +89,12 @@ def get_transaction(txn_id: str) -> dict:
 
 
 @transactions.tool()
-def list_commission_rules(product: str = "") -> dict:
+def list_commission_rules(product: str | None = None) -> dict:
     """The bank's fee rules: card fees, cash withdrawals, transfers.
 
-    product: the product's name, for example Everyday debit card; empty for
+    product: the product's name, for example Everyday debit card; without it,
     all rules.
     """
     _sub = _subject()  # the rules are public, but a call still needs a token
-    rows = store.commission_rules(product or None)
+    rows = store.commission_rules(product)
     return {"rules": [convert_cents_to_dollars(row) for row in rows]}

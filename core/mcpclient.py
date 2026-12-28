@@ -9,6 +9,9 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import TextContent, Tool
 
 from core import config
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 FORBIDDEN_CODE = -32003
 
@@ -100,7 +103,8 @@ class McpPool:
         else:
             raise TypeError(f"{tool_name} returned {type(first).__name__}, expected text")
         if result.is_error:
-            # The tool failed, for one on arguments that don't fit its schema: the text says why.
+            # The text says which arguments don't fit. The reason for a crash is in the server's log.
+            logger.warning("tool_failed", tool=tool_name, error=text)
             return {"error": "tool_failed", "detail": text}
         try:
             return json.loads(text)
