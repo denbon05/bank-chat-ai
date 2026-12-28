@@ -7,8 +7,8 @@ import httpx2
 import pytest
 from openai import AsyncOpenAI
 
-from app import llm, planner
-from inference import providers
+from api.agents import llm, planner
+from api.inference import providers
 
 GOOD_STEP = {"agent": "ops", "task": "find what the client spent on groceries in September 2026",
              "why": "a question about transactions", "action": False}

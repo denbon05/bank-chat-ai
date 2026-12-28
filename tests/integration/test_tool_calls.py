@@ -4,7 +4,7 @@ import asyncio
 import pytest
 from agents.tool_context import ToolContext
 
-from app.wrap import wrap_mcp_tool
+from api.agents.wrap import wrap_mcp_tool
 from core import db
 from tests.integration.stubs import FIND_TRANSACTIONS, TOOL_FAILED, StubMcpPool, build_session
 

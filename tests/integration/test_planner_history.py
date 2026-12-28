@@ -3,8 +3,8 @@ import asyncio
 
 import pytest
 
-from app import orchestrator
-from inference import providers
+from api.inference import providers
+from api.turn import orchestrator
 from tests.integration.stubs import build_session, build_stub_provider
 
 

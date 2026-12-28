@@ -1,5 +1,5 @@
 # The targets that share their name with a folder.
-.PHONY: bench actions pdp guardrail
+.PHONY: api actions pdp guardrail
 
 help:
 	@echo "make install    - dependencies (uv sync) and the pre-push hook"
@@ -12,8 +12,8 @@ help:
 	@echo "make llm        - the local model on llama.cpp (:8081)"
 	@echo "make embeddings - the embedding model of the knowledge base search (:8082)"
 	@echo "make bench      - measure the local model's speed (CLOUD=1: the cloud one's); LABEL=file name in runs/bench"
-	@echo "make stand      - the mock bank: token issuer, read-only MCP servers, REST API, web pages (:8100)"
-	@echo "make api        - the chat backend (BACKEND_PORT)"
+	@echo "make mock-bank  - the mock bank: token issuer, read-only MCP servers, REST API, web pages (:8100)"
+	@echo "make api        - the chat's HTTP API and its agents (:8000)"
 	@echo "make actions    - the MCP server of actions (:8220)"
 	@echo "make pdp        - the policy decision point with the Dogwood policies (:9100)"
 	@echo "make guardrail  - the guardrail service (:8300)"
@@ -63,7 +63,7 @@ migrate:
 	uv run python -m core.db migrate
 
 seed:
-	uv run python -m core.seed
+	uv run python -m mock_bank.seed
 
 up: infra
 	./scripts/up.sh
@@ -80,7 +80,7 @@ llm:
 		--host 127.0.0.1 --port 8081 --reasoning off
 
 # The file is fixed, not a setting: a question's vector is comparable only with
-# article vectors of the same model, and kb/vectors.json holds this one's.
+# article vectors of the same model, and data/kb/vectors.json holds this one's.
 # -ub is the longest text in tokens: the model reads 2048, the default is 512.
 embeddings:
 	llama-server -m models/embeddinggemma-300m-qat-Q4_0.gguf --alias embeddinggemma-300m-qat \
@@ -90,15 +90,15 @@ LABEL ?= run
 CLIENTS ?= 1
 TURNS ?= 4
 bench:
-	uv run python -m bench.bench --label $(LABEL) --clients $(CLIENTS) --turns $(TURNS) $(if $(CLOUD),--cloud)
+	uv run python -m scripts.bench --label $(LABEL) --clients $(CLIENTS) --turns $(TURNS) $(if $(CLOUD),--cloud)
 
-stand:
-	uv run python stand.py
+mock-bank:
+	uv run python -m mock_bank.app
 
 # LOG_LEVEL is for our own lines (core/logging.py), --log-level for uvicorn's.
 LOG_LEVEL ?= DEBUG
 api:
-	LOG_LEVEL=$(LOG_LEVEL) uv run uvicorn app.main:app --host 127.0.0.1 --port $$(uv run python -c 'from core import config; print(config.BACKEND_PORT)') --log-level warning
+	LOG_LEVEL=$(LOG_LEVEL) uv run uvicorn api.main:app --host 127.0.0.1 --port $$(uv run python -c 'from core import config; print(config.API_PORT)') --log-level warning
 
 actions:
 	uv run uvicorn actions.server:app --host 127.0.0.1 --port $$(uv run python -c 'from core import config; print(config.ACTIONS_PORT)') --log-level warning
@@ -110,7 +110,7 @@ guardrail:
 	LOG_LEVEL=$(LOG_LEVEL) uv run python -m guardrail.service
 
 snapshot:
-	uv run python -m kb.build_snapshot
+	uv run python -m mock_bank.kb_snapshot
 
 lint:
 	uv run ruff check .

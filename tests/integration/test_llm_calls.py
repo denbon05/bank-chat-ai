@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from agents import Agent
 
-from app.llm import run_logged
+from api.agents.llm import run_logged
+from api.inference import providers
 from core import db
-from inference import providers
 from tests.integration.stubs import build_stub_provider
 
 

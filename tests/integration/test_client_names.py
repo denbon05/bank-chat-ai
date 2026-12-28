@@ -1,8 +1,8 @@
 """The names the masker hides, read from a real database."""
 from openai import AsyncOpenAI
 
-from core import seed
-from inference.anonymizer import MaskedAsyncOpenAI
+from api.inference.anonymizer import MaskedAsyncOpenAI
+from mock_bank import seed
 
 
 def test_masked_client_knows_the_banks_clients() -> None:

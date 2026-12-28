@@ -1,7 +1,7 @@
 """What a session's token lets its models see and call."""
 import pytest
 
-from app.permissions import Allowlist, Decision, admit, allowlist_from_claims, visible_tools
+from api.turn.permissions import Allowlist, Decision, admit, allowlist_from_claims, visible_tools
 from core import config
 
 

@@ -18,16 +18,16 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app import permissions
-from app.editor import EDITOR_PROMPT, editor_task
-from app.orchestrator import REFUSAL_UNSAFE
-from app.planner import PLANNER_PROMPT, Plan, build_planner_prompt
-from app.workers import ACTIONS_NO_WRITE_PROMPT, CATALOG, PROMPTS
+from api.agents.editor import EDITOR_PROMPT, editor_task
+from api.agents.planner import PLANNER_PROMPT, Plan, build_planner_prompt
+from api.agents.workers import ACTIONS_NO_WRITE_PROMPT, CATALOG, PROMPTS
+from api.inference.guided import parse_json_object
+from api.inference.providers import use_google_key_header
+from api.turn import permissions
+from api.turn.orchestrator import REFUSAL_UNSAFE
 from core import config, db
 from evals import stack_client
 from evals.run_evals import compute_golden_set_version, list_tool_specs_by_server, load_scenarios
-from inference.guided import parse_json_object
-from inference.providers import use_google_key_header
 
 OUT_DIR = ROOT / "data" / "finetune"
 CAPTURE_DIR = OUT_DIR / "capture"
@@ -324,7 +324,7 @@ def find_turn_providers(trace_id: str) -> set[str]:
 async def collect_records() -> list[dict]:
     """Records of the teacher's model calls while the stack replays every conversation.
 
-    The backend must run with LLM_CAPTURE_DIR. A turn that another provider
+    The api must run with LLM_CAPTURE_DIR. A turn that another provider
     served in part is dropped: the student must not learn from itself.
     """
     CAPTURE_DIR.mkdir(parents=True, exist_ok=True)

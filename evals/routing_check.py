@@ -19,8 +19,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from api.inference import router
 from core.text import normalize_for_matching
-from inference import router
 
 ROOT = Path(__file__).resolve().parent.parent
 PHRASES_DIR = ROOT / "evals" / "routing"

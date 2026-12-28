@@ -3,9 +3,9 @@ import asyncio
 
 import pytest
 
+from api.inference import router
+from api.inference.guided import AnswerCutOffError
 from evals.routing_check import load_routing_cases
-from inference import router
-from inference.guided import AnswerCutOffError
 
 
 # Without the held-out phrases: the rules may miss them, which evals/routing_check.py measures.

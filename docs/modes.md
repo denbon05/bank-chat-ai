@@ -1,6 +1,6 @@
 # Degradation modes
 
-The chat keeps answering when a model provider fails. Before each turn `inference/degrade.py` probes the configured providers (`GET <base_url>/models`, 3 s timeout, result reused for 20 s) and picks the mode. When the mode moves a turn off its usual provider, the reply starts with a note for the client.
+The chat keeps answering when a model provider fails. Before each turn `api/inference/degrade.py` probes the configured providers (`GET <base_url>/models`, 3 s timeout, result reused for 20 s) and picks the mode. When the mode moves a turn off its usual provider, the reply starts with a note for the client.
 
 | Mode | When | What the client gets |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Which checks must pass in each mode. Outside `ok` the gate is not the criterion:
 
 ## Putting the stack into a mode
 
-Start from `ok`: `LLM_PROVIDER_ORDER=local,cloud ROUTING_MODE=prompt make up`. The backend logs the mode of each turn as `degradation_mode_found`.
+Start from `ok`: `LLM_PROVIDER_ORDER=local,cloud ROUTING_MODE=prompt make up`. The api logs the mode of each turn as `degradation_mode_found`.
 
 - `local_only`: in the `api` pane press Ctrl-C, then run `LLM_CLOUD_BASE_URL=http://127.0.0.1:1/v1 make api`.
 - `cloud_only`: press Ctrl-C in the `llm` pane; `make llm` there brings the model back.

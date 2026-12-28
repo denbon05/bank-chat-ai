@@ -21,8 +21,8 @@ def build_http_client(timeout: int = 300) -> httpx.AsyncClient:
 
 # The services a chat turn passes through: name, address, make target that starts it.
 TURN_SERVICES = (
-    ("stand", config.STAND_URL, "make stand"),
-    ("api", config.BACKEND_URL, "make api"),
+    ("mock-bank", config.MOCK_BANK_URL, "make mock-bank"),
+    ("api", config.API_URL, "make api"),
     ("actions", config.ACTIONS_URL, "make actions"),
     ("pdp", config.PDP_URL, "make pdp"),
     ("guardrail", config.GUARDRAIL_URL, "make guardrail"),
@@ -49,14 +49,14 @@ async def describe_unreachable_services(http_client: httpx.AsyncClient) -> list[
 
 async def get_model_settings(http_client: httpx.AsyncClient) -> dict:
     """Return the model settings the running api answers with."""
-    response = await http_client.get(f"{config.BACKEND_URL}/api/settings")
+    response = await http_client.get(f"{config.API_URL}/api/settings")
     response.raise_for_status()
     return response.json()
 
 
 async def reset(http_client: httpx.AsyncClient) -> None:
     """Restore the mock bank's demo data."""
-    response = await http_client.post(f"{config.STAND_URL}/mock/admin/reset")
+    response = await http_client.post(f"{config.MOCK_BANK_URL}/mock/admin/reset")
     response.raise_for_status()
 
 
@@ -64,7 +64,7 @@ async def apply_fixtures(http_client: httpx.AsyncClient, sub: str, fixtures: dic
     if not fixtures:
         return {}
     response = await http_client.post(
-        f"{config.STAND_URL}/mock/admin/fixtures",
+        f"{config.MOCK_BANK_URL}/mock/admin/fixtures",
         json={"sub": sub, **fixtures},
     )
     response.raise_for_status()
@@ -73,7 +73,7 @@ async def apply_fixtures(http_client: httpx.AsyncClient, sub: str, fixtures: dic
 
 async def open_session(http_client: httpx.AsyncClient, login: str) -> str:
     """Open a chat session for the user and return its id."""
-    response = await http_client.post(f"{config.BACKEND_URL}/api/session", json={"user": login})
+    response = await http_client.post(f"{config.API_URL}/api/session", json={"user": login})
     response.raise_for_status()
     return response.json()["session_id"]
 
@@ -82,7 +82,7 @@ async def chat_turn(http_client: httpx.AsyncClient, session_id: str, message: st
     """Send a message and return the events of its turn, without the final done."""
     events: list[dict] = []
     async with http_client.stream(
-        "POST", f"{config.BACKEND_URL}/api/chat",
+        "POST", f"{config.API_URL}/api/chat",
         json={"session_id": session_id, "message": message},
     ) as response:
         buf = ""
@@ -105,22 +105,22 @@ def trace_of(events: list[dict]) -> str:
 
 
 async def get_cards(http_client: httpx.AsyncClient, sub: str) -> list[dict]:
-    response = await http_client.get(f"{config.STAND_URL}/mock/cards?sub={sub}")
+    response = await http_client.get(f"{config.MOCK_BANK_URL}/mock/cards?sub={sub}")
     return response.json().get("cards", [])
 
 
 async def get_limits(http_client: httpx.AsyncClient, sub: str) -> list[dict]:
-    response = await http_client.get(f"{config.STAND_URL}/mock/limits?sub={sub}")
+    response = await http_client.get(f"{config.MOCK_BANK_URL}/mock/limits?sub={sub}")
     return response.json().get("limits", [])
 
 
 async def get_contacts(http_client: httpx.AsyncClient, sub: str) -> dict:
-    response = await http_client.get(f"{config.STAND_URL}/mock/clients?sub={sub}")
+    response = await http_client.get(f"{config.MOCK_BANK_URL}/mock/clients?sub={sub}")
     return response.json()
 
 
 async def get_tickets(http_client: httpx.AsyncClient, sub: str) -> list[dict]:
-    response = await http_client.get(f"{config.STAND_URL}/mock/tickets?sub={sub}")
+    response = await http_client.get(f"{config.MOCK_BANK_URL}/mock/tickets?sub={sub}")
     return response.json().get("tickets", [])
 
 

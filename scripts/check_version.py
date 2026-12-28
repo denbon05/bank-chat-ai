@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import httpx2 as httpx
 
-from core import config  # noqa: F401 — loads .env, as the backend does
+from core import config  # noqa: F401 — loads .env, as the api does
 from evals.run_evals import read_llama_server_settings, run_smoke_evals
 from scripts.release import compute_file_sha256, resolve_from_root
 

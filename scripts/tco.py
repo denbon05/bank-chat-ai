@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core import config  # loads .env, as the backend does
+from core import config  # loads .env, as the api does
 from scripts.markdown_table import format_markdown_table
 
 HOURS_PER_MONTH = 24 * 30

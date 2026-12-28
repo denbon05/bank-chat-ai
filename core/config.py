@@ -22,12 +22,12 @@ _load_env()
 # Our HTTP clients are created with trust_env=False: a system proxy must not
 # intercept calls to these addresses.
 # POST-QA: LiteLLM's client, which asks the local model for JSON, still uses the proxy.
-STAND_PORT = int(os.environ.get("STAND_PORT", "8100"))
-STAND_URL = f"http://127.0.0.1:{STAND_PORT}"
-ISSUER_URL = STAND_URL  # the mock bank's process also issues the tokens
+MOCK_BANK_PORT = int(os.environ.get("MOCK_BANK_PORT", "8100"))
+MOCK_BANK_URL = f"http://127.0.0.1:{MOCK_BANK_PORT}"
+ISSUER_URL = MOCK_BANK_URL  # the mock bank's process also issues the tokens
 
-BACKEND_PORT = int(os.environ.get("BACKEND_PORT", "8000"))
-BACKEND_URL = f"http://127.0.0.1:{BACKEND_PORT}"
+API_PORT = int(os.environ.get("API_PORT", "8000"))
+API_URL = f"http://127.0.0.1:{API_PORT}"
 ACTIONS_PORT = int(os.environ.get("ACTIONS_PORT", "8220"))
 ACTIONS_URL = f"http://127.0.0.1:{ACTIONS_PORT}"
 PDP_PORT = int(os.environ.get("PDP_PORT", "9100"))
@@ -57,9 +57,9 @@ LLM_TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0.1"))
 # The MCP servers a token can be issued for. A token carries the address of the
 # one server it is for, and the others refuse it (RFC 8707).
 RESOURCES = {
-    "accounts": f"{STAND_URL}/accounts",
-    "transactions": f"{STAND_URL}/transactions",
-    "kb": f"{STAND_URL}/kb",
+    "accounts": f"{MOCK_BANK_URL}/accounts",
+    "transactions": f"{MOCK_BANK_URL}/transactions",
+    "kb": f"{MOCK_BANK_URL}/kb",
     "actions": f"{ACTIONS_URL}/actions",
 }
 

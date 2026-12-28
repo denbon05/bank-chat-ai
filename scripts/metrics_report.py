@@ -9,7 +9,7 @@ import httpx2 as httpx
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core import config, db  # config loads .env, as the backend does
+from core import config, db  # config loads .env, as the api does
 from scripts.markdown_table import format_markdown_table
 
 

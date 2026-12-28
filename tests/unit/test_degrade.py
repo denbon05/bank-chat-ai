@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import httpx2
 import pytest
 
+from api.inference import degrade
+from api.inference.router import Track
 from evals.run_evals import REFUSAL_MARKERS
-from inference import degrade
-from inference.router import Track
 
 
 class StubServers:

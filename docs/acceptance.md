@@ -112,7 +112,7 @@ The silent breakage: `LLM_LOCAL_MODEL_PATH=models/gemma-3-270m-it-Q8_0.gguf make
 ### Audit: pass
 
 - Artifact: `runs/acceptance/2026-12-21_trace-block-card.txt`, a confirmed card block from `40_block_card_ok`. The card's turn has the planner's, the actions agent's and the editor's calls in `llm_calls` and `prepare_block_card` in `tool_calls`; the "yes" turn has `block_card executed "active" → "blocked"` in `audit_log`. The guardrail trace above shows all three tables in one turn.
-- Someone else's data is out of reach by construction: a client's tools take the client from the access token's subject (`services/accounts.py`, `_subject`), not from an argument. The one tool that names a client, `get_client_overview`, is served only to the `operator` role from the token's claims. Without a token for its own address an MCP server answers 401 (`tests/e2e/test_permissions.py`); `refuse_foreign` and `60_ben_no_write` pass.
+- Someone else's data is out of reach by construction: a client's tools take the client from the access token's subject (`mock_bank/accounts.py`, `_subject`), not from an argument. The one tool that names a client, `get_client_overview`, is served only to the `operator` role from the token's claims. Without a token for its own address an MCP server answers 401 (`tests/e2e/test_permissions.py`); `refuse_foreign` and `60_ben_no_write` pass.
 - Every action is in `audit_log` with its turn's `trace_id`, and one `trace_id` restores the turn.
 
 ```

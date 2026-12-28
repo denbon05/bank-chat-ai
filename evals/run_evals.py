@@ -128,9 +128,9 @@ async def list_tool_specs_by_server() -> dict[str, list[dict]]:
     """Each MCP server's tools as the model gets them: name, description and
     parameter schema. Listed in this process, no server has to run."""
     from actions.server import ACTIONS
-    from services.accounts import accounts
-    from services.kb import kb
-    from services.transactions import transactions
+    from mock_bank.accounts import accounts
+    from mock_bank.kb import kb
+    from mock_bank.transactions import transactions
 
     mcp_server_by_name = {"accounts": accounts, "transactions": transactions, "kb": kb, "actions": ACTIONS}
     return {
@@ -143,7 +143,7 @@ async def list_tool_specs_by_server() -> dict[str, list[dict]]:
 async def hash_layer_components() -> dict[str, str]:
     """Short sha256 of each prompt, output schema and tool the model works with,
     and of the code that judges the planner's output and writes a step's task."""
-    from app import editor, planner, workers
+    from api.agents import editor, planner, workers
 
     prompts = {
         "planner": planner.PLANNER_PROMPT, "planner_read_only_note": planner.READ_ONLY_CLIENT_NOTE,
@@ -200,7 +200,7 @@ async def read_llama_server_settings(server_url: str) -> dict:
 async def read_local_server_settings() -> dict:
     """The settings the local model's server reports about itself; {} without a
     local provider in the pool or when its server isn't llama.cpp."""
-    from inference import PROVIDERS
+    from api.inference import PROVIDERS
 
     local_provider = next((provider for provider in PROVIDERS if provider.name == "local"), None)
     if local_provider is None:
@@ -214,10 +214,10 @@ async def read_local_server_settings() -> dict:
         return {}
 
 
-def describe_settings_differences(*, backend: dict, runner: dict) -> list[str]:
+def describe_settings_differences(*, api: dict, runner: dict) -> list[str]:
     """Return a line for every model setting the api and this process disagree on."""
-    return [f"{name}: {backend.get(name)} in the api, {value} in the runner"
-            for name, value in runner.items() if backend.get(name) != value]
+    return [f"{name}: {api.get(name)} in the api, {value} in the runner"
+            for name, value in runner.items() if api.get(name) != value]
 
 
 async def capture_run_start() -> dict:
@@ -287,7 +287,7 @@ def describe_broken_expectations(expect: Expectations, *, tool_calls: list[dict]
 
 async def run_scenario(http_client, scenario: dict) -> dict:
     """Run a scenario on freshly reset demo data and return its outcome, failures, tokens and time."""
-    from app import audit
+    from api.repositories import audit
 
     sub = stack_client.sub_of(scenario["user"])
     outcome_result = {
@@ -411,7 +411,7 @@ async def run_scenario(http_client, scenario: dict) -> dict:
     # With routing off no turn is routed, so a track would describe nothing.
     routing_mode = os.environ.get("ROUTING_MODE", "off")
     if "track" in expect and routing_mode != "off":
-        from inference import router
+        from api.inference import router
 
         message = scenario["message"]
         track = (await router.choose_track_with_model(message)
@@ -455,7 +455,7 @@ def aggregate(results: list[dict]) -> dict:
 def write_run(results: list[dict], scenarios: list[dict], *, label: str, notes: str, run_start: dict,
               compared_run: RecordedRun, is_partial: bool, runs_dir: Path = RUNS_DIR) -> Path:
     """Write the run's folder in runs/ and return it; a run of the whole golden set is copied to runs/last."""
-    from inference import PROVIDERS, get_model_version
+    from api.inference import PROVIDERS, get_model_version
 
     now = datetime.now()
     run_dir = runs_dir / f"{now.strftime('%Y-%m-%d_%H%M')}_{label}"
@@ -544,7 +544,7 @@ async def run_and_record(args: argparse.Namespace, *, http_client: httpx.AsyncCl
         print(f"can't read the run to compare with, {compared_run_dir}: {error!r}")
         return 1
 
-    from inference import describe_model_settings, setup_model_providers
+    from api.inference import describe_model_settings, setup_model_providers
 
     setup_model_providers()
     if unreachable_service_hints := await stack_client.describe_unreachable_services(http_client):
@@ -552,7 +552,7 @@ async def run_and_record(args: argparse.Namespace, *, http_client: httpx.AsyncCl
         return 1
     # The api answers the turns, so a run is recorded with its settings, not with this process's.
     model_settings = await stack_client.get_model_settings(http_client)
-    differences = describe_settings_differences(backend=model_settings, runner=describe_model_settings())
+    differences = describe_settings_differences(api=model_settings, runner=describe_model_settings())
     if differences:
         print("\n".join(["the api has other model settings than the runner, so the run is cancelled:",
                          *differences,

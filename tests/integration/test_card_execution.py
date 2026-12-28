@@ -3,8 +3,10 @@ import asyncio
 
 import pytest
 
-from app import cards, guardrail_client, main, orchestrator, sessions
-from app.pep import Decision
+from api import main, sessions
+from api.adapters import guardrail_client
+from api.adapters.pep import Decision
+from api.turn import cards, orchestrator
 from core import db
 from tests.integration.stubs import TOOL_FAILED, StubMcpPool, StubPep, build_session
 

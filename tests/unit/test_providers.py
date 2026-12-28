@@ -8,9 +8,9 @@ import pytest
 from agents import Agent
 from openai import APIStatusError, AsyncOpenAI
 
+from api.inference import providers, router
+from api.inference.anonymizer import MaskedAsyncOpenAI
 from core import config
-from inference import providers, router
-from inference.anonymizer import MaskedAsyncOpenAI
 
 ANSWER = {
     "id": "1", "object": "chat.completion", "created": 0, "model": "stub",

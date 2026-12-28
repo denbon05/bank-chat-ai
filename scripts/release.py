@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core import config  # noqa: F401 — loads .env, as the backend does
+from core import config  # noqa: F401 — loads .env, as the api does
 from evals.check_run import check_thresholds
 
 VERSIONS_FILE = ROOT / "versions.json"

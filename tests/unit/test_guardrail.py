@@ -7,7 +7,7 @@ from typing import Any, cast
 import httpx2
 import pytest
 
-from app import guardrail_client as chat_side
+from api.adapters import guardrail_client as chat_side
 from guardrail import service
 from guardrail.classifier import ATTACK_THRESHOLD, MAX_TOKENS, AttackClassifier
 

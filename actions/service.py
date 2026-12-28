@@ -21,7 +21,7 @@ TIMEOUT = 10
 
 async def _call(method: str, path: str, json_body: dict | None = None) -> dict:
     async with httpx.AsyncClient(trust_env=False, timeout=TIMEOUT) as client:
-        r = await client.request(method, f"{config.STAND_URL}{path}", json=json_body)
+        r = await client.request(method, f"{config.MOCK_BANK_URL}{path}", json=json_body)
         r.raise_for_status()
         return r.json()
 
@@ -139,7 +139,7 @@ async def execute_action(sub: str, action: str, details_json: str, idempotency_k
              "idempotency_key": idempotency_key},
         )
     if action == "contacts_update":
-        # The bank takes no key here, so only app/idempotency.py stops a repeat.
+        # The bank takes no key here, so only api/repositories/idempotency.py stops a repeat.
         return await _call(
             "POST", "/mock/contacts",
             {"sub": sub, "phone": details.get("phone"), "email": details.get("email")},
