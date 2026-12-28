@@ -92,7 +92,7 @@ def seed() -> dict:
                 (tk["id"], tk["sub"], tk["subject"], tk["note"], tk["status"]),
             )
 
-        # The texts come from the vectors' file too: an edited article needs make kb-vectors first.
+        # The texts come from vectors.json too: an edited article needs its vectors computed again first.
         articles = json.loads(KB_VECTORS_FILE.read_text(encoding="utf-8"))
         for a in articles:
             cur.execute(

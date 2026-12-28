@@ -21,7 +21,7 @@ def test_question_is_embedded_with_its_own_prefix(monkeypatch: pytest.MonkeyPatc
 
 
 def test_vectors_file_holds_the_current_articles() -> None:
-    """make seed loads the articles from the vectors' file, so an edited one needs make kb-vectors."""
+    """make seed loads the articles from vectors.json, so an edited one needs make kb-vectors."""
     vectors_file_rows = json.loads(kb_vectors.OUT_FILE.read_text(encoding="utf-8"))
     embedded_articles = [{key: article[key] for key in ("source", "title", "body")} for article in vectors_file_rows]
     assert embedded_articles == kb_vectors.read_articles()

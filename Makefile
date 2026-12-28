@@ -23,18 +23,19 @@ help:
 	@echo "make test-integration      - tests that start their own Postgres, with Docker"
 	@echo "make e2e                   - end-to-end tests on the running stack, without a model"
 	@echo "make eval                  - run the golden set on real models and record it in runs/; LABEL=name (git ignores a run without it), COMPARE_TO=runs/<run>"
-	@echo "make gate                  - run the golden set and fail if it misses evals/thresholds.json; a draft, a release needs make eval LABEL=name"
+	@echo "make gate                  - run the golden set and fail if a metric is below evals/thresholds.json; the run is a draft: a release needs make eval LABEL=name"
 	@echo "make check-recorded-run    - check a recorded run against evals/thresholds.json, without a new one; RUN=folder (runs/last)"
 	@echo "make smoke-evals           - three scenarios of the golden set, without recording a run"
-	@echo "make play-dialogs          - play the longer dialogs of data/dialogs on real models"
+	@echo "make play-dialogs          - play the dialogs of data/dialogs on real models"
 	@echo "make check-running-version - check that what runs is the released version: model file, prompts, settings, then smoke-evals"
 	@echo "make bench                 - measure the local model's speed (CLOUD=1: the cloud one's); LABEL=file name in runs/bench"
 	@echo "make model-usage           - tokens, latency and cost of the last day's agent runs, per model"
 	@echo "make compare-costs         - what a dialog costs in the cloud, locally and with both, and the break-even point"
 	@echo "make trace                 - a turn and the others about its card, in time order; TRACE_ID=id, the newest without it"
-	@echo "make dataset               - build the fine-tuning dataset: replay the chat, then ask the cloud model for more examples (paid)"
+	@echo "make dataset               - build the fine-tuning dataset: replay the chat, then ask the cloud model for more examples"
 	@echo ""
 	@echo "These reset the demo data: e2e, eval, gate, smoke-evals, play-dialogs, check-running-version, dataset."
+	@echo "These call the paid cloud model, if .env has one: eval, gate, play-dialogs, dataset, bench CLOUD=1."
 
 install:
 	uv sync

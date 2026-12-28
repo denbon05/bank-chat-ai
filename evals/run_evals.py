@@ -210,7 +210,7 @@ async def read_local_server_settings() -> dict:
         return await read_llama_server_settings(
             str(local_provider.client.base_url).rstrip("/").removesuffix("/v1"))
     except (httpx.HTTPError, ValueError) as error:
-        # Only llama.cpp serves /props and /apply-template: other stacks leave these settings unknown.
+        # Only llama.cpp serves /props and /apply-template: other servers leave these settings unknown.
         print(f"can't read the local model server's settings, the manifest won't have them: {error!r}")
         return {}
 

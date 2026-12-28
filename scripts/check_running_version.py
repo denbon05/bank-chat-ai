@@ -112,7 +112,7 @@ def main() -> None:
 
     print()
     if FAILED_CHECK_NAMES:
-        print(f"{len(FAILED_CHECK_NAMES)} checks failed: what runs is not the released {current}")
+        print(f"failed checks: {len(FAILED_CHECK_NAMES)}, so {current} is not confirmed as the running version")
         raise SystemExit(1)
     print(f"the running version is {current}, as released")
     raise SystemExit(0)

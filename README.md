@@ -90,14 +90,14 @@ Open http://127.0.0.1:8100. Anna may change her data, Ben only reads, Olivia is 
 
 ```bash
 make lint typecheck test   # test needs Docker
-make e2e                   # the running stack, no model; resets the demo data
+make e2e                   # the running stack, no model
 make gate                  # the golden set on real models, against the thresholds
-make play-dialogs          # longer dialogs on real models; one needs the cloud
+make play-dialogs          # whole dialogs on real models; one needs the cloud
 uv run python -m evals.measure_attack_classifier   # the attack classifier alone, seconds
 uv run python -m evals.measure_routing             # how often each routing mode picks the right track
 ```
 
-CI runs the first two lines. With colima: `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
+The middle three reset the demo data. CI runs the first two lines. With colima: `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 
 ## Releases
 
@@ -113,7 +113,7 @@ Roll back, then check that the files, prompts and settings are the ones that pas
 
 ```bash
 make down && git checkout v1.0 && make migrate seed up
-make check-running-version   # in another terminal: make up stays in tmux; v1.0 calls it make verify
+make verify   # in another terminal: make up stays in tmux; after v1.0 it is make check-running-version
 ```
 
 ## Fine-tuning

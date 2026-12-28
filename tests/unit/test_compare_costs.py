@@ -1,4 +1,4 @@
-"""The cost of the cloud, local and both setups and the break-even volume."""
+"""The cost of the cloud, of local hardware and of both, and the break-even volume."""
 import re
 import sys
 
@@ -17,7 +17,7 @@ def test_local_fixed_monthly() -> None:
 
 
 @pytest.mark.parametrize(("cloud_cost_per_dialog", "expected_total_by_setup", "expected_break_even"), [
-    # Both pay for the whole machine, and for the cloud in a fifth of the tokens.
+    # The setup with both pays for the whole machine, and for the cloud in a fifth of the tokens.
     (0.006, {"cloud": 60, "local": 25 + 10, "both": 25 + 10000 * (0.8 * 0.001 + 0.2 * 0.006)}, 5000),
     # The cloud costs less per dialog than the local power: local never pays off.
     (0.0005, {"cloud": 5, "local": 25 + 10, "both": 25 + 10000 * (0.8 * 0.001 + 0.2 * 0.0005)}, None),
