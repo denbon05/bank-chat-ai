@@ -5,7 +5,10 @@ import httpx2 as httpx
 import jwt
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from jwt.algorithms import RSAAlgorithm
+from mcp.server import MCPServer
 from mcp.server.auth.provider import AccessToken, TokenVerifier
+from mcp.server.auth.settings import AuthSettings
+from pydantic import AnyHttpUrl
 
 from core.config import ISSUER_URL
 
@@ -77,15 +80,13 @@ class JwtVerifier(TokenVerifier):
 
 def make_mcp_server(name: str, *, resource: str, instructions: str = ""):
     """Return an MCP server that refuses every request without a valid token made for it."""
-    from mcp.server import MCPServer
-    from mcp.server.auth.settings import AuthSettings
-    from pydantic import AnyHttpUrl
-
     # The SDK does the refusing: its 401 links to a document that names the token
     # issuer (RFC 9728).
     server = MCPServer(
         name=name,
         instructions=instructions or None,
+        # The SDK sets the root logger to this level, its INFO by default: every HTTP request would be a line.
+        log_level="WARNING",
         auth=AuthSettings(
             issuer_url=AnyHttpUrl(ISSUER_URL),
             resource_server_url=AnyHttpUrl(resource),

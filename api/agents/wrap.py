@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 from agents import FunctionTool
 from agents.run_context import RunContextWrapper
@@ -10,6 +11,7 @@ from mcp.shared.exceptions import MCPError
 from api.repositories import audit
 from api.sessions import Session, pep_of
 from api.turn import cards, permissions
+from core import db
 from core.logging import get_logger, shorten_for_log
 
 logger = get_logger(__name__)
@@ -19,14 +21,10 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
     """Return the MCP tool as a tool for this session's agents."""
 
     async def invoke(ctx: RunContextWrapper, input_json: str) -> str:
-        import time
-
         t0 = time.perf_counter()
 
         def log_call(args: dict, outcome: str) -> None:
             """Record the call in tool_calls."""
-            from core import db
-
             db.execute(
                 "insert into tool_calls(trace_id, tool, args, outcome, latency_ms)"
                 " values (%s, %s, %s, %s, %s)",

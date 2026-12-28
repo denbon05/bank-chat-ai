@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core import config  # loads .env, as the api does
+from core import config, db  # config loads .env, as the api does
 from scripts.markdown_table import format_markdown_table
 
 HOURS_PER_MONTH = 24 * 30
@@ -20,8 +20,6 @@ INPUT_SHARE = 0.8
 
 def _avg_from_llm_calls() -> tuple[float, int]:
     """Return the average tokens per call and calls per turn in llm_calls; a turn counts as a dialog."""
-    from core import db
-
     row = db.fetchone(
         "select avg(input_tokens + output_tokens) as tok, count(*) as calls from llm_calls"
     )

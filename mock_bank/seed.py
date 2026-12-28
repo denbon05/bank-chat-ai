@@ -6,7 +6,7 @@ import json
 import yaml
 
 from core import db
-from core.config import ROOT
+from core.config import ROOT, USERS
 
 DEMO_FILE = ROOT / "data" / "demo.yaml"
 SNAPSHOT_FILE = ROOT / "data" / "kb" / "vectors.json"
@@ -112,8 +112,6 @@ def seed() -> dict:
 
 
 def _users() -> list[dict]:
-    from core.config import USERS
-
     return [
         {"login": u.login, "sub": u.sub, "name": u.name, "role": u.role, "scopes": u.scopes}
         for u in USERS.values()

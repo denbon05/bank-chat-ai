@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 
 from api import sessions
 from api.inference import describe_model_settings, forget_turn_provider, setup_model_providers
-from api.turn import orchestrator, permissions
+from api.turn import cards, orchestrator, permissions
 from core import config
 from core.logging import get_logger
 
@@ -69,8 +69,6 @@ async def create_session(body: dict) -> dict:
 @app.post("/api/cards/{pending_id}/decision")
 async def decide_card(pending_id: str, body: dict) -> dict:
     """Carry out the waiting card on "yes", cancel it on "no"."""
-    from api.turn import cards
-
     session = sessions.get(body.get("session_id", ""))
     if session is None:
         raise HTTPException(status_code=404, detail="session not found")

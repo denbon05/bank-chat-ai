@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import traceback
 from pathlib import Path
 
 import httpx2 as httpx
@@ -11,6 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from core import db
 from core.text import normalize_for_matching
 from evals import stack_client
 
@@ -79,8 +81,6 @@ async def check_expectations(http_client: httpx.AsyncClient, scenario_user: str,
         trace_id = stack_client.trace_of(turn_events)
         if not trace_id:
             return False, "no trace_id in the events of the turn"
-        from core import db
-
         rows = db.fetchall("select distinct provider from llm_calls where trace_id = %s", (trace_id,))
         served = {r["provider"] for r in rows}
         if provider not in served:
@@ -118,8 +118,6 @@ async def main() -> int:
             try:
                 await run_scenario(http_client, path)
             except Exception as e:  # noqa: BLE001
-                import traceback
-
                 traceback.print_exc()
                 RESULTS.append((path.stem, False, repr(e)[:160]))
 
