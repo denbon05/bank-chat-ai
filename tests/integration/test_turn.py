@@ -1,4 +1,4 @@
-"""Whole turns through the chat's API with a real database and a stub model: agents, order, trace ids."""
+"""Whole turns through the chat's API with a real database and a stub model: agents, order, cards, trace ids."""
 import asyncio
 import json
 from collections.abc import Iterator
@@ -9,6 +9,7 @@ import pytest
 from api import main, sessions
 from api.adapters import guardrail_client
 from api.adapters.guardrail_client import Verdict
+from api.adapters.pep import Decision
 from api.agents.editor import EDITOR_PROMPT
 from api.agents.planner import build_planner_prompt
 from api.agents.workers import PROMPTS
@@ -16,16 +17,28 @@ from api.inference import PROVIDERS, degrade
 from api.inference.providers import TRACE_PROVIDERS
 from api.repositories import cards
 from api.sessions import Session
-from api.turn.card_answers import NO_CARD_REPLY
+from api.turn.card_answers import CANCELED_REPLY, NO_CARD_REPLY
+from api.turn.results import REFUSAL_GUARDRAIL_DOWN_ACTION, REFUSAL_UNSAFE
 from core import config, db
 from evals import stack_client
-from tests.integration.stubs import CARD_BLOCKED, StubModel, build_session, build_stub_provider
+from scripts import show_trace
+from tests.integration.stubs import (
+    ALLOWED,
+    CARD_BLOCKED,
+    SLOW_CHECK_SEC,
+    StubGuardrail,
+    StubModel,
+    StubPep,
+    build_session,
+    build_stub_provider,
+    show_card,
+)
 
-PLANNER_PROMPT = build_planner_prompt(can_change_data=False)
+PLANNER_PROMPT = build_planner_prompt(can_change_data=True)
 PLAN_WITHOUT_STEPS = json.dumps({"steps": [], "question": None})
+PLAN_WITH_A_CARD = json.dumps({"question": None, "steps": [
+    {"agent": "actions", "task": "block card 4417", "why": "the client asked", "action": True}]})
 QUESTION_OF_THE_PLANNER = json.dumps({"steps": [], "question": "Which card?"})
-# Time enough for another request to overtake the one that waits.
-SLOW_CHECK_SEC = 0.05
 
 
 @pytest.fixture(name="session")
@@ -51,21 +64,6 @@ def connect_stub_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[StubModel]:
     degrade.PROBE_RESULTS_BY_URL.clear()
 
 
-@pytest.fixture(name="checked_texts")
-def stub_guardrail(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Find every text safe, a "no" and the first message slowly; return the texts checked so far."""
-    checked_texts: list[str] = []
-
-    async def check(text: str, mode: str) -> Verdict:
-        checked_texts.append(text)
-        if text in ("first", "no"):
-            await asyncio.sleep(SLOW_CHECK_SEC)
-        return Verdict(safe=True)
-
-    monkeypatch.setattr(guardrail_client, "check", check)
-    return checked_texts
-
-
 def build_api_client() -> httpx2.AsyncClient:
     """Return a client of the api in this process."""
     return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=main.app))
@@ -77,10 +75,10 @@ async def send_message(session: Session, message: str) -> list[dict]:
         return await stack_client.chat_turn(http_client, session.session_id, message)
 
 
-async def wait_for_check(checked_texts: list[str], text: str) -> None:
+async def wait_for_check(guardrail: StubGuardrail, text: str) -> None:
     """Return once the guardrail has got the text."""
     async with asyncio.timeout(5):
-        while text not in checked_texts:
+        while text not in guardrail.checked_texts:
             await asyncio.sleep(0)
 
 
@@ -92,7 +90,24 @@ async def press_button(card: cards.Card, answer: str) -> str:
     return response.json()["text"]
 
 
-@pytest.mark.usefixtures("checked_texts")
+def list_audit_outcomes(session: Session) -> list[str]:
+    """Return the outcomes the session has left in the audit journal, the oldest first."""
+    audit_rows = db.fetchall(
+        "select outcome from audit_log where session_id = %s order by id", (session.session_id,))
+    return [audit_row["outcome"] for audit_row in audit_rows]
+
+
+def plan_card(stub_model: StubModel) -> None:
+    """Have every turn from now on prepare a card to block 4417."""
+    stub_model.answer_by_prompt |= {PLANNER_PROMPT: PLAN_WITH_A_CARD, PROMPTS["actions"]: "The card is ready."}
+    stub_model.tool_call_by_prompt[PROMPTS["actions"]] = ("prepare_block_card", {"mask": "4417"})
+
+
+def list_shown_card_ids(events: list[dict]) -> list[str]:
+    """Return the ids of the cards the turn has shown."""
+    return [event["pending_id"] for event in events if event["type"] == "card"]
+
+
 def test_reports_reach_the_next_agents_and_the_editor_replies(session: Session, stub_model: StubModel) -> None:
     """The knowledge base agent learns what the data agent found, and the editor what both did."""
     plan = {"question": None, "steps": [
@@ -114,7 +129,7 @@ def test_reports_reach_the_next_agents_and_the_editor_replies(session: Session, 
     assert stack_client.reply_text(events) == "Take Flex with you."
 
 
-@pytest.mark.usefixtures("checked_texts", "stub_model")
+@pytest.mark.usefixtures("stub_model")
 @pytest.mark.parametrize(("routing_mode", "tracks"), [("rule", ["complex"]), ("off", [])])
 def test_routed_turn_reports_its_track(
     monkeypatch: pytest.MonkeyPatch, session: Session, routing_mode: str, tracks: list[str]
@@ -126,17 +141,17 @@ def test_routed_turn_reports_its_track(
 
 
 @pytest.mark.usefixtures("stub_model")
-def test_messages_sent_at_once_run_one_after_another(session: Session, checked_texts: list[str]) -> None:
+def test_messages_sent_at_once_run_one_after_another(session: Session, guardrail: StubGuardrail) -> None:
     """The second message waits for the first, and each turn's model calls carry its own trace id."""
     async def send_both() -> list[list[dict]]:
         first_turn = asyncio.create_task(send_message(session, "first"))
-        await wait_for_check(checked_texts, "first")
+        await wait_for_check(guardrail, "first")
         second_events = await send_message(session, "second")
         return [await first_turn, second_events]
 
     trace_ids = [stack_client.trace_of(events) for events in asyncio.run(send_both())]
 
-    assert checked_texts == ["first", "Hello!", "second", "Hello!"]
+    assert guardrail.checked_texts == ["first", "Hello!", "second", "Hello!"]
     assert trace_ids[0] != trace_ids[1]
     # A finished turn leaves no provider pinned.
     assert not TRACE_PROVIDERS.keys() & set(trace_ids)
@@ -146,26 +161,25 @@ def test_messages_sent_at_once_run_one_after_another(session: Session, checked_t
         trace_ids[0], trace_ids[0], trace_ids[1], trace_ids[1]]
 
 
-def test_button_waits_for_the_running_turn(session: Session, checked_texts: list[str]) -> None:
+def test_button_waits_for_the_running_turn(session: Session, guardrail: StubGuardrail) -> None:
     """A "yes" pressed while a typed "no" is checked finds the card canceled and changes nothing."""
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    card = show_card(session)
 
     async def type_no_and_press_yes() -> str:
         typed_no = asyncio.create_task(send_message(session, "no"))
-        await wait_for_check(checked_texts, "no")
+        await wait_for_check(guardrail, "no")
         press_reply = await press_button(card, "yes")
         await typed_no
         return press_reply
 
     assert asyncio.run(type_no_and_press_yes()) == NO_CARD_REPLY
-    audit_rows = db.fetchall("select outcome from audit_log where session_id = %s", (session.session_id,))
-    assert [audit_row["outcome"] for audit_row in audit_rows] == ["rejected_by_user"]
+    assert list_audit_outcomes(session) == ["rejected_by_user"]
 
 
-@pytest.mark.usefixtures("stub_model", "checked_texts")
+@pytest.mark.usefixtures("stub_model")
 def test_closed_page_does_not_stop_the_action(monkeypatch: pytest.MonkeyPatch, session: Session) -> None:
     """The confirmed action is carried out and recorded, and then the next message is answered."""
-    cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    show_card(session)
     is_page_closed = asyncio.Event()
 
     async def answer_after_the_page_closed(resource_key: str, tool_name: str, args: dict) -> dict:
@@ -182,13 +196,12 @@ def test_closed_page_does_not_stop_the_action(monkeypatch: pytest.MonkeyPatch, s
         return await asyncio.wait_for(send_message(session, "second"), timeout=5)
 
     assert stack_client.reply_text(asyncio.run(close_page_and_ask_again())) == "Hello!"
-    audit_rows = db.fetchall("select outcome from audit_log where session_id = %s", (session.session_id,))
-    assert [audit_row["outcome"] for audit_row in audit_rows] == ["executed"]
+    assert list_audit_outcomes(session) == ["executed"]
 
 
 @pytest.mark.usefixtures("stub_model")
 def test_stopping_api_waits_for_a_turn_without_a_page(
-    monkeypatch: pytest.MonkeyPatch, session: Session, checked_texts: list[str]
+    monkeypatch: pytest.MonkeyPatch, session: Session, guardrail: StubGuardrail
 ) -> None:
     """The turn is finished when the api stops, although nobody reads its answer."""
     monkeypatch.setattr(main, "setup_model_providers", lambda: PROVIDERS)
@@ -197,12 +210,12 @@ def test_stopping_api_waits_for_a_turn_without_a_page(
     async def close_page_and_stop_api() -> None:
         async with main.lifespan(main.app):
             page = asyncio.create_task(send_message(session, "first"))
-            await wait_for_check(checked_texts, "first")
+            await wait_for_check(guardrail, "first")
             page.cancel()
 
     asyncio.run(close_page_and_stop_api())
     # The answer is checked last.
-    assert checked_texts == ["first", "Hello!"]
+    assert guardrail.checked_texts == ["first", "Hello!"]
 
 
 def test_button_press_has_its_own_trace_id(
@@ -216,7 +229,7 @@ def test_button_press_has_its_own_trace_id(
     monkeypatch.setattr(guardrail_client, "check", leave_unchecked)
     # The planner asks back, so the turn ends without a second check.
     stub_model.answer_by_prompt[PLANNER_PROMPT] = QUESTION_OF_THE_PLANNER
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    card = show_card(session)
 
     async def ask_and_press_yes() -> str:
         events = await send_message(session, "What is my limit?")
@@ -232,3 +245,118 @@ def test_button_press_has_its_own_trace_id(
     (press_trace_id,) = {press_row["trace_id"] for press_row in press_rows}
     assert message_row["trace_id"] == message_trace_id
     assert press_trace_id not in (None, message_trace_id)
+
+
+def test_shown_card_replaces_the_older_one(session: Session, stub_model: StubModel) -> None:
+    """The new card takes the answers, and no longer than the PDP does: its time runs from the preparation."""
+    pep = StubPep()
+    session.pep = pep
+    show_card(session, mask="8902")
+    plan_card(stub_model)
+    events = asyncio.run(send_message(session, "block card 4417"))
+
+    live_card = cards.find_live_card(session.session_id)
+    assert live_card is not None
+    assert list_shown_card_ids(events) == [live_card.pending_id]
+    assert live_card.expires_at <= pep.deadline_by_pending_id[live_card.pending_id]
+    assert [event["type"] for event in events] == ["plan", "card", "reply"]
+
+
+@pytest.mark.parametrize(("planner_answer", "prepare_decision", "output_verdict", "reply"), [
+    pytest.param(PLAN_WITHOUT_STEPS, ALLOWED, Verdict(safe=True), "Hello!", id="answer"),
+    pytest.param(PLAN_WITHOUT_STEPS, ALLOWED, Verdict(safe=True, available=False), "Hello!",
+                 id="unchecked_answer"),
+    pytest.param(PLAN_WITHOUT_STEPS, ALLOWED, Verdict(safe=False), REFUSAL_UNSAFE, id="unsafe_answer"),
+    pytest.param(PLAN_WITH_A_CARD, Decision(allowed=False, reason="no_write_scope"), Verdict(safe=True),
+                 "Hello!", id="card_refused_by_the_policy"),
+    pytest.param(PLAN_WITH_A_CARD, ALLOWED, Verdict(safe=True, available=False),
+                 REFUSAL_GUARDRAIL_DOWN_ACTION, id="unchecked_card"),
+    pytest.param(PLAN_WITH_A_CARD, ALLOWED, Verdict(safe=False), REFUSAL_UNSAFE, id="unsafe_card"),
+])
+def test_turn_that_shows_no_card_leaves_the_older_one_open(
+    session: Session, stub_model: StubModel, guardrail: StubGuardrail,
+    planner_answer: str, prepare_decision: Decision, output_verdict: Verdict, reply: str,
+) -> None:
+    """The client still has the older card before them, and no other card may take their "yes"."""
+    older_card = show_card(session)
+    plan_card(stub_model)
+    stub_model.answer_by_prompt[PLANNER_PROMPT] = planner_answer
+    session.pep = StubPep(prepare_decision=prepare_decision)
+    guardrail.output_verdict = output_verdict
+    events = asyncio.run(send_message(session, "a message"))
+
+    assert stack_client.reply_text(events) == reply
+    assert list_shown_card_ids(events) == []
+    assert cards.find_live_card(session.session_id) == older_card
+
+
+def test_card_of_a_failed_turn_takes_no_answer(session: Session, stub_model: StubModel) -> None:
+    """The editor fails after the card is made, so the client gets a ticket instead of the card."""
+    older_card = show_card(session)
+    plan_card(stub_model)
+    del stub_model.answer_by_prompt[EDITOR_PROMPT]
+    events = asyncio.run(send_message(session, "block card 4417"))
+
+    assert stack_client.reply_text(events).startswith(degrade.NONE_NOTICE)
+    assert cards.find_live_card(session.session_id) == older_card
+
+
+def test_yes_sent_before_the_card_is_shown_does_not_confirm_it(
+    session: Session, stub_model: StubModel, guardrail: StubGuardrail
+) -> None:
+    """The client writes "yes" while the reply and the new card are still being checked."""
+    plan_card(stub_model)
+
+    async def say_yes_before_the_card_is_shown() -> list[dict]:
+        card_turn = asyncio.create_task(send_message(session, "block card 4417"))
+        await wait_for_check(guardrail, 'Hello!\n{"card": "card •4417"}')
+        await send_message(session, "yes")
+        return await card_turn
+
+    events = asyncio.run(say_yes_before_the_card_is_shown())
+    assert len(list_shown_card_ids(events)) == 1
+    assert "executed" not in list_audit_outcomes(session)
+
+
+@pytest.mark.usefixtures("stub_model")
+def test_expired_card_takes_no_answer(monkeypatch: pytest.MonkeyPatch, session: Session) -> None:
+    """A typed "yes" is then an answer to something else, and the button finds no card."""
+    monkeypatch.setattr(config, "CARD_TTL_SEC", 0)
+    expired_card = show_card(session)
+
+    async def type_and_press_yes() -> tuple[str, str]:
+        events = await send_message(session, "yes")
+        return stack_client.reply_text(events), await press_button(expired_card, "yes")
+
+    assert asyncio.run(type_and_press_yes()) == ("Hello!", NO_CARD_REPLY)
+
+
+def test_card_canceled_by_its_button_is_recorded(session: Session) -> None:
+    """The journal gets the same entry as after a typed "no"."""
+    card = show_card(session)
+    assert asyncio.run(press_button(card, "no")) == CANCELED_REPLY
+    assert list_audit_outcomes(session) == ["rejected_by_user"]
+
+
+def test_trace_follows_the_card_through_its_turns(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], session: Session, stub_model: StubModel
+) -> None:
+    """The turn that shows a card and the one that answers it are printed together, without other cards' turns."""
+    plan_card(stub_model)
+
+    async def send_messages() -> list[str]:
+        return [stack_client.trace_of(await send_message(session, message))
+                for message in ("block card 4417", "yes", "block card 4417")]
+
+    def list_printed_trace_ids(trace_id: str) -> list[str]:
+        """Return the turns of the printed lines, without repeats."""
+        monkeypatch.setattr("sys.argv", ["show_trace", trace_id])
+        show_trace.main()
+        _header, *lines = capsys.readouterr().out.splitlines()
+        return list(dict.fromkeys(line.split()[1] for line in lines))
+
+    card_trace_id, yes_trace_id, other_trace_id = asyncio.run(send_messages())
+    assert list_audit_outcomes(session) == ["shown", "executed", "shown"]
+    assert list_printed_trace_ids(card_trace_id) == [card_trace_id, yes_trace_id]
+    assert list_printed_trace_ids(yes_trace_id) == [card_trace_id, yes_trace_id]
+    assert list_printed_trace_ids(other_trace_id) == [other_trace_id]

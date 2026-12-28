@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from api.adapters.mcpclient import McpPool
 from api.adapters.pep import Pep
 from api.adapters.tokens import Tokens
-from api.repositories.cards import Card
 from api.turn import permissions
 from core import config, db
 
@@ -25,8 +24,7 @@ class Session:
     pep: Pep
     thread: list = field(default_factory=list)   # the planner's history
     planner: object | None = None                # built on the first turn
-    pending_card: Card | None = None             # the card that waits for an answer
-    # Held for a whole turn: turns of one session share the history and the card.
+    # Held for a whole turn: turns of one session share the history and the open card.
     turn_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 

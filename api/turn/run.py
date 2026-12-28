@@ -20,7 +20,6 @@ from api.turn.guardrail_checks import check_input
 from api.turn.results import (
     REFUSAL_UNSAFE,
     collect_kb_sources,
-    find_new_card,
     send_outage_ticket,
     send_reply,
 )
@@ -32,8 +31,8 @@ logger = get_logger(__name__)
 
 async def run_turn(turn: Turn, message: str, emit: Emit) -> None:
     """Handle one message of the client and emit the events of the turn."""
-    # Read before the wait: a turn that runs now may open a card the client hasn't seen yet.
-    card_on_arrival = cards.find_active(turn.session)
+    # Read before the wait: a turn that runs now may show a card the client hadn't seen when they wrote.
+    card_on_arrival = cards.find_live_card(turn.session.session_id)
     # One turn at a time: a message sent meanwhile waits here for the running turn.
     async with turn.session.turn_lock:
         bind_contextvars(trace_id=turn.trace_id)
@@ -48,7 +47,8 @@ async def answer_message(
 ) -> None:
     """Check the message, then take it for an answer to the waiting card or give it to the agents."""
     # A "yes" answers only the card that was open when it was sent, and only if it still is.
-    card = card_on_arrival if cards.find_active(turn.session) == card_on_arrival else None
+    live_card = cards.find_live_card(turn.session.session_id)
+    card = live_card if live_card == card_on_arrival else None
     # Code reads the answer to a card, not a model: a "yes" changes the client's data.
     card_answer = classify_answer(message, action=card.action) if card else "topic"
     # An unsafe message never reaches a model. An answer to a card doesn't either, so only its
@@ -75,25 +75,19 @@ async def answer_with_agents(turn: Turn, message: str, emit: Emit) -> None:
         turn, message, live_provider_names=degradation["live_provider_names"], emit=emit
     )
 
-    card_before = cards.find_active(turn.session)
     try:
         # Whatever fails here, the client gets a reply and, if the tickets work, a ticket.
         plan = await plan_turn(turn, message, emit)
         if plan.question:
             await emit({"type": "reply", "text": plan.question, "sources": []})
             return
-        runs = await run_steps(turn, plan.steps, card_before=card_before)
+        runs = await run_steps(turn, plan.steps)
         editor_run = await run_agent(
             build_editor(turn.session), editor_task(message, runs), trace_id=turn.trace_id
         )
         sources = collect_kb_sources(runs)
     except Exception as error:
         logger.exception("turn_degraded", error=repr(error))
-        # The turn's card is shown only after the editor: a later "yes" must not
-        # carry out an action the client never saw.
-        if unseen_card := find_new_card(turn.session, card_before=card_before):
-            cards.settle(turn.session, unseen_card, state="denied")
-            logger.info("unseen_card_denied", pending_id=unseen_card.pending_id)
         await send_outage_ticket(turn, message, reason=repr(error)[:160], emit=emit)
         return
     await send_reply(
@@ -145,7 +139,7 @@ async def plan_turn(turn: Turn, message: str, emit: Emit) -> Plan:
     return plan
 
 
-async def run_steps(turn: Turn, steps: list[Step], *, card_before: Card | None) -> list[dict]:
+async def run_steps(turn: Turn, steps: list[Step]) -> list[dict]:
     """Run the steps' agents one after another and return their runs, reports included."""
     # An agent of several steps is built once.
     workers = build_workers(turn, agent_ids=dict.fromkeys(step.agent for step in steps))
@@ -153,6 +147,6 @@ async def run_steps(turn: Turn, steps: list[Step], *, card_before: Card | None) 
     for step in steps:
         run = await run_agent(workers[step.agent], build_step_task(step, runs), trace_id=turn.trace_id)
         runs.append({"agent": step.agent, "task": step.task, **run})
-        if find_new_card(turn.session, card_before=card_before):
+        if turn.new_card:
             break  # a new card ends the plan: the client has to answer it first
     return runs

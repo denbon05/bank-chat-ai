@@ -8,14 +8,18 @@ from agents.tool_context import ToolContext
 
 from api.adapters import guardrail_client
 from api.adapters.guardrail_client import Verdict
+from api.adapters.pep import Decision
 from api.agents.wrap import build_agent_tool
 from api.turn.guardrail_checks import check_input
 from api.turn.state import Turn
 from core import db
-from tests.integration.stubs import FIND_TRANSACTIONS, TOOL_FAILED, StubMcpPool, build_session
-
-PREPARED_CHANGE = {"ok": True, "action": "block_card", "details": {"mask": "4417"},
-                   "view": {"card": "card •4417"}}
+from tests.integration.stubs import (
+    FIND_TRANSACTIONS,
+    TOOL_FAILED,
+    StubMcpPool,
+    StubPep,
+    build_session,
+)
 
 
 def call_tool(tool: FunctionTool, **args: str) -> dict:
@@ -42,9 +46,7 @@ def test_optional_arguments_stay_optional_for_the_model() -> None:
 ])
 def test_journal_tells_a_failed_call_from_an_answer(answer: dict, outcome: str) -> None:
     """The gate counts the failed calls in schema_validity."""
-    session = build_session(mcp_pool=StubMcpPool(answer))
-    session.allowlist.read_ops.append("find_transactions")
-    turn = Turn(session)
+    turn = Turn(build_session(mcp_pool=StubMcpPool(answer)))
     call_tool(build_agent_tool(turn, "find_transactions"))
     rows = db.fetchall("select outcome from tool_calls where trace_id = %s", (turn.trace_id,))
     assert [row["outcome"] for row in rows] == [outcome]
@@ -52,9 +54,7 @@ def test_journal_tells_a_failed_call_from_an_answer(answer: dict, outcome: str) 
 
 def test_long_arguments_reach_the_journal_whole() -> None:
     """A ticket's note may be as long as the client's message, and cut JSON would break the insert."""
-    session = build_session()
-    session.allowlist.read_ops.append("find_transactions")
-    turn = Turn(session)
+    turn = Turn(build_session())
     long_args = {"period": "2026-09 " * 100}
     call_tool(build_agent_tool(turn, "find_transactions"), **long_args)
     rows = db.fetchall("select args from tool_calls where trace_id = %s", (turn.trace_id,))
@@ -69,8 +69,7 @@ def test_later_checked_turn_does_not_open_the_actions_of_an_unchecked_one(
         return Verdict(safe=True, available=text != "sent during the outage")
 
     monkeypatch.setattr(guardrail_client, "check", check_after_an_outage)
-    session = build_session(mcp_pool=StubMcpPool(PREPARED_CHANGE))
-    session.allowlist.write_ops.append("prepare_block_card")
+    session = build_session()
     unchecked_turn, checked_turn = Turn(session), Turn(session)
     asyncio.run(check_input(unchecked_turn, "sent during the outage"))
     asyncio.run(check_input(checked_turn, "sent after it"))
@@ -78,3 +77,16 @@ def test_later_checked_turn_does_not_open_the_actions_of_an_unchecked_one(
     refusal = call_tool(build_agent_tool(unchecked_turn, "prepare_block_card"))
     assert (refusal["card_denied"], refusal["reason"]) == (True, "guard_not_ok")
     assert call_tool(build_agent_tool(checked_turn, "prepare_block_card"))["card_created"]
+
+
+@pytest.mark.parametrize(("reason", "explanation"), [
+    ("guard_not_ok", "the safety check isn't working"),
+    ("pdp_unavailable", "the permission check isn't working"),
+    ("no_write_scope", "they aren't allowed to do this operation"),
+])
+def test_agent_learns_why_the_card_was_refused(reason: str, explanation: str) -> None:
+    """During an outage the client must not hear that they have no right to the change."""
+    pep = StubPep(prepare_decision=Decision(allowed=False, reason=reason))
+    turn = Turn(build_session(pep=pep), guard_ok=True)
+    refusal = call_tool(build_agent_tool(turn, "prepare_block_card"), mask="4417")
+    assert explanation in refusal["next"]

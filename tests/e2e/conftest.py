@@ -1,8 +1,6 @@
 """The running stack, its demo data and a prepared card for the tests of this folder."""
 import asyncio
 from collections.abc import Iterator
-from types import SimpleNamespace
-from typing import Any
 
 import httpx2
 import pytest
@@ -59,13 +57,11 @@ def restore_demo_data() -> None:
 
 @pytest.fixture(name="prepared_card")
 def prepare_card() -> cards.Card:
-    """Open a chat session for Anna and give it a card to block 4417, as an agent does."""
+    """Open a chat session for Anna with an open card to block 4417, as a turn that showed it leaves it."""
     session_id = open_chat_session(ANNA.login).json()["session_id"]
-    # The real session lives in the api's memory; a card needs only these fields of it.
-    session: Any = SimpleNamespace(session_id=session_id, user=ANNA, pending_card=None)
-    card = cards.create(session, action="block_card",
-                        details={"card_id": "crd_anna_debit", "mask": "4417"},
-                        view={"card": "card •4417"})
+    card = cards.build_new_card(session_id=session_id, sub=ANNA.sub, action="block_card",
+                                details={"card_id": "crd_anna_debit", "mask": "4417"},
+                                view={"card": "card •4417"})
 
     async def ask_pdp_to_prepare() -> Decision:
         """Record the card in the PDP's session, where the api finds it on the "yes"."""
@@ -73,4 +69,5 @@ def prepare_card() -> cards.Card:
         return await Pep(session_id, claims).prepare(card, guard_ok=True)
 
     assert asyncio.run(ask_pdp_to_prepare()) == Decision(allowed=True)
+    cards.save_shown_card(card)
     return card

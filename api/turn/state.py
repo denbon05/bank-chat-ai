@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
+from api.repositories.cards import Card
 from api.sessions import Session
 
 # Sends one event of a turn to the client's page.
@@ -24,3 +25,5 @@ class Turn:
     trace_id: str = field(default_factory=make_trace_id)
     # Whether the guardrail found the client's text safe. Until it has, the policy allows no action.
     guard_ok: bool = False
+    # The card an agent has made in this turn. Nothing can answer it until send_reply shows and saves it.
+    new_card: Card | None = None
