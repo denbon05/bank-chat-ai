@@ -81,24 +81,27 @@ def test_failed_action_and_ticket_are_not_reported_as_done() -> None:
     (TimeoutError("no answer in 5 s"), "no answer in 5 s"),
 ])
 def test_failed_card_waits_for_another_yes(answer: dict | Exception, reason: str) -> None:
-    """Nobody knows whether the first "yes" changed anything; the second learns from the bank that it did."""
+    """No ticket can be opened either; the second "yes" learns from the bank that the first made the change."""
     mcp_pool = StubMcpPool(answer)
     session = build_session(mcp_pool=mcp_pool)
     card = show_card(session)
 
     first_reply = asyncio.run(confirm_and_execute(Turn(session), card))
+    operator_reply = asyncio.run(escalate_card(Turn(session), card))
     assert first_reply == ACTION_FAILED_REPLY
+    assert "couldn't open a support ticket" in operator_reply
     assert cards.find_live_card(session.session_id) == card
 
     mcp_pool.answer = {**CARD_BLOCKED, "outcome": "duplicate"}
     second_reply = asyncio.run(confirm_and_execute(Turn(session), card))
     assert second_reply.startswith("Done")
     assert read_card_state(card.pending_id) == "confirmed"
-    error_row, executed_row = db.fetchall(
+    error_row, escalation_row, executed_row = db.fetchall(
         "select outcome, idempotency_key, detail from audit_log where session_id = %s order by id",
         (session.session_id,))
     assert (error_row["outcome"], error_row["idempotency_key"]) == ("error", card.idempotency_key)
     assert reason in error_row["detail"]
+    assert escalation_row["outcome"] == "error"
     assert executed_row["outcome"] == "executed"
 
 
@@ -137,7 +140,8 @@ def test_answer_to_a_card_is_checked_by_its_meaning(
         pass
 
     monkeypatch.setattr(guardrail_client, "check", refuse_all_but_answers)
-    session = build_session()
+    # One answer for both the block and the ticket.
+    session = build_session(mcp_pool=StubMcpPool({**CARD_BLOCKED, "ticket_id": "t_1"}))
     card = show_card(session)
     asyncio.run(run_turn(Turn(session), message, ignore_event))
     assert checked_texts == [checked_text]

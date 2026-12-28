@@ -53,7 +53,6 @@ async def apply_card_answer(turn: Turn, card: Card, *, answer: str, emit: Emit) 
         await emit({"type": "plan", "agents": [f"carrying out what you confirmed: {card.action}"], "dropped": []})
         return await confirm_and_execute(turn, card)
     if answer == "operator":
-        cards.settle_card(card, state="rejected")
         return await escalate_card(turn, card)
     return cancel_card(turn, card)
 
@@ -165,18 +164,23 @@ def describe_done(card: Card) -> str:
 
 
 async def escalate_card(turn: Turn, card: Card) -> str:
-    """Create a ticket about the card for the operators, and return the reply to the client."""
+    """Hand the card over to the operators with a ticket, and return the reply; without a ticket it stays open."""
     reason = "user_asked_operator"
-    ticket = await turn.session.pool.call(
-        "actions",
-        "create_ticket",
-        {"sub": turn.session.user.sub, "subject": f"escalation: {card.action}",
-         "note": f"reason: {reason}; card: {json.dumps(card.view, ensure_ascii=False)}"},
-    )
+    try:
+        ticket = await turn.session.pool.call(
+            "actions",
+            "create_ticket",
+            {"sub": turn.session.user.sub, "subject": f"escalation: {card.action}",
+             "note": f"reason: {reason}; card: {json.dumps(card.view, ensure_ascii=False)}"},
+        )
+    except Exception as error:  # noqa: BLE001 — the reply and the journal say that there is no ticket
+        logger.warning("ticket_failed", error=repr(error))
+        ticket = {"detail": repr(error)}
     ticket_id = ticket.get("ticket_id")
     record_entry(turn, "escalation", outcome="escalated" if ticket_id else "error",
                  args={"action": card.action, "reason": reason}, idempotency_key=card.idempotency_key,
                  detail=ticket_id or ticket.get("detail", ""))
     if not ticket_id:
         return "I couldn't open a support ticket. Please visit a branch."
+    cards.settle_card(card, state="rejected")
     return f"I'm handing you over to an operator, ticket {ticket_id}. They can see what you asked for."
