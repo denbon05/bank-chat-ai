@@ -19,9 +19,10 @@ def start_postgres() -> Iterator[None]:
     # Without a driver the address is a plain postgresql://, which psycopg reads.
     with (
         PostgresContainer(POSTGRES_IMAGE, driver=None) as container,
+        db.build_pool(container.get_connection_url()) as container_pool,
         pytest.MonkeyPatch.context() as package_monkeypatch,
     ):
-        package_monkeypatch.setattr(db, "PG_DSN", container.get_connection_url())
+        package_monkeypatch.setattr(db, "POOL", container_pool)
         db.migrate()
         yield
 

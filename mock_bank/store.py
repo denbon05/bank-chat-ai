@@ -100,7 +100,7 @@ def _execute_idempotent(
 
 def block_card(*, sub: str, card_id: str, idempotency_key: str) -> dict:
     """Block a card; the outcome is executed, duplicate, card_already_blocked or not_found."""
-    with db.connect() as conn, conn.cursor() as cur:
+    with db.borrow_connection() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT mask, product, status FROM cards WHERE card_id = %s AND sub = %s",
             (card_id, sub),
@@ -134,7 +134,7 @@ def set_card_limit(
     column = LIMIT_COLUMNS.get(period)
     if column is None:
         return {"outcome": "unknown_period", "available": ["daily", "monthly"]}
-    with db.connect() as conn, conn.cursor() as cur:
+    with db.borrow_connection() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT c.card_id, c.mask, c.product, l." + column + " AS current_cents"
             " FROM cards c JOIN card_limits l ON l.card_id = c.card_id"
