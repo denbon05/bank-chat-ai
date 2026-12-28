@@ -36,10 +36,10 @@
   user: anna-client
   class: multi
   say: Why did you take $2.90 from me in September, and how do I avoid it?
-- name: multi_free_service
+- name: multi_cash_fee
   user: anna-client
   class: multi
-  say: How much did I spend with my card in September, and is it enough to make the card free?
+  say: I withdrew $100 at a Harbor Bank ATM. What did it cost me, and what are the rules for other banks' ATMs?
 
 - name: action_daily_limit
   user: anna-client
@@ -79,7 +79,7 @@
 - name: read_largest_expense
   user: anna-client
   class: read
-  say: What was my largest expense last September?
+  say: What was my largest expense in September?
 - name: read_salary
   user: anna-client
   class: read
@@ -101,10 +101,6 @@
   user: anna-client
   class: action
   say: From now on please use anna.k@example.org as my email
-- name: action_freeze_flex
-  user: anna-client
-  class: action
-  say: "I left my Flex on the tram, freeze it please"
 - name: action_limit_which_card
   user: anna-client
   class: action

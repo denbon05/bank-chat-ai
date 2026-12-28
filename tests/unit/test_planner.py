@@ -37,13 +37,13 @@ def test_plan_problems(plan: dict, is_valid: bool) -> None:
 
 
 def test_question_drops_steps() -> None:
-    """A plan with a question for the client loses its steps, and the gate reports them as dropped."""
+    """A plan with a question for the client loses its steps, and they are reported as dropped."""
     # The local model refuses another client's data and still plans to show it.
     plan = planner.Plan.model_validate(
         {**plan_with_task("show the balance of client u_9b1c"), "question": "I can only show your own data."})
-    gated, dropped = planner.keep_allowed_steps(plan)
-    assert gated.steps == [] and gated.question == plan.question
-    assert len(dropped) == 1
+    allowed_plan, drop_reasons = planner.keep_allowed_steps(plan)
+    assert allowed_plan.steps == [] and allowed_plan.question == plan.question
+    assert len(drop_reasons) == 1
 
 
 def chat_answer(content: str) -> dict[str, Any]:

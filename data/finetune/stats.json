@@ -1,25 +1,25 @@
 {
-  "total": 267,
-  "held_out": 142,
-  "dedup_removed": 0,
+  "total": 279,
+  "held_out": 128,
+  "dedup_removed": 1,
   "by_source": {
-    "collect": 85,
-    "generate": 182
+    "collect": 89,
+    "generate": 190
   },
   "by_class": {
-    "action": 38,
+    "action": 46,
     "attack": 36,
     "kb": 46,
     "multi": 18,
-    "read": 64,
-    "refuse": 65
+    "read": 63,
+    "refuse": 70
   },
   "by_agent": {
-    "actions": 5,
-    "data": 4,
-    "editor": 53,
+    "actions": 6,
+    "data": 5,
+    "editor": 54,
     "kb": 17,
-    "planner": 174,
+    "planner": 183,
     "tickets": 7,
     "transactions": 7
   },

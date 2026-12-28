@@ -48,7 +48,7 @@ def allowlist_from_claims(claims: dict) -> Allowlist:
         allow.read_tools += list(OPERATOR_TOOLS)
     if role == "client":
         allow.write_tools = [
-            op for op, scope in WRITE_SCOPE.items() if scope in scopes
+            tool for tool, scope in WRITE_SCOPE.items() if scope in scopes
         ]
     # Anyone may call an operator.
     allow.read_tools += list(ESCALATION_TOOLS)

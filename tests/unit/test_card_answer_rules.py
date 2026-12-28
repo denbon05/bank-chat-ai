@@ -45,7 +45,7 @@ from api.turn.card_answer_rules import classify_answer
     ("yes, but how much does it cost?", "not_an_answer"),
 ])
 def test_only_a_plain_answer_counts(message: str, answer: str) -> None:
-    """A yes is nothing but a yes; what isn't clearly an answer is a topic for the agents."""
+    """A yes is nothing but a yes; what isn't clearly an answer is a message for the agents."""
     assert classify_answer(message, action="block_card") == answer
 
 
