@@ -23,6 +23,11 @@ logger = get_logger(__name__)
 # A question to the bank is much shorter, and every character costs tokens.
 MAX_MESSAGE_LENGTH = 2000
 
+# The event loop keeps no strong reference to a task, and a turn may outlive its request.
+RUNNING_TURNS: set[asyncio.Task[None]] = set()
+# How long a stopping api waits for them: a hung model must not hold it forever.
+SHUTDOWN_WAIT_SEC = 30
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,6 +36,9 @@ async def lifespan(app: FastAPI):
     # so the model, for every request.
     config.MODEL_NAME = providers[0].model
     yield
+    # The server waits only for open pages, and a turn without one may still have an action to record.
+    if RUNNING_TURNS:
+        await asyncio.wait(RUNNING_TURNS, timeout=SHUTDOWN_WAIT_SEC)
 
 
 app = FastAPI(title="bank-chat-ai", lifespan=lifespan)
@@ -113,17 +121,18 @@ async def chat(request: Request) -> StreamingResponse:
             forget_turn_provider(turn.trace_id)
             await queue.put(None)
 
-    task = asyncio.create_task(run())
+    # A closed page ends the stream, not the turn: cancelled after the action server's answer and
+    # before the journal, an action would be done and unrecorded.
+    running_turn = asyncio.create_task(run())
+    RUNNING_TURNS.add(running_turn)
+    running_turn.add_done_callback(RUNNING_TURNS.discard)
 
     async def stream():
-        try:
-            while True:
-                event = await queue.get()
-                if event is None:
-                    break
-                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-            yield "data: {\"type\": \"done\"}\n\n"
-        finally:
-            task.cancel()
+        while True:
+            event = await queue.get()
+            if event is None:
+                break
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        yield "data: {\"type\": \"done\"}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream")

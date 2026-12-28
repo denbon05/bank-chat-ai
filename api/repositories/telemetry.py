@@ -31,5 +31,5 @@ def record_tool_call(*, trace_id: str, tool: str, args: dict, outcome: str, late
     db.execute(
         "insert into tool_calls(trace_id, tool, args, outcome, latency_ms)"
         " values (%s, %s, %s, %s, %s)",
-        (trace_id, tool, json.dumps(args, ensure_ascii=False)[:400], outcome, latency_ms),
+        (trace_id, tool, json.dumps(args, ensure_ascii=False), outcome, latency_ms),
     )

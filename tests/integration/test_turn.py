@@ -19,7 +19,7 @@ from api.sessions import Session
 from api.turn.card_answers import NO_CARD_REPLY
 from core import config, db
 from evals import stack_client
-from tests.integration.stubs import StubModel, build_session, build_stub_provider
+from tests.integration.stubs import CARD_BLOCKED, StubModel, build_session, build_stub_provider
 
 PLANNER_PROMPT = build_planner_prompt(can_change_data=False)
 PLAN_WITHOUT_STEPS = json.dumps({"steps": [], "question": None})
@@ -162,23 +162,47 @@ def test_button_waits_for_the_running_turn(session: Session, checked_texts: list
     assert [audit_row["outcome"] for audit_row in audit_rows] == ["rejected_by_user"]
 
 
-@pytest.mark.usefixtures("stub_model")
-def test_closed_page_frees_the_session(monkeypatch: pytest.MonkeyPatch, session: Session) -> None:
-    """The next message is answered although the turn before it hung."""
-    async def hang_on_the_first(text: str, mode: str) -> Verdict:
-        if text == "first":
-            await asyncio.Event().wait()
-        return Verdict(safe=True)
+@pytest.mark.usefixtures("stub_model", "checked_texts")
+def test_closed_page_does_not_stop_the_action(monkeypatch: pytest.MonkeyPatch, session: Session) -> None:
+    """The confirmed action is carried out and recorded, and then the next message is answered."""
+    cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    is_page_closed = asyncio.Event()
 
-    monkeypatch.setattr(guardrail_client, "check", hang_on_the_first)
+    async def answer_after_the_page_closed(resource_key: str, tool_name: str, args: dict) -> dict:
+        await is_page_closed.wait()
+        return CARD_BLOCKED
+
+    monkeypatch.setattr(session.pool, "call", answer_after_the_page_closed)
 
     async def close_page_and_ask_again() -> list[dict]:
         # The client gives up on the answer, and the api sees the connection close.
         with pytest.raises(TimeoutError):
-            await asyncio.wait_for(send_message(session, "first"), timeout=SLOW_CHECK_SEC)
+            await asyncio.wait_for(send_message(session, "yes"), timeout=SLOW_CHECK_SEC)
+        is_page_closed.set()
         return await asyncio.wait_for(send_message(session, "second"), timeout=5)
 
     assert stack_client.reply_text(asyncio.run(close_page_and_ask_again())) == "Hello!"
+    audit_rows = db.fetchall("select outcome from audit_log where session_id = %s", (session.session_id,))
+    assert [audit_row["outcome"] for audit_row in audit_rows] == ["executed"]
+
+
+@pytest.mark.usefixtures("stub_model")
+def test_stopping_api_waits_for_a_turn_without_a_page(
+    monkeypatch: pytest.MonkeyPatch, session: Session, checked_texts: list[str]
+) -> None:
+    """The turn is finished when the api stops, although nobody reads its answer."""
+    monkeypatch.setattr(main, "setup_model_providers", lambda: PROVIDERS)
+    monkeypatch.setattr(config, "MODEL_NAME", "")
+
+    async def close_page_and_stop_api() -> None:
+        async with main.lifespan(main.app):
+            page = asyncio.create_task(send_message(session, "first"))
+            await wait_for_check(checked_texts, "first")
+            page.cancel()
+
+    asyncio.run(close_page_and_stop_api())
+    # The answer is checked last.
+    assert checked_texts == ["first", "Hello!"]
 
 
 def test_button_press_has_its_own_trace_id(
