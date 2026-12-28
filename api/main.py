@@ -23,6 +23,9 @@ logger = get_logger(__name__)
 # A question to the bank is much shorter, and every character costs tokens.
 MAX_MESSAGE_LENGTH = 2000
 
+# The event loop keeps no strong reference to a task, and a turn may outlive its request.
+RUNNING_TURNS: set[asyncio.Task[None]] = set()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -113,17 +116,18 @@ async def chat(request: Request) -> StreamingResponse:
             forget_turn_provider(turn.trace_id)
             await queue.put(None)
 
-    task = asyncio.create_task(run())
+    # A closed page ends the stream, not the turn: cancelled after the action server's answer and
+    # before the journal, an action would be done and unrecorded.
+    running_turn = asyncio.create_task(run())
+    RUNNING_TURNS.add(running_turn)
+    running_turn.add_done_callback(RUNNING_TURNS.discard)
 
     async def stream():
-        try:
-            while True:
-                event = await queue.get()
-                if event is None:
-                    break
-                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-            yield "data: {\"type\": \"done\"}\n\n"
-        finally:
-            task.cancel()
+        while True:
+            event = await queue.get()
+            if event is None:
+                break
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        yield "data: {\"type\": \"done\"}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream")

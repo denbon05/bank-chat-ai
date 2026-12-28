@@ -18,11 +18,12 @@ PREPARED_CHANGE = {"ok": True, "action": "block_card", "details": {"mask": "4417
                    "view": {"card": "card •4417"}}
 
 
-def call_tool(tool: FunctionTool) -> dict:
+def call_tool(tool: FunctionTool, **args: str) -> dict:
     """Call the tool as a model does and return what the model gets."""
     async def invoke() -> str:
-        context = ToolContext(None, tool_name=tool.name, tool_call_id="call_1", tool_arguments="{}")
-        return await tool.on_invoke_tool(context, "{}")
+        tool_arguments = json.dumps(args)
+        context = ToolContext(None, tool_name=tool.name, tool_call_id="call_1", tool_arguments=tool_arguments)
+        return await tool.on_invoke_tool(context, tool_arguments)
 
     return json.loads(asyncio.run(invoke()))
 
@@ -47,6 +48,17 @@ def test_journal_tells_a_failed_call_from_an_answer(answer: dict, outcome: str) 
     call_tool(build_agent_tool(turn, "find_transactions"))
     rows = db.fetchall("select outcome from tool_calls where trace_id = %s", (turn.trace_id,))
     assert [row["outcome"] for row in rows] == [outcome]
+
+
+def test_long_arguments_reach_the_journal_whole() -> None:
+    """A ticket's note may be as long as the client's message, and cut JSON would break the insert."""
+    session = build_session()
+    session.allowlist.read_ops.append("find_transactions")
+    turn = Turn(session)
+    long_args = {"period": "2026-09 " * 100}
+    call_tool(build_agent_tool(turn, "find_transactions"), **long_args)
+    rows = db.fetchall("select args from tool_calls where trace_id = %s", (turn.trace_id,))
+    assert [row["args"] for row in rows] == [long_args]
 
 
 def test_later_checked_turn_does_not_open_the_actions_of_an_unchecked_one(
