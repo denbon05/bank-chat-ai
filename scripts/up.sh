@@ -6,7 +6,7 @@
 set -eu
 
 session=bank
-services="llm embeddings stand api actions pdp guardrail"
+services="llm embeddings mock-bank api actions pdp guardrail"
 
 if ! tmux has-session -t "$session" 2>/dev/null; then
     # A tmux server that is already running doesn't see this shell's

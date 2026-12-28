@@ -1,5 +1,5 @@
 """The sums that the bank's transaction search gives to a model."""
-from services.transactions import build_search_result
+from mock_bank.transactions import build_search_result
 
 
 def test_search_result_sums_every_match() -> None:

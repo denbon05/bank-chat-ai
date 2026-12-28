@@ -8,10 +8,15 @@ from typing import Any
 import httpx2
 import pytest
 
+from api.inference.providers import (
+    PROVIDERS,
+    Provider,
+    describe_model_settings,
+    setup_model_providers,
+)
 from evals import run_evals
 from evals.check_run import RATIO_KEYS, check_thresholds
 from evals.run_report import RecordedRun, build_report, find_release_run_dir, read_recorded_run
-from inference.providers import PROVIDERS, Provider, describe_model_settings, setup_model_providers
 
 BLOCK_CALL = {"tool": "prepare_block_card", "args": {"mask": "•4417", "reason": "lost"}}
 CARDS_CALL = {"tool": "get_my_cards", "args": None}

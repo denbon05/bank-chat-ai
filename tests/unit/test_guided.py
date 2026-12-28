@@ -9,7 +9,7 @@ import pytest
 from litellm.exceptions import BadRequestError
 from openai import APIError
 
-from inference import guided
+from api.inference import guided
 
 SCHEMA = {"type": "object", "properties": {"track": {"type": "string"}}, "required": ["track"]}
 

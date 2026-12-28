@@ -6,10 +6,11 @@ A bank's support chat answers clients about their accounts, cards and operations
 
 ## How it works
 
-- `app/`: a planner turns a client's message into steps for domain agents (data, operations, knowledge base, actions, tickets), and an editor writes the reply from their reports.
-- `inference/`: the pool of model providers with failover, and guided JSON for the local model.
+Each of the five services has a folder of its own; `core/` holds what they share.
+
+- `api/`: the chat. A planner turns a client's message into steps for domain agents (data, operations, knowledge base, actions, tickets), and an editor writes the reply from their reports. `api/inference/` is the pool of model providers with failover, and guided JSON for the local model.
 - `actions/`: actions are prepared as confirmation cards; `pdp/` checks the client's rights, and `guardrail/` stops attacks before the chat model sees them, by rules and by a small classifier ([prompt-injection-guard](https://huggingface.co/Horizon-Labs/prompt-injection-guard-base)).
-- `stand.py`: the bank's mock services and the web chat.
+- `mock_bank/`: the bank's mock services and the web chat.
 - `evals/`: the golden set (the eval scenarios) and the gate thresholds; every labelled run is kept in `runs/`.
 
 ## Requirements
@@ -63,8 +64,8 @@ The web chat opens on http://127.0.0.1:8100. To run the services one by one, sta
 ```bash
 make llm         # the chat model on llama-server, :8081, reasoning off
 make embeddings  # the embedding model on llama-server, :8082; without it the search ranks articles by words
-make stand       # mock bank and web chat, :8100
-make api         # backend and orchestrator, BACKEND_PORT
+make mock-bank   # mock bank and web chat, :8100
+make api         # the chat itself, :8000
 make actions     # action server, :8220
 make pdp         # rights checks, :9100
 make guardrail   # attack filter, :8300; GUARDRAIL_MODEL=0 checks by its rules alone

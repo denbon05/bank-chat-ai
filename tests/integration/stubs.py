@@ -3,14 +3,14 @@ import httpx2
 from mcp.types import Tool
 from openai import AsyncOpenAI
 
-from app.cards import Card
-from app.pep import Decision, Pep
-from app.permissions import Allowlist
-from app.sessions import Session
+from api.adapters.mcpclient import McpPool
+from api.adapters.pep import Decision, Pep
+from api.adapters.tokens import Tokens
+from api.inference.providers import Provider
+from api.sessions import Session
+from api.turn.cards import Card
+from api.turn.permissions import Allowlist
 from core import config
-from core.mcpclient import McpPool
-from core.tokens import Tokens
-from inference.providers import Provider
 
 ANNA = config.USERS["anna-client"]
 ALLOWED = Decision(allowed=True)

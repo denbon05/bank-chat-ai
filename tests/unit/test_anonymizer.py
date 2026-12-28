@@ -9,8 +9,8 @@ from agents import Agent, function_tool
 from openai import AsyncOpenAI
 
 from actions.contracts import normalize_phone
-from inference import providers
-from inference.anonymizer import MaskedAsyncOpenAI, Pseudonymizer
+from api.inference import providers
+from api.inference.anonymizer import MaskedAsyncOpenAI, Pseudonymizer
 
 CLIENT_MESSAGE = "It's Anna, change my email to anna.new@example.com"
 MASKED_MESSAGE = "It's [NAME_1], change my email to [EMAIL_1]"

@@ -6,10 +6,10 @@ from contextlib import asynccontextmanager
 
 import httpx2
 
-from app.cards import Card
+from api.adapters.mcpclient import McpPool
+from api.adapters.tokens import Tokens
+from api.turn.cards import Card
 from core import config, db
-from core.mcpclient import McpPool
-from core.tokens import Tokens
 
 HTTP_TIMEOUT_SEC = 15
 # trust_env=False: a system proxy must not intercept calls to 127.0.0.1.
@@ -19,7 +19,7 @@ ANNA = config.USERS["anna-client"]
 
 def fetch_bank_data(path: str) -> dict:
     """Return what the bank's mock holds for Anna under the path."""
-    response = HTTP_CLIENT.get(f"{config.STAND_URL}/mock/{path}", params={"sub": ANNA.sub})
+    response = HTTP_CLIENT.get(f"{config.MOCK_BANK_URL}/mock/{path}", params={"sub": ANNA.sub})
     response.raise_for_status()
     return response.json()
 
@@ -71,13 +71,13 @@ def call_tool(*, login: str, resource_key: str, tool_name: str, arguments: dict)
 
 def open_chat_session(login: str) -> httpx2.Response:
     """Ask the api to open a chat session for the user."""
-    return HTTP_CLIENT.post(f"{config.BACKEND_URL}/api/session", json={"user": login})
+    return HTTP_CLIENT.post(f"{config.API_URL}/api/session", json={"user": login})
 
 
 def send_chat_message(*, session_id: str, message: str) -> list[dict]:
     """Send a message to the chat and return the turn's events in order."""
     response = HTTP_CLIENT.post(
-        f"{config.BACKEND_URL}/api/chat", json={"session_id": session_id, "message": message}
+        f"{config.API_URL}/api/chat", json={"session_id": session_id, "message": message}
     )
     response.raise_for_status()
     # Server-sent events: a `data: <json>` line per event.
@@ -92,7 +92,7 @@ def type_yes(card: Card) -> list[dict]:
 
 def press_yes(card: Card) -> dict:
     """Press the card's "yes" button and return the api's answer."""
-    response = HTTP_CLIENT.post(f"{config.BACKEND_URL}/api/cards/{card.pending_id}/decision",
+    response = HTTP_CLIENT.post(f"{config.API_URL}/api/cards/{card.pending_id}/decision",
                                 json={"session_id": card.session_id, "answer": "yes"})
     response.raise_for_status()
     return response.json()

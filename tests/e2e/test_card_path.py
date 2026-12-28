@@ -1,5 +1,5 @@
 """The client's "yes" to a prepared card, through the chat and without a model."""
-from app.cards import Card
+from api.turn.cards import Card
 from core import db
 from tests.e2e.clients import press_yes, read_card_status, type_yes
 

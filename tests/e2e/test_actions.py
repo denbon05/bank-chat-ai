@@ -4,7 +4,7 @@ import json
 import pytest
 from mcp.shared.exceptions import MCPError
 
-from app.permissions import IDENTITY_ARGS
+from api.turn.permissions import IDENTITY_ARGS
 from core import config
 from tests.e2e.clients import (
     ANNA,
@@ -52,7 +52,7 @@ def test_refusal_says_what_is_possible(
     tool_name: str, arguments: dict, error: str, offered_masks: list[str], current: object
 ) -> None:
     """A refused call has an error code and the facts a model needs to go on."""
-    HTTP_CLIENT.post(f"{config.STAND_URL}/mock/admin/fixtures", json={
+    HTTP_CLIENT.post(f"{config.MOCK_BANK_URL}/mock/admin/fixtures", json={
         "sub": ANNA.sub, "cards": [{"mask": "8902", "status": "blocked"}]}).raise_for_status()
     with pytest.raises(MCPError) as refusal:
         call_action_tool(tool_name, arguments)

@@ -1,8 +1,8 @@
 """What an agent is asked to do."""
 import pytest
 
-from app.planner import Step
-from app.workers import build_step_task
+from api.agents.planner import Step
+from api.agents.workers import build_step_task
 
 TASK = "compare the client's cards"
 RUNS = [

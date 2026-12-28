@@ -26,7 +26,7 @@ def test_mocks_serve_the_demo_data() -> None:
     ticket_ids = {ticket["id"] for ticket in fetch_bank_data("tickets")["tickets"]}
     assert ticket_ids == {"t_1001", "t_1002"}
     # The operator's page asks for the whole queue, without a client.
-    queue = HTTP_CLIENT.get(f"{config.STAND_URL}/mock/tickets").json()["tickets"]
+    queue = HTTP_CLIENT.get(f"{config.MOCK_BANK_URL}/mock/tickets").json()["tickets"]
     assert {ticket["id"] for ticket in queue} == ticket_ids
 
 

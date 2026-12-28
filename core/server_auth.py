@@ -66,7 +66,7 @@ class JwtVerifier(TokenVerifier):
             return None
         return AccessToken(
             token=token,
-            client_id="demo-backend",
+            client_id="api",
             scopes=claims.get("scope", "").split(),
             expires_at=claims.get("exp"),
             resource=claims.get("aud"),

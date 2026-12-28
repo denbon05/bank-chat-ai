@@ -1,7 +1,7 @@
 """What a client's message says about a live confirmation card."""
 import pytest
 
-from app.cards import classify_answer
+from api.turn.cards import classify_answer
 
 
 @pytest.mark.parametrize(("message", "answer"), [

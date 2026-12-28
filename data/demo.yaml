@@ -1,4 +1,4 @@
-# The mock bank's demo data: `make seed` loads it into Postgres (core/seed.py).
+# The mock bank's demo data: `make seed` loads it into Postgres (mock_bank/seed.py).
 
 clients:
   - login: anna-client

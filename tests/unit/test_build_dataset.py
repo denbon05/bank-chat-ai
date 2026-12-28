@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from app.planner import PLANNER_PROMPT, READ_ONLY_CLIENT_NOTE
-from app.workers import ACTIONS_NO_WRITE_PROMPT, ACTIONS_PROMPT, PROMPTS
+from api.agents.planner import PLANNER_PROMPT, READ_ONLY_CLIENT_NOTE
+from api.agents.workers import ACTIONS_NO_WRITE_PROMPT, ACTIONS_PROMPT, PROMPTS
 from evals.run_evals import load_scenarios
 from scripts import build_dataset
 

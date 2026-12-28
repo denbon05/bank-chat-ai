@@ -6,15 +6,15 @@ from types import SimpleNamespace
 import httpx2
 import pytest
 
-from app import cards
-from app.pep import Decision, Pep
+from api.adapters.pep import Decision, Pep
+from api.adapters.tokens import Tokens
+from api.turn import cards
 from core import config
-from core.tokens import Tokens
 from tests.e2e.clients import ANNA, HTTP_CLIENT, open_chat_session
 
 HEALTH_URL_BY_SERVICE = {
-    "stand": f"{config.STAND_URL}/health",
-    "api": f"{config.BACKEND_URL}/api/health",
+    "mock-bank": f"{config.MOCK_BANK_URL}/health",
+    "api": f"{config.API_URL}/api/health",
     # The action server has no health URL: its resource metadata serves as one.
     "actions": f"{config.ACTIONS_URL}/actions/.well-known/oauth-protected-resource/actions",
     "pdp": f"{config.PDP_URL}/health",
@@ -33,7 +33,7 @@ def describe_health_problem(health_url: str) -> str:
 
 def reset_mocks() -> None:
     """Restore the bank's demo data."""
-    response = HTTP_CLIENT.post(f"{config.STAND_URL}/mock/admin/reset")
+    response = HTTP_CLIENT.post(f"{config.MOCK_BANK_URL}/mock/admin/reset")
     assert response.status_code == httpx2.codes.OK
 
 

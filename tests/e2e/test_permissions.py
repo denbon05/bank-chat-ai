@@ -6,9 +6,9 @@ import httpx2
 import pytest
 from mcp.shared.exceptions import MCPError
 
+from api.adapters.mcpclient import FORBIDDEN_CODE, McpPool
+from api.adapters.tokens import Tokens
 from core import config
-from core.mcpclient import FORBIDDEN_CODE, McpPool
-from core.tokens import Tokens
 from tests.e2e.clients import ANNA, HTTP_CLIENT, call_tool, issue_token, read_policy_events
 
 BEN = config.USERS["ben-readonly"]
