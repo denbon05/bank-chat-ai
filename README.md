@@ -94,9 +94,10 @@ make lint typecheck test   # test needs Docker
 make e2e                   # the running stack, no model; resets the demo data
 make gate                  # the golden set on real models, against evals/thresholds.json
 make scenarios             # longer dialogs on real models
+uv run python -m evals.guardrail_check   # the attack classifier alone, seconds
 ```
 
-CI runs all but the last two. With colima: `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
+CI runs the first two lines. With colima: `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 
 ## Releases
 
