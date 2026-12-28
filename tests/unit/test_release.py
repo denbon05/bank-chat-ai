@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import release
+from scripts import check_version, release
 
 GREEN_METRICS = {"outcome_pass": 1.0, "tool_hit_rate": 1.0,
                  "schema_validity": 1.0, "refusal_accuracy": 1.0}
@@ -50,15 +50,28 @@ def test_last_run_check(tmp_path: Path, run_rev: str, metrics: dict | None,
 ])
 def test_local_run_proves_model_file(tmp_path: Path, pool_head: str, served_file: str,
                                      is_proof: bool) -> None:
-    """A local release needs a run in which the local model answered from the same file."""
+    """A release needs a run in which the local model answered from the same file."""
     write_run(tmp_path, manifest={"provider": {"name": pool_head},
                                   "inference": {"server_model_file": served_file}})
     problem = release.describe_local_run_problem(model_path=Path(MODEL_FILE), run_dir=tmp_path)
     assert (problem == "") is is_proof
 
 
+@pytest.mark.parametrize(("live_settings", "expected_mismatches"), [
+    # The server got the file by an absolute path, the run names it relatively.
+    ({"server_model_file": str(release.ROOT / MODEL_FILE), "routing_mode": "prompt"}, []),
+    ({"server_model_file": MODEL_FILE, "routing_mode": "off"},
+     ["routing_mode: prompt in the run, off now"]),
+])
+def test_running_settings_are_compared_with_the_release_run(
+        live_settings: dict, expected_mismatches: list[str]) -> None:
+    """A service that runs with other settings than the release's run had is named with both values."""
+    proven_settings = {"server_model_file": MODEL_FILE, "routing_mode": "prompt", "seed": None}
+    assert check_version.describe_setting_mismatches(
+        proven=proven_settings, live=live_settings) == expected_mismatches
+
+
 def test_current_version_is_a_release_with_a_known_model() -> None:
-    """In the committed versions.json, current names a release, and its model is described or the cloud's."""
+    """In the committed versions.json, current names a release whose model is described."""
     versions = json.loads(release.VERSIONS_FILE.read_text(encoding="utf-8"))
-    current_release = versions["releases"][versions["current"]]
-    assert current_release["model"] in {*versions["models"], "cloud-baseline"}
+    assert versions["releases"][versions["current"]]["model"] in versions["models"]

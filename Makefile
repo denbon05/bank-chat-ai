@@ -30,9 +30,7 @@ help:
 	@echo "make smoke-evals - three scenarios of the golden set, without recording a run"
 	@echo "make scenarios  - play the dialogs of data/dialogs on the running stack"
 	@echo "make dataset    - collect, generate and build the fine-tuning dataset on the running stack"
-	@echo "make release    - release a version: python -m scripts.release v0.X --notes TEXT"
-	@echo "make verify     - check that the current version is the one that answers"
-	@echo "make rollback   - go back to a version: python -m scripts.rollback v0.X"
+	@echo "make verify     - check that the released version is the one that answers"
 	@echo "make metrics    - report on the recent model calls (llm_calls)"
 	@echo "make trace      - a turn and the others about its card, in time order; T=trace_id, the newest without it"
 	@echo "make tco        - what a dialog costs in the cloud and locally, and the break-even point"
@@ -71,9 +69,8 @@ up: infra
 down:
 	./scripts/down.sh
 
-# A candidate model before its release, with the flags of scripts/launch_local.py,
-# which serves released versions. Variables exported in the shell win over .env,
-# as for the services: LLM_LOCAL_MODEL_PATH=... make llm serves another file.
+# Variables exported in the shell win over .env, as for the services:
+# LLM_LOCAL_MODEL_PATH=... make llm serves another file.
 llm:
 	exported=$$(export -p); . ./.env; eval "$$exported"; exec llama-server -m "$$LLM_LOCAL_MODEL_PATH" --alias "$$LLM_LOCAL_MODEL" \
 		-c $${LLM_LOCAL_CTX:-16384} -ngl 99 -fa on --parallel 1 --jinja \
@@ -141,17 +138,8 @@ scenarios:
 dataset:
 	uv run python -m scripts.build_dataset --all
 
-# POST-QA: drop make release and make rollback. Both scripts need a version
-# and more, which a make target without variables can't pass; call the
-# scripts instead.
-release:
-	uv run python -m scripts.release
-
 verify:
 	uv run python -m scripts.check_version
-
-rollback:
-	uv run python -m scripts.rollback
 
 metrics:
 	uv run python -m scripts.metrics_report
