@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from mock_bank import kb_snapshot
+from mock_bank import kb_vectors
 from mock_bank.kb import embed_query
 
 
@@ -15,13 +15,13 @@ def test_question_is_embedded_with_its_own_prefix(monkeypatch: pytest.MonkeyPatc
         embedded_texts.extend(texts)
         return [[1.0]]
 
-    monkeypatch.setattr(kb_snapshot, "embed", remember_texts)
+    monkeypatch.setattr(kb_vectors, "embed", remember_texts)
     assert embed_query("card terms") == [1.0]
-    assert embedded_texts == [f"{kb_snapshot.QUERY_PREFIX}card terms"]
+    assert embedded_texts == [f"{kb_vectors.QUERY_PREFIX}card terms"]
 
 
-def test_snapshot_holds_the_current_articles() -> None:
-    """make seed loads the articles from the snapshot, so an edited one needs make snapshot."""
-    snapshot = json.loads(kb_snapshot.OUT_FILE.read_text(encoding="utf-8"))
-    snapshot_articles = [{key: article[key] for key in ("source", "title", "body")} for article in snapshot]
-    assert snapshot_articles == kb_snapshot.read_articles()
+def test_vectors_file_holds_the_current_articles() -> None:
+    """make seed loads the articles from vectors.json, so an edited one needs make kb-vectors."""
+    vectors_file_rows = json.loads(kb_vectors.OUT_FILE.read_text(encoding="utf-8"))
+    embedded_articles = [{key: article[key] for key in ("source", "title", "body")} for article in vectors_file_rows]
+    assert embedded_articles == kb_vectors.read_articles()

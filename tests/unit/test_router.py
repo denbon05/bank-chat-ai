@@ -5,10 +5,10 @@ import pytest
 
 from api.inference import router
 from api.inference.guided import AnswerCutOffError
-from evals.routing_check import load_routing_cases
+from evals.measure_routing import load_routing_cases
 
 
-# Without the held-out phrases: the rules may miss them, which evals/routing_check.py measures.
+# Without the held-out phrases: the rules may miss them, which evals/measure_routing.py measures.
 @pytest.mark.parametrize(("message", "track"), [
     (case.text, case.track) for case in load_routing_cases() if not case.is_held_out
 ])

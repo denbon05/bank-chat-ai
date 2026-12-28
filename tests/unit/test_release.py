@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import check_version, release
+from scripts import check_running_version, release
 
 GREEN_METRICS = {"outcome_pass": 1.0, "tool_hit_rate": 1.0,
                  "schema_validity": 1.0, "refusal_accuracy": 1.0}
@@ -67,7 +67,7 @@ def test_running_settings_are_compared_with_the_release_run(
         live_settings: dict, expected_mismatches: list[str]) -> None:
     """A service that runs with other settings than the release's run had is named with both values."""
     proven_settings = {"server_model_file": MODEL_FILE, "routing_mode": "prompt", "seed": None}
-    assert check_version.describe_setting_mismatches(
+    assert check_running_version.describe_setting_mismatches(
         proven=proven_settings, live=live_settings) == expected_mismatches
 
 

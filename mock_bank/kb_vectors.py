@@ -16,7 +16,7 @@ OUT_FILE = KB_DIR / "vectors.json"
 
 # The search asks this server for the vector of every question, so the model must
 # be the one whose vectors are in OUT_FILE. Another one needs vectors of 768
-# numbers, like the database column, its own prefixes and a new snapshot.
+# numbers, like the database column, its own prefixes and newly computed vectors.
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "embeddinggemma-300m-qat")
 EMBED_URL = os.environ.get("EMBED_URL", "http://127.0.0.1:8082/v1/embeddings")
 

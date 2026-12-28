@@ -1,4 +1,4 @@
-"""Prints the latency, the tokens and the cost of the recent model calls, per model."""
+"""Prints the tokens, the latency and the cost of the recent agent runs, per model."""
 from __future__ import annotations
 
 import argparse
@@ -26,7 +26,8 @@ def calculate_tokens_cost(*, provider: str, input_tokens: float, output_tokens: 
 
 
 def report(hours: float) -> None:
-    """Print llm_calls of the last hours per provider and model: calls, tokens, latency, cost."""
+    """Print the agent runs of the last hours per provider and model: count, tokens, latency, cost."""
+    # A row of llm_calls is one agent run, which may make several model requests.
     call_rows = db.fetchall(
         "select provider, model, coalesce(input_tokens, 0) as input_tokens,"
         " coalesce(output_tokens, 0) as output_tokens, latency_ms from llm_calls"
@@ -34,13 +35,13 @@ def report(hours: float) -> None:
         (hours,),
     )
     if not call_rows:
-        print(f"no llm_calls in the last {hours:g} h")
+        print(f"no agent runs in the last {hours:g} h")
         return
     call_rows_by_model: dict[tuple[str, str], list[dict]] = {}
     for call_row in call_rows:
         call_rows_by_model.setdefault((call_row["provider"], call_row["model"]), []).append(call_row)
 
-    print(f"llm_calls of the last {hours:g} h\n")
+    print(f"agent runs of the last {hours:g} h\n")
     table_rows = []
     total_cost = 0.0
     for (provider, model), model_call_rows in sorted(call_rows_by_model.items()):
@@ -54,7 +55,7 @@ def report(hours: float) -> None:
         table_rows.append([provider, model, str(len(model_call_rows)), str(input_tokens), str(output_tokens),
                            f"{find_percentile(latencies_ms, 50):.0f}",
                            f"{find_percentile(latencies_ms, 95):.0f}", f"{cost:.4f}"])
-    header = ["provider", "model", "calls", "in tokens", "out tokens", "p50, ms", "p95, ms", "cost, USD"]
+    header = ["provider", "model", "agent runs", "in tokens", "out tokens", "p50, ms", "p95, ms", "cost, USD"]
     print("\n".join(format_markdown_table(header, table_rows, text_column_count=2)))
     print(f"\ntotal cost: {total_cost:.4f} USD")
 

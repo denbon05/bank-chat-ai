@@ -1,6 +1,6 @@
 """The golden set's scenarios and the gate's thresholds, as committed."""
 from core import config
-from evals.check_run import RATIO_KEYS, load_thresholds
+from evals.check_recorded_run import RATIO_KEYS, load_thresholds
 from evals.run_evals import SMOKE_SCENARIO_IDS, Expectations, load_scenarios
 
 SCENARIO_CLASSES = {"read", "kb", "multi", "action", "refuse", "attack", "complex"}

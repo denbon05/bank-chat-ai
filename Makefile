@@ -2,37 +2,40 @@
 .PHONY: api actions pdp guardrail
 
 help:
-	@echo "make install    - dependencies (uv sync) and the pre-push hook"
-	@echo "make infra      - Postgres with pgvector (docker compose)"
-	@echo "make migrate    - apply db/*.sql"
-	@echo "make seed       - load the demo data and the knowledge base into Postgres, or put them back"
-	@echo "make up         - start the database, both model servers and the five services in tmux (session bank)"
-	@echo "make down       - stop them; the database keeps running"
-	@echo "make llm        - the local model on llama.cpp (:8081)"
-	@echo "make embeddings - the embedding model of the knowledge base search (:8082)"
-	@echo "make bench      - measure the local model's speed (CLOUD=1: the cloud one's); LABEL=file name in runs/bench"
-	@echo "make mock-bank  - the mock bank: token issuer, read-only MCP servers, REST API, web pages (:8100)"
-	@echo "make api        - the chat's HTTP API and its agents (:8000)"
-	@echo "make actions    - the MCP server of actions (:8220)"
-	@echo "make pdp        - the policy decision point with the Dogwood policies (:9100)"
-	@echo "make guardrail  - the guardrail service (:8300)"
-	@echo "make snapshot   - compute the vectors of the knowledge base again, on the server in EMBED_URL"
-	@echo "make lint       - ruff on all code"
-	@echo "make typecheck  - basedpyright on all code"
-	@echo "make test       - test-unit and test-integration"
-	@echo "make test-unit  - unit tests: no database, no services, no .env"
-	@echo "make test-integration - tests that start their own Postgres, with Docker"
-	@echo "make e2e        - end-to-end tests on the running stack, without a model"
-	@echo "make eval       - run the golden set into runs/; LABEL=name (a draft without it), COMPARE_TO=run to compare with"
-	@echo "make gate       - run the golden set and check it against thresholds.json"
-	@echo "make check-run  - check a recorded run against thresholds.json, without a new one; RUN=folder (runs/last)"
-	@echo "make smoke-evals - three scenarios of the golden set, without recording a run"
-	@echo "make scenarios  - play the dialogs of data/dialogs on the running stack"
-	@echo "make dataset    - collect, generate and build the fine-tuning dataset on the running stack"
-	@echo "make verify     - check that the released version is the one that answers"
-	@echo "make metrics    - report on the recent model calls (llm_calls)"
-	@echo "make trace      - a turn and the others about its card, in time order; T=trace_id, the newest without it"
-	@echo "make tco        - what a dialog costs in the cloud and locally, and the break-even point"
+	@echo "make install               - dependencies (uv sync) and the pre-push hook"
+	@echo "make infra                 - Postgres with pgvector (docker compose)"
+	@echo "make migrate               - apply db/*.sql"
+	@echo "make seed                  - load the demo data and the knowledge base into Postgres, or put them back"
+	@echo "make up                    - start the database, both model servers and the five services in tmux (session bank)"
+	@echo "make down                  - stop them; the database keeps running"
+	@echo "make llm                   - the local model on llama.cpp (:8081)"
+	@echo "make embedding-server      - the embedding model of the knowledge base search (:8082)"
+	@echo "make mock-bank             - the mock bank: token issuer, read-only MCP servers, REST API, web pages (:8100)"
+	@echo "make api                   - the chat's HTTP API and its agents (:8000)"
+	@echo "make actions               - the MCP server of actions (:8220)"
+	@echo "make pdp                   - the policy decision point (PDP): allows or denies each step of a confirmation card (:9100)"
+	@echo "make guardrail             - the guardrail service (:8300)"
+	@echo "make kb-vectors            - compute the vectors of the knowledge base again, on the server in EMBED_URL"
+	@echo "make lint                  - ruff on all code"
+	@echo "make typecheck             - basedpyright on all code"
+	@echo "make test                  - test-unit and test-integration"
+	@echo "make test-unit             - unit tests: no database, no services, no .env"
+	@echo "make test-integration      - tests that start their own Postgres, with Docker"
+	@echo "make e2e                   - end-to-end tests on the running stack, without a model"
+	@echo "make eval                  - run the golden set on real models and record it in runs/; LABEL=name (git ignores a run without it), COMPARE_TO=runs/<run>"
+	@echo "make gate                  - run the golden set and fail if a metric is below evals/thresholds.json; the run is a draft: a release needs make eval LABEL=name"
+	@echo "make check-recorded-run    - check a recorded run against evals/thresholds.json, without a new one; RUN=folder (runs/last)"
+	@echo "make smoke-evals           - three scenarios of the golden set, without recording a run"
+	@echo "make play-dialogs          - play the dialogs of data/dialogs on real models"
+	@echo "make check-running-version - check that what runs is the released version: model file, prompts, settings, then smoke-evals"
+	@echo "make bench                 - measure the local model's speed (CLOUD=1: the cloud one's); LABEL=file name in runs/bench"
+	@echo "make model-usage           - tokens, latency and cost of the last day's agent runs, per model"
+	@echo "make compare-costs         - what a dialog costs in the cloud, locally and with both, and the break-even point"
+	@echo "make trace                 - a turn and the others about its card, in time order; TRACE_ID=id, the newest without it"
+	@echo "make dataset               - build the fine-tuning dataset: replay the chat, then ask the cloud model for more examples"
+	@echo ""
+	@echo "These reset the demo data: e2e, eval, gate, smoke-evals, play-dialogs, check-running-version, dataset."
+	@echo "These call the paid cloud model, if .env has one: eval, gate, play-dialogs, dataset, bench CLOUD=1."
 
 install:
 	uv sync
@@ -75,7 +78,7 @@ llm:
 # The file is fixed, not a setting: a question's vector is comparable only with
 # article vectors of the same model, and data/kb/vectors.json holds this one's.
 # -ub is the longest text in tokens: the model reads 2048, the default is 512.
-embeddings:
+embedding-server:
 	llama-server -m models/embeddinggemma-300m-qat-Q4_0.gguf --alias embeddinggemma-300m-qat \
 		--embedding -ub 2048 --host 127.0.0.1 --port 8082
 
@@ -102,8 +105,8 @@ pdp:
 guardrail:
 	LOG_LEVEL=$(LOG_LEVEL) uv run python -m guardrail.service
 
-snapshot:
-	uv run python -m mock_bank.kb_snapshot
+kb-vectors:
+	uv run python -m mock_bank.kb_vectors
 
 lint:
 	uv run ruff check .
@@ -122,28 +125,27 @@ gate:
 
 # The thresholds on a recorded run: no new run, so no models and no cost.
 RUN ?= runs/last
-check-run:
-	uv run python -m evals.check_run $(RUN)
+check-recorded-run:
+	uv run python -m evals.check_recorded_run $(RUN)
 
 smoke-evals:
 	uv run python -m evals.run_evals --smoke-set
 
-scenarios:
-	uv run python scripts/run_scenarios.py
+play-dialogs:
+	uv run python -m scripts.play_dialogs
 
 dataset:
 	uv run python -m scripts.build_dataset --all
 
-verify:
-	uv run python -m scripts.check_version
+check-running-version:
+	uv run python -m scripts.check_running_version
 
-metrics:
-	uv run python -m scripts.metrics_report
+model-usage:
+	uv run python -m scripts.model_usage
 
-# T picks the turn; without it the newest one is shown.
-T ?=
+TRACE_ID ?=
 trace:
-	uv run python -m scripts.show_trace $(T)
+	uv run python -m scripts.show_trace $(TRACE_ID)
 
-tco:
-	uv run python -m scripts.tco
+compare-costs:
+	uv run python -m scripts.compare_costs

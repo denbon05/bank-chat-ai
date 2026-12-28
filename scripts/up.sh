@@ -6,14 +6,14 @@
 set -eu
 
 session=bank
-services="llm embeddings mock-bank api actions pdp guardrail"
+services="llm embedding-server mock-bank api actions pdp guardrail"
 
 if ! tmux has-session -t "$session" 2>/dev/null; then
     # A tmux server that is already running doesn't see this shell's
     # variables, so the ones the services read are passed on explicitly.
     set --
     for name in LLM_PROVIDER_ORDER ROUTING_MODE LLM_TEMPERATURE LOG_LEVEL LLM_CAPTURE_DIR \
-        LLM_LOCAL_MODEL LLM_LOCAL_MODEL_PATH ANONYMIZE_CLOUD ANONYMIZE_LOG GUARDRAIL_MODEL; do
+        LLM_LOCAL_MODEL LLM_LOCAL_MODEL_PATH ANONYMIZE_CLOUD LOG_MASKED_MESSAGES GUARDRAIL_USE_CLASSIFIER; do
         value=$(printenv "$name" || true)
         if [ -n "$value" ]; then
             set -- "$@" -e "$name=$value"

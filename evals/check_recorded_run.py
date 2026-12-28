@@ -59,11 +59,11 @@ def main() -> None:
     if not (run_dir / "metrics.json").exists():
         print(f"no metrics.json in {run_dir}: record a run first with make eval")
         raise SystemExit(1)
-    verdict = check_thresholds(run_dir)
-    print(f"gate [{run_dir.name}]: {verdict['verdict']}")
-    for line in verdict["lines"]:
+    gate_result = check_thresholds(run_dir)
+    print(f"gate [{run_dir.name}]: {gate_result['verdict']}")
+    for line in gate_result["lines"]:
         print(f"  {line}")
-    raise SystemExit(0 if verdict["verdict"] == "pass" else 1)
+    raise SystemExit(0 if gate_result["verdict"] == "pass" else 1)
 
 
 if __name__ == "__main__":

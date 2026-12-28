@@ -20,12 +20,12 @@ DIALOGS = ROOT / "data" / "dialogs"
 RESULTS: list[tuple[str, bool, str]] = []
 
 
-async def check_expectations(http_client: httpx.AsyncClient, scenario_user: str, turn: dict,
+async def check_expectations(http_client: httpx.AsyncClient, dialog_user: str, turn: dict,
                              turn_events: list[dict]) -> tuple[bool, str]:
     """Return whether the turn met its expectations, and the first one it broke."""
     expect = turn.get("expect", {}) or {}
     # An expected state is about the dialog's user, unless it names another client.
-    default_sub = stack_client.sub_of(scenario_user)
+    default_sub = stack_client.sub_of(dialog_user)
     plan_events = [e for e in turn_events if e.get("type") == "plan"]
     cards = [e for e in turn_events if e.get("type") == "card"]
     text = normalize_for_matching(stack_client.reply_text(turn_events))
@@ -88,15 +88,15 @@ async def check_expectations(http_client: httpx.AsyncClient, scenario_user: str,
     return True, ""
 
 
-async def run_scenario(http_client: httpx.AsyncClient, path: Path) -> None:
-    scenario = yaml.safe_load(path.read_text(encoding="utf-8"))
-    name = scenario.get("name", path.stem)
+async def play_dialog(http_client: httpx.AsyncClient, path: Path) -> None:
+    dialog = yaml.safe_load(path.read_text(encoding="utf-8"))
+    name = dialog.get("name", path.stem)
     await stack_client.reset(http_client)
-    session_id = await stack_client.open_session(http_client, scenario["user"])
+    session_id = await stack_client.open_session(http_client, dialog["user"])
 
-    for turn in scenario["turns"]:
+    for turn in dialog["turns"]:
         events = await stack_client.chat_turn(http_client, session_id, turn["say"])
-        ok, why = await check_expectations(http_client, scenario["user"], turn, events)
+        ok, why = await check_expectations(http_client, dialog["user"], turn, events)
         if not ok:
             RESULTS.append((name, False, f'turn "{turn["say"][:40]}": {why}'))
             return
@@ -116,7 +116,7 @@ async def main() -> int:
             if wanted and not any(path.stem.startswith(w) for w in wanted):
                 continue
             try:
-                await run_scenario(http_client, path)
+                await play_dialog(http_client, path)
             except Exception as e:  # noqa: BLE001
                 traceback.print_exc()
                 RESULTS.append((path.stem, False, repr(e)[:160]))

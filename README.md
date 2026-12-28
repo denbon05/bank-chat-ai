@@ -10,8 +10,8 @@ A bank's support chat on a small local model (Gemma 4 E4B, llama.cpp), with a cl
 
 - **Local first.** A router sends complex questions to the cloud and the rest to the local model. When one fails, the other takes over.
 - **Masked in the cloud.** Names, phones, emails and account numbers leave as placeholders and come back in the answer.
-- **The model proposes, code decides.** An action is a card to confirm. Code reads the "yes", a policy service allows the action, a repeated "yes" does nothing.
-- **Measured.** A version is released only when its run of 19 eval scenarios passes the gate.
+- **The model proposes, code decides.** An action first becomes a confirmation card. Code reads the "yes", a policy service allows the action, a repeated "yes" does nothing.
+- **Measured.** A version is released only when its run of the golden set, 19 eval scenarios, passes the gate: the thresholds in [evals/thresholds.json](evals/thresholds.json).
 - **Guarded.** Rules and a small classifier stop attacks before the model sees them.
 
 ## Numbers
@@ -34,9 +34,9 @@ flowchart LR
     api --> local[Local model :8081]
     api -- masked --> cloud[Cloud model]
     api --> guardrail[guardrail :8300]
-    api --> pdp[pdp, policies :9100]
+    api --> pdp[pdp, policy decision point :9100]
     api --> actions[actions, MCP :8220]
-    api --> bank[mock_bank :8100<br/>read-only MCP, REST, tokens]
+    api --> bank[mock_bank :8100<br/>read-only MCP, REST, access tokens]
     actions --> bank
     bank --> embeddings[Embedding model :8082]
     api & pdp & bank --> db[(Postgres + pgvector)]
@@ -45,7 +45,7 @@ flowchart LR
 1. The guardrail checks the message.
 2. The router picks the model.
 3. The planner splits the message into steps for narrow agents, which call MCP tools with the client's token.
-4. An action becomes a card, if the policies allow it.
+4. An action becomes a confirmation card, if the policies allow it.
 5. The editor writes the reply, and the guardrail checks it.
 
 | Down | The client gets |
@@ -90,13 +90,14 @@ Open http://127.0.0.1:8100. Anna may change her data, Ben only reads, Olivia is 
 
 ```bash
 make lint typecheck test   # test needs Docker
-make e2e                   # the running stack, no model; resets the demo data
-make gate                  # the golden set on real models, against evals/thresholds.json
-make scenarios             # longer dialogs on real models; one needs the cloud
-uv run python -m evals.guardrail_check   # the attack classifier alone, seconds
+make e2e                   # the running stack, no model
+make gate                  # the golden set on real models, against the thresholds
+make play-dialogs          # whole dialogs on real models; one needs the cloud
+uv run python -m evals.measure_attack_classifier   # the attack classifier alone, seconds
+uv run python -m evals.measure_routing             # how often each routing mode picks the right track
 ```
 
-CI runs the first two lines. With colima: `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
+`e2e`, `gate` and `play-dialogs` reset the demo data. CI runs the first two lines. With colima: `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 
 ## Releases
 
@@ -112,7 +113,7 @@ Roll back, then check that the files, prompts and settings are the ones that pas
 
 ```bash
 make down && git checkout v1.0 && make migrate seed up
-make verify   # in another terminal: make up stays in tmux
+make verify   # in another terminal: make up stays in tmux; after v1.0 it is make check-running-version
 ```
 
 ## Fine-tuning

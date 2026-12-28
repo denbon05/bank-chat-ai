@@ -63,7 +63,7 @@ def test_unusable_answer_raises(content: str, error_message: str) -> None:
         guided.parse_json_object(content)
 
 
-@pytest.mark.parametrize(("base_url", "configured_stack", "stack"), [
+@pytest.mark.parametrize(("base_url", "configured_type", "server_type"), [
     # The default ports of the servers.
     ("http://127.0.0.1:11434/v1", "", "ollama"),
     ("http://127.0.0.1:1234/v1", "", "lmstudio"),
@@ -72,19 +72,19 @@ def test_unusable_answer_raises(content: str, error_message: str) -> None:
     # The setting wins over the port.
     ("http://127.0.0.1:8000/v1", "ollama", "ollama"),
 ])
-def test_stack_comes_from_the_setting_or_the_port(
-    monkeypatch: pytest.MonkeyPatch, base_url: str, configured_stack: str, stack: str
+def test_server_type_comes_from_the_setting_or_the_port(
+    monkeypatch: pytest.MonkeyPatch, base_url: str, configured_type: str, server_type: str
 ) -> None:
-    """LLM_LOCAL_STACK names the server's software; without it the port of the address does."""
+    """LLM_LOCAL_SERVER_TYPE names the server's software; without it the port of the address does."""
     monkeypatch.setenv("LLM_LOCAL_BASE_URL", base_url)
-    monkeypatch.setenv("LLM_LOCAL_STACK", configured_stack)
-    assert guided.read_model_endpoint().stack == stack
+    monkeypatch.setenv("LLM_LOCAL_SERVER_TYPE", configured_type)
+    assert guided.read_model_endpoint().server_type == server_type
 
 
-def test_unknown_stack_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A stack we have no request format for raises an error that names the setting."""
-    monkeypatch.setenv("LLM_LOCAL_STACK", "tgi")
-    with pytest.raises(ValueError, match="LLM_LOCAL_STACK='tgi'"):
+def test_unknown_server_type_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A server we have no request format for raises an error that names the setting."""
+    monkeypatch.setenv("LLM_LOCAL_SERVER_TYPE", "tgi")
+    with pytest.raises(ValueError, match="LLM_LOCAL_SERVER_TYPE='tgi'"):
         guided.read_model_endpoint()
 
 
@@ -101,7 +101,7 @@ def test_dead_server_fails_the_call_at_once(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setenv("LLM_LOCAL_BASE_URL", "http://dead-server/v1")
     monkeypatch.setenv("LLM_LOCAL_MODEL", "stub")
-    monkeypatch.setenv("LLM_LOCAL_STACK", "llama.cpp")
+    monkeypatch.setenv("LLM_LOCAL_SERVER_TYPE", "llama.cpp")
     # LiteLLM sends its requests through this client instead of its own.
     http_client = httpx2.AsyncClient(transport=httpx2.MockTransport(refuse_connection))
     monkeypatch.setattr(litellm, "aclient_session", http_client)
