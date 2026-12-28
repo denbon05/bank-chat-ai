@@ -4,12 +4,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 
 from agents import Agent, AgentOutputSchema, ModelSettings
 
-from core import config
+from api.inference import get_model_version, run
+from core import config, db
 from core.logging import get_logger, shorten_for_log
 
 logger = get_logger(__name__)
@@ -76,11 +78,6 @@ def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -
 
 async def run_logged(agent, task, *, trace_id: str = ""):
     """Run an agent, record its provider, tokens and latency in llm_calls, and return the SDK's result."""
-    import time
-
-    from api.inference import get_model_version, run
-    from core import db
-
     t0 = time.perf_counter()
     result, provider = await run(agent, task, trace_id=trace_id)
     latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -111,8 +108,6 @@ async def run_logged(agent, task, *, trace_id: str = ""):
 
 async def run_agent(agent, task: str, *, trace_id: str = "") -> dict:
     """Run an agent and return its report, its tool calls with their results, and the seconds it took."""
-    import time
-
     t0 = time.perf_counter()
     result = await run_logged(agent, task, trace_id=trace_id)
 

@@ -7,6 +7,7 @@ from core import db
 from core.config import RESOURCES
 from core.logging import get_logger
 from core.server_auth import make_mcp_server
+from mock_bank import kb_snapshot
 
 logger = get_logger(__name__)
 
@@ -56,12 +57,10 @@ def search_kb(query: str, limit: int = 2) -> dict:
 
 def embed_query(query: str) -> list[float] | None:
     """Return the query's vector, or None when it can't be embedded."""
-    from mock_bank.kb_snapshot import EMBED_URL, QUERY_PREFIX, embed
-
     try:
-        return embed([QUERY_PREFIX + query])[0]
+        return kb_snapshot.embed([kb_snapshot.QUERY_PREFIX + query])[0]
     except Exception as error:  # noqa: BLE001 — without the model the search goes by words
-        logger.warning("kb_query_not_embedded", url=EMBED_URL, fallback="word_search", error=repr(error))
+        logger.warning("kb_query_not_embedded", url=kb_snapshot.EMBED_URL, fallback="word_search", error=repr(error))
         return None
 
 

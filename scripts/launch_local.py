@@ -16,6 +16,7 @@ import httpx2 as httpx
 
 # The import loads .env, which has the stack, the context and the port.
 from core import config  # noqa: F401
+from scripts import check_version
 
 VERSIONS_FILE = ROOT / "versions.json"
 
@@ -102,11 +103,9 @@ def main() -> None:
     # services: Ctrl-C and make down stop the server too.
     try:
         if args.check:
-            from scripts.check_version import main as check_main
-
             sys.argv = ["check_version"]
             try:
-                check_main()
+                check_version.main()
             except SystemExit as check_exit:
                 if check_exit.code:
                     # A server whose version isn't confirmed gets no traffic.

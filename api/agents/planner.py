@@ -5,6 +5,7 @@ import re
 
 from pydantic import AliasChoices, BaseModel, Field
 
+from api.agents import llm
 from core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -126,8 +127,6 @@ def build_planner_prompt(*, can_change_data: bool) -> str:
 
 def build_planner(*, can_change_data: bool):
     """Return the planner, an agent that answers with a Plan."""
-    from api.agents import llm
-
     return llm.build_agent("planner", build_planner_prompt(can_change_data=can_change_data), output_type=Plan)
 
 
@@ -155,10 +154,8 @@ def gate(plan: Plan) -> tuple[Plan, list[str]]:
 
 async def next_plan(planner, history: list, message: str, trace_id: str = ""):
     """Return the plan for the message, repaired once if needed, and the history for the next turn."""
-    from api.agents.llm import run_logged
-
     run_input = [*history, {"role": "user", "content": message}]
-    result = await run_logged(planner, run_input, trace_id=trace_id)
+    result = await llm.run_logged(planner, run_input, trace_id=trace_id)
     problems = describe_plan_problems(result.final_output)
     if not problems:
         return result.final_output, result.to_input_list()
@@ -167,7 +164,7 @@ async def next_plan(planner, history: list, message: str, trace_id: str = ""):
     # The tasks may hold the client's data, so their text goes to debug only.
     logger.info("plan_repair", problem_count=problems.count("\n") + 1, trace_id=trace_id)
     logger.debug("plan_problems", problems=problems, trace_id=trace_id)
-    repaired = await run_logged(planner, [
+    repaired = await llm.run_logged(planner, [
         *result.to_input_list(),
         {"role": "user", "content": REPAIR_REQUEST.format(problems=problems)},
     ], trace_id=trace_id)

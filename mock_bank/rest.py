@@ -5,7 +5,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from mock_bank import store
+from mock_bank import seed, store
 
 
 def _sub_of(request: Request) -> str:
@@ -103,9 +103,7 @@ async def tickets_create(request: Request) -> JSONResponse:
 
 async def admin_reset(request: Request) -> JSONResponse:
     """Bring the demo data back to its original state."""
-    from mock_bank import seed as seed_mod
-
-    stats = seed_mod.seed()
+    stats = seed.seed()
     return JSONResponse({"ok": True, **stats})
 
 

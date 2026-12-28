@@ -1,6 +1,7 @@
 """Confirmation cards and the client's answers to them."""
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from dataclasses import dataclass
@@ -146,6 +147,4 @@ def classify_answer(message: str, *, action: str) -> str:
 
 
 def _json(value) -> str:
-    import json
-
     return json.dumps(value, ensure_ascii=False)
