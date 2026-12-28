@@ -97,7 +97,7 @@ uv run python -m evals.measure_attack_classifier   # the attack classifier alone
 uv run python -m evals.measure_routing             # how often each routing mode picks the right track
 ```
 
-The middle three reset the demo data. CI runs the first two lines. With colima: `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
+`e2e`, `gate` and `play-dialogs` reset the demo data. CI runs the first two lines. With colima: `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 
 ## Releases
 
