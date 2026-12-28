@@ -69,9 +69,9 @@ def main() -> None:
     parser.add_argument("--staff-monthly", type=float, default=0,
                         help="staff and maintenance of the local stack, USD a month")
     parser.add_argument("--dialogs-per-month", type=float, default=20000, help="volume, an assumption")
-    parser.add_argument("--input-tokens", type=float, default=9000, help="input tokens of a dialog")
-    parser.add_argument("--output-tokens", type=float, default=1200, help="output tokens of a dialog")
-    parser.add_argument("--local-share", type=float, default=0.8,
+    parser.add_argument("--input-tokens", type=float, default=8440, help="input tokens of a dialog")
+    parser.add_argument("--output-tokens", type=float, default=840, help="output tokens of a dialog")
+    parser.add_argument("--local-share", type=float, default=0.64,
                         help="share of the hybrid's tokens that the local model handles, 0 to 1")
     args = parser.parse_args()
 

@@ -2,118 +2,127 @@
 
 [![ci](https://github.com/denbon05/bank-chat-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/denbon05/bank-chat-ai/actions/workflows/ci.yml)
 
-A bank's support chat answers clients about their accounts, cards and operations, and prepares actions such as blocking a card for the client to confirm. It runs on a local model (Gemma 4 E4B on llama.cpp) with a cloud model (Gemini) as a fallback. Eval scenarios with a gate measure the model layer against the cloud baseline.
+A bank's support chat on a small local model (Gemma 4 E4B, llama.cpp), with a cloud model (Gemini) for complex questions and as a backup. It answers about accounts, cards and operations, and changes something, such as blocking a card, only after the client confirms it.
+
+![The local model answers; it is stopped, the cloud takes over and says so; a card is blocked after a confirmation](docs/assets/demo.gif)
+
+## Highlights
+
+- **Local first.** A router sends complex questions to the cloud and the rest to the local model. When one fails, the other takes over.
+- **Masked in the cloud.** Names, phones, emails and account numbers leave as placeholders and come back in the answer.
+- **The model proposes, code decides.** An action is a card to confirm. Code reads the "yes", a policy service allows the action, a repeated "yes" does nothing.
+- **Measured.** A version is released only when its run of 19 eval scenarios passes the gate.
+- **Guarded.** Rules and a small classifier stop attacks before the model sees them.
+
+## Numbers
+
+The same 19 scenarios on a MacBook Air M4, 24 GB:
+
+| Setup | Passed | Median answer | USD per dialog |
+| --- | --- | --- | --- |
+| [cloud](runs/2026-12-28_0749_cloud-baseline/report.md) | 19/19 | 3.8 s | 0.0046 |
+| [local](runs/2026-12-28_0754_local-only/report.md) | 19/19 | 8.8 s | 0.0014 |
+| [both, v1.0](runs/2026-12-28_1218_v1.0/report.md) | 19/19 | 7.4 s | 0.0030 |
+
+Speed: 27 tokens/s locally, 82 in the cloud ([runs/bench](runs/bench)). Local costs less from about 5,800 dialogs a month ([docs/cost.md](docs/cost.md)).
 
 ## How it works
 
-Each of the five services has a folder of its own; `core/` holds what they share.
+```mermaid
+flowchart LR
+    page[Web chat] --> api[api :8000]
+    api --> local[Local model :8081]
+    api -- masked --> cloud[Cloud model]
+    api --> guardrail[guardrail :8300]
+    api --> pdp[pdp, policies :9100]
+    api --> actions[actions, MCP :8220]
+    api --> bank[mock_bank :8100<br/>read-only MCP, REST, tokens]
+    actions --> bank
+    bank --> db[(Postgres + pgvector)]
+```
 
-- `api/`: the chat. A planner turns a client's message into steps for domain agents (data, operations, knowledge base, actions, tickets), and an editor writes the reply from their reports. `api/inference/` is the pool of model providers with failover, and guided JSON for the local model.
-- `actions/`: actions are prepared as confirmation cards; `pdp/` checks the client's rights, and `guardrail/` stops attacks before the chat model sees them, by rules and by a small classifier ([prompt-injection-guard](https://huggingface.co/Horizon-Labs/prompt-injection-guard-base)).
-- `mock_bank/`: the bank's mock services and the web chat.
-- `evals/`: the golden set (the eval scenarios) and the gate thresholds; every labelled run is kept in `runs/`.
+1. The guardrail checks the message.
+2. The router picks the model.
+3. The planner splits the message into steps for narrow agents, which call MCP tools with the client's token.
+4. An action becomes a card, if the policies allow it.
+5. The editor writes the reply, and the guardrail checks it.
 
-## Requirements
+A service is a folder; `core/` holds what they share, `evals/` the golden set and the gate.
 
-- Python 3.12 and [uv](https://docs.astral.sh/uv/)
-- Docker for Postgres with pgvector
-- [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) and two GGUF files: the chat model (the measured one is Gemma 4 E4B, Q4_K_M) and EmbeddingGemma 300M for the knowledge base search
-- 640 MB for the guardrail's classifier, downloaded on its first start
-- tmux, if the services should start with one command
+| Down | The client gets |
+| --- | --- |
+| cloud | local answers, with a note on complex questions |
+| local model | cloud answers, masked, with a note |
+| both | a ticket for an operator |
+| guardrail | answers, but no actions |
+
+Masking limits: another person's name is hidden only with an initial ("John K."), and the demo's account ids hold a first name (`acc_anna_main`).
 
 ## Setup
 
+Needs [uv](https://docs.astral.sh/uv/), Docker, tmux, [llama.cpp](https://github.com/ggml-org/llama.cpp) and 7 GB for the models.
+
 ```bash
-git clone https://github.com/denbon05/bank-chat-ai.git
-cd bank-chat-ai
-make install                    # uv sync and the pre-push hook
+git clone https://github.com/denbon05/bank-chat-ai.git && cd bank-chat-ai
+make install                    # dependencies and the pre-push hook
 cp .env.example .env
 make infra migrate seed         # Postgres in Docker, schema, demo data
-```
 
-Download the models; git ignores `models/`. The URLs name the repository's commit, not `main`: the chat model's file on `main` was uploaded four times, and the released version pins this one by its sha256:
-
-```bash
-mkdir -p models
+mkdir -p models                 # pinned by commit: a release checks the file's sha256
 curl -fL -o models/gemma-4-E4B-it-Q4_K_M.gguf \
   https://huggingface.co/lmstudio-community/gemma-4-E4B-it-GGUF/resolve/99210a71094c6aa8559f764e0cadedd7d89de94d/gemma-4-E4B-it-Q4_K_M.gguf
 curl -fL -o models/embeddinggemma-300m-qat-Q4_0.gguf \
   https://huggingface.co/lmstudio-community/embeddinggemma-300m-qat-GGUF/resolve/e5f35b9a4eb9c87c376c4139ae5229a9e2ba6bc9/embeddinggemma-300m-qat-Q4_0.gguf
 ```
 
-In `.env`, fill in the providers:
-
-- `LLM_LOCAL_MODEL_PATH`: the path to the GGUF file, `models/gemma-4-E4B-it-Q4_K_M.gguf`;
-- `LLM_LOCAL_MODEL`: the name the server gives the model, one per file (`gemma-4-e4b-it-q4_k_m`): a release records the file under it;
-- `LLM_LOCAL_BASE_URL=http://127.0.0.1:8081/v1` and `LLM_LOCAL_STACK=llama.cpp` for `make llm`;
-- `LLM_CLOUD_*`: an OpenAI-compatible cloud endpoint, its model and key;
-- `LLM_PROVIDER_ORDER`: the providers to try, in order (`local,cloud`: the local model first, the cloud as fallback; or `local` alone);
-- `ROUTING_MODE`: `prompt` sends complex questions to the cloud and the rest to the local model; `off` sends every question to the first provider in the order.
-
-`.env.example` already has `LLM_PROVIDER_ORDER=local,cloud`, `ROUTING_MODE=prompt` and `ANONYMIZE_CLOUD=1`, the settings [v0.6 was accepted with](docs/acceptance.md).
-
-With `ANONYMIZE_CLOUD=1` the cloud gets placeholders instead of the clients' names, phones, emails and account numbers, and only the last four digits of a card. Known limits: another person's name is hidden only with an initial ("John K."), so "Jan Kowalski" or a bare "John" goes to the cloud as written; and the demo's account ids hold a first name (`acc_anna_main`).
+For the cloud, set `LLM_CLOUD_*` in `.env` to an OpenAI-compatible API. Without it the chat runs on the local model alone.
 
 ## Run
 
 ```bash
-make up      # the two model servers and five services in tmux session "bank"
-make down    # stop them; the database keeps running
+make up      # everything in the tmux session "bank"; the first start downloads the classifier, 640 MB
+make down    # stop it; the database keeps running
+make reset   # put the demo data back
 ```
 
-The web chat opens on http://127.0.0.1:8100. To run the services one by one, start each in its own terminal:
-
-```bash
-make llm         # the chat model on llama-server, :8081, reasoning off
-make embeddings  # the embedding model on llama-server, :8082; without it the search ranks articles by words
-make mock-bank   # mock bank and web chat, :8100
-make api         # the chat itself, :8000
-make actions     # action server, :8220
-make pdp         # rights checks, :9100
-make guardrail   # attack filter, :8300; GUARDRAIL_MODEL=0 checks by its rules alone
-```
+Open http://127.0.0.1:8100. Anna may change her data, Ben only reads, Olivia is an operator. To see the backup work, press Ctrl-C in the `llm` pane and ask something.
 
 ## Checks
 
 ```bash
-make lint typecheck
-make test-unit          # nothing has to run, not even the database
-make test-integration   # needs Docker: the tests start a Postgres of their own
-make test               # the unit and the integration tests
-make e2e                # needs the running stack, but no model
-make gate               # the golden set on the running stack, compared with evals/thresholds.json
-make check-run          # the last recorded run against the thresholds; RUN=runs/<run> for another one
-make scenarios          # multi-turn dialogs on the running stack
+make lint typecheck test   # test needs Docker
+make e2e                   # the running stack, no model; resets the demo data
+make gate                  # the golden set on real models, against evals/thresholds.json
+make scenarios             # longer dialogs on real models
 ```
 
-With colima, the integration tests also need `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`. `make e2e` starts no service itself, and it resets the mock bank to its demo data.
+CI runs all but the last two. With colima: `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 
-`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` and `ROUTING_MODE=off` to measure that provider. A run is refused when the api was started with other model settings (`GET /api/settings`) than this shell has.
+## Releases
 
-Every run writes `runs/<date>_<label>/` with a `report.md` that compares it with the current release's run, or with another one: `make eval LABEL=<label> COMPARE_TO=runs/<run>`. Without a label it is a draft that git ignores.
+A version is a git tag: code, prompts, the proving run, and the model's sha256 in [versions.json](versions.json).
 
-CI runs lint, typecheck, `make test` and, on a stack without a model, `make e2e`. The pre-push hook runs only lint, typecheck and the unit tests; `git push --no-verify` skips it.
+```bash
+make eval LABEL=v1.1                                  # on committed code
+uv run python -m scripts.release v1.1 --notes "..."   # refuses a run that failed the gate
+git push --follow-tags
+```
+
+Roll back, then check that the files, prompts and settings are the ones that passed:
+
+```bash
+make down && git checkout v1.0 && make migrate seed up
+make verify
+```
 
 ## Fine-tuning
 
-The local model learns from the cloud model's calls:
-
 ```bash
 LLM_PROVIDER_ORDER=cloud LLM_CAPTURE_DIR=data/finetune/capture make up
-make dataset    # replay with every model call captured, plus the cloud model's synthetic data: paid calls
+make dataset   # the cloud model's calls and synthetic data, without the golden set's messages; paid
 ```
 
-`data/finetune/dataset.jsonl` is the training set. `held_out.jsonl` keeps out the golden set (the eval scenarios) and every record that repeats one of its messages. Train on Kaggle with [training/lora_kaggle.ipynb](training/lora_kaggle.ipynb) (its first cell says how to set it up): it uploads the GGUF to a Hugging Face model repo. `uv run python -m scripts.build_dataset --eval-paraphrases` replays the held-out paraphrases of the golden messages on the running stack: run it on the local model before and after fine-tuning.
-
-To run the fine-tuned model, download it from its private Hugging Face repo (with a token that can read it) and point `LLM_LOCAL_MODEL_PATH` in `.env` at it:
-
-```bash
-hf download denbon05/bank-chat-gemma-4-E4B-it-GGUF bank-chat-gemma-4-E4B-it-Q4_K_M.gguf --revision v1 --local-dir models
-```
-
-## Documentation
-
-- [docs/specs](docs/specs/README.md): the decisions behind each part, written for coding agents.
+[training/lora_kaggle.ipynb](training/lora_kaggle.ipynb) trains a LoRA adapter on Kaggle and uploads the merged GGUF to Hugging Face.
 
 ## License
 
