@@ -1,6 +1,8 @@
 """The read-only MCP server of transactions and commission rules."""
 from __future__ import annotations
 
+import re
+
 from mcp.server.auth.middleware.auth_context import get_access_token
 
 from core.config import RESOURCES
@@ -12,6 +14,14 @@ transactions = make_mcp_server(
     "transactions",
     resource=RESOURCES["transactions"],
     instructions="Account transactions and fee rules. The client is known from the call's token.",
+)
+
+
+# A month, or a whole year.
+PERIOD_PATTERN = re.compile(r"\d{4}(-(0[1-9]|1[0-2]))?")
+CATEGORIES = (
+    "Income", "Groceries", "Cafes and restaurants", "Shopping", "Subscriptions", "Transport",
+    "Phone", "Health", "Transfers", "Cash", "Fees",
 )
 
 
@@ -46,6 +56,16 @@ def build_search_result(matches: list[dict]) -> dict:
     }
 
 
+def refuse_unknown_filter(*, period: str | None, category: str | None) -> dict | None:
+    """Return the error for a period or a category that no transaction can have, or None."""
+    # Such a search finds nothing, and a model reads its "$0.00" out as a fact.
+    if period and not PERIOD_PATTERN.fullmatch(period):
+        return {"error": "unknown_period", "hint": "a month as YYYY-MM, for example 2026-09"}
+    if category and not any(category.lower() in known.lower() for known in CATEGORIES):
+        return {"error": "unknown_category", "available": list(CATEGORIES)}
+    return None
+
+
 @transactions.tool()
 def find_transactions(
     period: str | None = None,
@@ -66,6 +86,8 @@ def find_transactions(
     direction: "in" for money the client received, "out" for money they spent or sent.
     """
     sub = _subject()
+    if refusal := refuse_unknown_filter(period=period, category=category):
+        return refusal
     matches = store.find_transactions(
         sub,
         period=period,

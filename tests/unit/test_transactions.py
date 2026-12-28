@@ -1,5 +1,7 @@
-"""The sums that the bank's transaction search gives to a model."""
-from mock_bank.transactions import build_search_result
+"""What the bank's transaction search gives to a model: the sums, and a refusal of unknown filters."""
+import pytest
+
+from mock_bank.transactions import build_search_result, refuse_unknown_filter
 
 
 def test_search_result_sums_every_match() -> None:
@@ -14,3 +16,17 @@ def test_search_result_sums_every_match() -> None:
     assert result["spent"] == {"count": 21, "total": "$31.50"}
     assert result["received"] == {"count": 1, "total": "$7,200.00"}
     assert len(result["transactions"]) == 20
+
+
+@pytest.mark.parametrize(("period", "category", "error"), [
+    ("2026-09", "restaurants", None),
+    ("2026", None, None),
+    (None, None, None),
+    ("September 2026", None, "unknown_period"),
+    ("2026-09-15", None, "unknown_period"),
+    (None, "Food", "unknown_category"),
+])
+def test_filter_that_fits_nothing_is_refused(period: str | None, category: str | None, error: str | None) -> None:
+    """A search with it would find nothing and tell the model that $0.00 was spent."""
+    refusal = refuse_unknown_filter(period=period, category=category)
+    assert (refusal or {}).get("error") == error

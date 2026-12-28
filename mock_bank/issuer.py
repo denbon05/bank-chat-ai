@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 
 import jwt
 from cryptography.hazmat.primitives import serialization
@@ -14,7 +15,8 @@ from starlette.routing import Route
 from core import db
 from core.config import ISSUER_URL, TOKEN_TTL_SEC
 
-KID = "issuer-key-1"
+# Every start makes a new key, and a server fetches the keys again only for an id it doesn't know.
+KID = f"issuer-key-{uuid.uuid4().hex[:8]}"
 
 _private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 

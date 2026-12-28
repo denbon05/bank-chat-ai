@@ -13,6 +13,7 @@ from starlette.routing import Mount
 from actions import service as actions_service
 from actions.contracts import ActionError
 from core.config import ACTIONS_PORT, RESOURCES
+from core.mcp_errors import REFUSED_CODE
 from core.server_auth import make_mcp_server
 
 ACTIONS = make_mcp_server(
@@ -36,7 +37,7 @@ def _subject() -> str:
 
 def _tool_error(e: ActionError) -> NoReturn:
     """Raise the refusal as an MCP error that carries its code and hints."""
-    raise MCPError(code=-32002, message=e.code, data=e.to_tool_result())
+    raise MCPError(code=REFUSED_CODE, message=e.code, data=e.to_tool_result())
 
 
 @ACTIONS.tool()

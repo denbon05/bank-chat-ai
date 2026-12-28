@@ -26,7 +26,7 @@ function addCard(pendingId, card) {
   const div = document.createElement('div');
   div.className = 'card';
   const rows = Object.entries(card.rows || card)
-    .filter(([k, v]) => typeof v !== 'object')
+    .filter(([k, v]) => typeof v !== 'object' && k !== 'action' && k !== 'ttl_sec')
     .map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('');
   div.innerHTML = `
     <h4>Please confirm</h4>
@@ -67,7 +67,7 @@ async function openSession() {
     body: JSON.stringify({ user }),
   });
   const data = await r.json();
-  if (data.error) { addMsg('sys', `the session didn't open: ${data.error}`); return; }
+  if (!r.ok) { addMsg('sys', `the session didn't open: ${data.detail}`); return; }
   sessionId = data.session_id;
   $('session-state').textContent = `session ${sessionId}`;
   $('session-sub').textContent = `${data.name} · ${data.role}`;

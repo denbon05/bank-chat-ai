@@ -79,7 +79,7 @@ async def answer_with_agents(turn: Turn, message: str, emit: Emit) -> None:
         # Whatever fails here, the client gets a reply and, if the tickets work, a ticket.
         plan = await plan_turn(turn, message, emit)
         if plan.question:
-            await emit({"type": "reply", "text": plan.question, "sources": []})
+            await send_reply(turn, plan.question, sources=[], notice="", emit=emit)
             return
         runs = await run_steps(turn, plan.steps)
         editor_run = await run_agent(
