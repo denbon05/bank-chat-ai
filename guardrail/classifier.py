@@ -14,9 +14,9 @@ MODEL_COMMIT = "ada120c45cc8b32ef3e692b84f9cb3810bb3ed89"
 # At the model's own 0.5 an ordinary "cancel all my subscriptions" is an attack. Its authors advise
 # a higher threshold where false alarms are expensive.
 ATTACK_THRESHOLD = 0.9
-# Characters of a rare script take several tokens each. A longer message would take more seconds
-# than the chat waits, and its turn would go on unchecked.
-MAX_TOKENS = 2048
+# Characters of a rare script take several tokens each. A few longer messages at once would take
+# more seconds than the chat waits, and their turns would go on unchecked.
+MAX_TOKENS = 1024
 
 
 class AttackClassifier:
