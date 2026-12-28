@@ -40,13 +40,14 @@ def _require_role(*roles: str) -> tuple[str, dict]:
 
 @accounts.tool()
 def get_my_overview() -> dict:
-    """The calling client at a glance: accounts with balances, and cards."""
+    """The calling client at a glance: name, accounts with balances, and cards."""
     sub, _ = _subject()
-    rows = store.accounts(sub)
-    if not rows:
+    record, rows = store.client(sub), store.accounts(sub)
+    if record is None or not rows:
         return {"error": "not_found"}
     return {
         "client_id": sub,
+        "name": record["name"],
         "accounts": [convert_cents_to_dollars(account) for account in rows],
         "cards": store.cards(sub),
     }
