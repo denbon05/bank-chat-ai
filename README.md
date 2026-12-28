@@ -18,7 +18,7 @@ A bank's support chat on a small local model (Gemma 4 E4B, llama.cpp), with a cl
 
 The same 19 scenarios on a MacBook Air M4, 24 GB:
 
-| Setup | Passed | Median answer | USD per dialog |
+| Setup | Passed | Median answer | USD per dialog, 20,000 a month |
 | --- | --- | --- | --- |
 | [cloud](runs/2026-12-28_0749_cloud-baseline/report.md) | 19/19 | 3.8 s | 0.0046 |
 | [local](runs/2026-12-28_0754_local-only/report.md) | 19/19 | 8.8 s | 0.0014 |
@@ -38,7 +38,8 @@ flowchart LR
     api --> actions[actions, MCP :8220]
     api --> bank[mock_bank :8100<br/>read-only MCP, REST, tokens]
     actions --> bank
-    bank --> db[(Postgres + pgvector)]
+    bank --> embeddings[Embedding model :8082]
+    api & pdp & bank --> db[(Postgres + pgvector)]
 ```
 
 1. The guardrail checks the message.
@@ -46,8 +47,6 @@ flowchart LR
 3. The planner splits the message into steps for narrow agents, which call MCP tools with the client's token.
 4. An action becomes a card, if the policies allow it.
 5. The editor writes the reply, and the guardrail checks it.
-
-A service is a folder; `core/` holds what they share, `evals/` the golden set and the gate.
 
 | Down | The client gets |
 | --- | --- |
@@ -82,7 +81,7 @@ For the cloud, set `LLM_CLOUD_*` in `.env` to an OpenAI-compatible API. Without 
 ```bash
 make up      # everything in the tmux session "bank"; the first start downloads the classifier, 640 MB
 make down    # stop it; the database keeps running
-make reset   # put the demo data back
+make seed    # put the demo data back
 ```
 
 Open http://127.0.0.1:8100. Anna may change her data, Ben only reads, Olivia is an operator. To see the backup work, press Ctrl-C in the `llm` pane and ask something.
@@ -93,7 +92,7 @@ Open http://127.0.0.1:8100. Anna may change her data, Ben only reads, Olivia is 
 make lint typecheck test   # test needs Docker
 make e2e                   # the running stack, no model; resets the demo data
 make gate                  # the golden set on real models, against evals/thresholds.json
-make scenarios             # longer dialogs on real models
+make scenarios             # longer dialogs on real models; one needs the cloud
 uv run python -m evals.guardrail_check   # the attack classifier alone, seconds
 ```
 
@@ -113,12 +112,13 @@ Roll back, then check that the files, prompts and settings are the ones that pas
 
 ```bash
 make down && git checkout v1.0 && make migrate seed up
-make verify
+make verify   # in another terminal: make up stays in tmux
 ```
 
 ## Fine-tuning
 
 ```bash
+make down
 LLM_PROVIDER_ORDER=cloud LLM_CAPTURE_DIR=data/finetune/capture make up
 make dataset   # the cloud model's calls and synthetic data, without the golden set's messages; paid
 ```
