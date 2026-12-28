@@ -13,17 +13,19 @@ RUNS = [
 ]
 
 
-@pytest.mark.parametrize(("agent", "runs", "known_facts"), [
-    ("kb", [], []),
-    ("kb", RUNS, ["Everyday 4417, Flex 8902"]),
-    ("kb", RUNS[1:], []),
-    ("actions", RUNS, []),
+TASK_WITH_FACTS = f"{TASK}\n\nWhat the bank's data says about the client:\n\nEveryday 4417, Flex 8902"
+
+
+@pytest.mark.parametrize(("agent", "runs", "expected_task"), [
+    ("kb", [], TASK),
+    ("kb", RUNS, TASK_WITH_FACTS),
+    ("kb", RUNS[1:], TASK),
+    ("actions", RUNS, TASK),
+    ("tickets", RUNS, TASK),
 ])
 def test_only_the_kb_agent_learns_what_the_data_agent_found(
-    agent: str, runs: list[dict], known_facts: list[str]
+    agent: str, runs: list[dict], expected_task: str
 ) -> None:
     """"The client's cards" says nothing to a search, and any other report may hold an attack."""
     step = Step(agent=agent, task=TASK, why="", action=False)
-    lines = build_step_task(step, runs).split("\n\n")
-    assert lines[0] == TASK
-    assert lines[2:] == known_facts
+    assert build_step_task(step, runs) == expected_task
