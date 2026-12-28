@@ -4,8 +4,8 @@ A release pins what the model layer answers with: the GGUF file (sha256 and sour
 
 ## Release
 
-- `check_last_run_for_release()` (template name `run_is_green_and_current`): `runs/last` must be readable, taken at HEAD on committed code (the runner writes `<rev>-dirty` otherwise), carry `outcome_pass`, and pass `evals.gate.check_thresholds`. Each refusal names the next command.
-- `compute_file_sha256()` (template name `sha256_of`): `hashlib.file_digest`, which reads in chunks.
+- `check_last_run_for_release()` (earlier name `run_is_green_and_current`): `runs/last` must be readable, taken at HEAD on committed code (the runner writes `<rev>-dirty` otherwise), carry `outcome_pass`, and pass `evals.gate.check_thresholds`. Each refusal names the next command.
+- `compute_file_sha256()` (earlier name `sha256_of`): `hashlib.file_digest`, which reads in chunks.
 - A local release needs a run in which the local model answered (`describe_local_run_problem`), and the run's `inference.server_model_file` must be the released file, paths resolved from the repository root. Without that check a release can borrow the proof of another file.
 - A run without a label is a draft that git ignores (`runs/*_run/`), so the release refuses it: its commit couldn't include the run. `make eval LABEL=<label>`.
 - `versions.json` keys models by `LLM_LOCAL_MODEL`, and a release refuses a different file under a key that is already released. One alias per file: `gemma-4-e4b-it-q4_k_m` (base) and `bank-chat-gemma-4-e4b-it-q4_k_m` (fine-tuned). The alias names the file. A stable role name for clients comes with the LiteLLM Router.
@@ -28,7 +28,7 @@ A release pins what the model layer answers with: the GGUF file (sha256 and sour
 ## Rollback
 
 - `scripts/rollback.py` switches `current` and commits `versions.json`. The confirmation is `launch_local --check` after the restart.
-- The course rolls back to v0.1. The drill swapped the file of v0.3, so it rolled back to v0.2, the version before it. Steps and results are in `docs/versions.md`.
+- The drill swapped the file of v0.3, so it rolled back to v0.2, the version before it. Steps and results are in `docs/versions.md`.
 
 ## Runs
 

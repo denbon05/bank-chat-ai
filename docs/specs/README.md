@@ -1,17 +1,14 @@
 # Specs
 
-These specs record the decisions behind each part, in the order it was built. They are frozen history: the code and the tests are the source of truth. The documents and runs they name are in the tag v1.0.
+Why each part was built the way it was, in the order it was built. Frozen history: the code and the tests are the source of truth. Names, documents and runs are from that time; the tag v1.0 has the documents and runs. "Step N" is the number of a spec, "smoke N" a group of checks in the old `tests/smoke.py`.
 
-| Step | Spec | Smoke | Status |
-| --- | --- | --- | --- |
-| 1 | Ready-made stack: no spec | 0 | done |
-| 2 | [Model providers and local model](02-providers.md) | 1, 6 | done |
-| 3 | [Evals and gate](03-evals-and-gate.md) | 7 | done |
-| 4 | [Local model adaptation](04-adaptation.md) | 8 | done |
-| 5 | [Fine-tuning dataset](05-dataset.md) | 13 | done |
-| 6 | [Releases and rollback](06-release.md) | 9 | done |
-| 7 | [Request routing](07-routing.md) | 10 | done |
-| 8 | [Personal data masking](08-masking.md) | 10 | done |
-| 9 | [Hybrid mode and degradation](09-hybrid.md) | 11 | done |
-| 10 | [Cost and break-even](10-economics.md) | 12 | done |
-| 11 | [Acceptance](11-acceptance.md) | all | done |
+2. [Model providers and local model](02-providers.md)
+3. [Evals and gate](03-evals-and-gate.md)
+4. [Local model adaptation](04-adaptation.md)
+5. [Fine-tuning dataset](05-dataset.md)
+6. [Releases and rollback](06-release.md)
+7. [Request routing](07-routing.md)
+8. [Personal data masking](08-masking.md)
+9. [Hybrid mode and degradation](09-hybrid.md)
+10. [Cost and break-even](10-economics.md)
+11. [Acceptance](11-acceptance.md)

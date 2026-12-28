@@ -21,7 +21,7 @@ Training records for the local model: the cloud model's calls (the teacher) and 
 `{id, source, origin, class, user, agent, trace_id, tools, messages}`:
 
 - `messages` is the OpenAI chat format. Each function_call is an assistant message of its own, a tool message carries `tool_call_id` and `name`, and the last message is the call's final output.
-- The system prompt and `tools` follow the client's rights (`permissions.visible_tools`), as `build_workers` does. The template guessed the actions prompt from the calls, so an actions turn that only asked which card got the no-write prompt.
+- The system prompt and `tools` follow the client's rights (`permissions.visible_tools`), as `build_workers` does. The earlier code guessed the actions prompt from the calls, so an actions turn that only asked which card got the no-write prompt.
 - `tools`: the offered tools as OpenAI function specs, listed from the MCP servers in process (`evals.run_evals.list_tool_specs_by_server`, shared with the run manifest).
 - `trace_id`: the client's turn the record comes from.
 - `origin`: `golden:<id>`, `dialog:<name>`, `seed:<name>`, `synth:paraphrase:<seed origin>`, `synth:kb_qa:<article>`, `synth:attack:<n>`.

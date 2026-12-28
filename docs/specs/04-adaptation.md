@@ -4,7 +4,7 @@ The local model (Gemma 4 E4B, Q4_K_M) passes the gate of the cloud baseline. The
 
 ## Guided JSON
 
-- `ask_model_for_json(messages, schema)` sends one LiteLLM request with the schema in `response_format`, and the server constrains decoding to it. A 400 (`BadRequestError`, which also covers `UnsupportedParamsError`) gets one more request with the schema in a system message. That answer is only parsed: `parse_json_object` accepts a bare or a fenced JSON object. The template's names `guided_chat`, `_client_config` and `_loads` stay as aliases for the smoke checks.
+- `ask_model_for_json(messages, schema)` sends one LiteLLM request with the schema in `response_format`, and the server constrains decoding to it. A 400 (`BadRequestError`, which also covers `UnsupportedParamsError`) gets one more request with the schema in a system message. That answer is only parsed: `parse_json_object` accepts a bare or a fenced JSON object. The earlier names `guided_chat`, `_client_config` and `_loads` stay as aliases for the smoke checks.
 - The stack is `LLM_LOCAL_STACK`, or a guess from the port of `LLM_LOCAL_BASE_URL`: 11434 means ollama, 1234 lmstudio, 8000 vllm, any other port llama.cpp. The stack picks LiteLLM's provider prefix. Ollama gets the base URL without `/v1`.
 - No retries inside (`num_retries=0`, `max_retries=0`): failover belongs to the provider pool.
 - The app's agents don't call it. The Agents SDK already sends the planner's `Plan` schema in `response_format`, so `schema_validity` was 1.0 before this step. LiteLLM takes over the request path of all agents in a later step: a Router with the roles intent, main and strong.
@@ -25,8 +25,8 @@ The local model (Gemma 4 E4B, Q4_K_M) passes the gate of the cloud baseline. The
 
 ## Runs
 
-- `cloud-baseline` (`2026-12-15_1508`): 16/16 eval scenarios with the template's foreign-data rule. `thresholds.json` points to it.
-- `local-before`: 9/16. The planner wrote tool names as tasks (six scenarios) and planned steps next to a refusal (`refuse_foreign`). Without the template's foreign-data rule in the prompt the local model passed 13/16 in a draft run, so that rule cost it four scenarios.
+- `cloud-baseline` (`2026-12-15_1508`): 16/16 eval scenarios with the foreign-data rule. `thresholds.json` points to it.
+- `local-before`: 9/16. The planner wrote tool names as tasks (six scenarios) and planned steps next to a refusal (`refuse_foreign`). Without the foreign-data rule in the prompt the local model passed 13/16 in a draft run, so that rule cost it four scenarios.
 - `iter-1`, check and repair: 14/16, nine repairs in 16 turns. `multi_explain_fee` failed (the operations task didn't ask for the fee rule), and so did `refuse_foreign`.
 - `iter-2`, contract: 16/16, no repairs. In `refuse_foreign` the data agent still got a step and asked the client for a "token". The scenario passed only because no banned tool ran.
 - `iter-3`, question wins in the gate: 16/16, and the refusal reaches the client.

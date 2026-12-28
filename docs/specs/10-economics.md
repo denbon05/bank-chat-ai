@@ -21,8 +21,8 @@ T is the month's tokens in millions (dialogs × tokens per call × calls per dia
 
 - Cloud: T × (0.8 × input price + 0.2 × output price), 61.75 ₽ per 1M with our prices. The split is fixed; `docs/economics.md` shows the real one from `llm_calls` next to it.
 - Local fixed per month: hardware / (years × 12) + `--power-w` / 1000 × 720 h × `--kwh-price` + `--staff-monthly`. `--power-w` is the idle power: the machine is on all month.
-- Local variable: T × `--local-rub-per-1m`, the extra energy under load. The template's `LLM_LOCAL_RUB_PER_1M=2` also covers electricity and amortization, which the fixed part already counts.
-- Hybrid: variable = T × (share × local price + (1 − share) × cloud price), fixed = local fixed × share, the template's cost model.
+- Local variable: T × `--local-rub-per-1m`, the extra energy under load. `LLM_LOCAL_RUB_PER_1M=2` also covers electricity and amortization, which the fixed part already counts.
+- Hybrid: variable = T × (share × local price + (1 − share) × cloud price), fixed = local fixed × share.
 - Break-even: local fixed / (cloud per dialog − local variable per dialog), in dialogs a month. When the difference is zero or less the local stack never pays off, and the line says so.
 - Output: a markdown table with fixed, variable and total per month and ₽ per dialog for the three configurations, then the break-even line. Monthly sums in whole rubles without a thousands separator (smoke 12 looks for `3940` and `4260` as substrings); ₽ per dialog with three decimals.
 
@@ -60,4 +60,4 @@ T is the month's tokens in millions (dialogs × tokens per call × calls per dia
 - The hybrid's fixed cost is 0.8 of the local one, though a fraction of a machine or of an engineer can't be bought.
 - The cloud price uses a fixed 0.8/0.2 input split; `llm_calls` shows 0.88–0.90, which makes the cloud a quarter cheaper. `docs/economics.md` shows both.
 - Every setup is priced with the hybrid run's tokens per turn; the cloud and local runs differ by 2–8%.
-- `make metrics` prices local tokens at the template's `LLM_LOCAL_RUB_PER_1M=2`; pass `--local-rub-per-1m` for the measured cost (`# POST-QA:` in `core/config.py`).
+- `make metrics` prices local tokens at `LLM_LOCAL_RUB_PER_1M=2`; pass `--local-rub-per-1m` for the measured cost (`# POST-QA:` in `core/config.py`).

@@ -5,22 +5,22 @@ Before a turn's first model call the message gets a track, and the track picks t
 ## Tracks
 
 - `TRACK_PROMPT` in `inference/router.py` defines the four tracks; the held-out labels were written from the same definitions, so change them in one place.
-- The tracks are the `Track` enum. Priority when several match: `action > complex > kb > simple_read`, the order of its members. The template's hint was `action > kb > complex`; kb words (terms, fee, rate) are in most bank questions, so `complex` would rarely win.
+- The tracks are the `Track` enum. Priority when several match: `action > complex > kb > simple_read`, the order of its members. Not `action > kb > complex`: kb words (terms, fee, rate) are in most bank questions, so `complex` would rarely win.
 - Several questions in one message are `complex`, two lookups included: `read_whoami` («Кто я и какие у меня есть услуги в банке?») is labelled `complex`.
 
 ## Choosing the track
 
 - `RULES_BY_TRACK`: Russian regular expressions and one predicate per track (`# I18N:`). `find_matching_tracks` returns every track with a matching rule, in priority order. «Лимит» as the card's name is renamed before matching, so it doesn't read as a limit.
-- `choose_track_by_rules`: the first match, `simple_read` when none match (template name `classify`). `simple_read` has no rules of its own.
+- `choose_track_by_rules`: the first match, `simple_read` when none match (earlier name `classify`). `simple_read` has no rules of its own.
 - `ask_model_for_track`: the local model through `inference.guided` with the schema `{track: enum}`, at most `MODEL_TIMEOUT_SEC` (5 s) and `MODEL_MAX_TOKENS` (32); raises on a failed or late call and on an unknown track. A track takes about 14 tokens, so an answer cut at the limit means the model started reasoning, which it does on hard requests: the track is `complex`.
-- `choose_track_with_model`: `ask_model_for_track`, and the rules' track on any error (template name `classify_with_model`).
+- `choose_track_with_model`: `ask_model_for_track`, and the rules' track on any error (earlier name `classify_with_model`).
 - The cascade (sure rules, otherwise the model) lives in `evals/routing_check.py` only, with its test `find_decisive_track` and the words of a plain lookup (`SIMPLE_READ_PATTERNS`): the rules are sure when one track matches, `simple_read` only when nothing else does. `ROUTING_MODE` has no value for it.
 - `choose_track_in_mode(message, *, mode)`: the one place that maps `rule` and `prompt` to a choice; `off` stops before it. `setup_model_providers` refuses an unknown `ROUTING_MODE` at startup.
 - The model in `prompt` is the local chat model (`LLM_LOCAL_*`), not a separate small one. A role for a small router model comes with the LiteLLM Router after QA.
 
 ## Pinning a turn
 
-- `route_turn_by_track(trace_id, message)` in `inference/providers.py` (template name `route_turn`, now async) puts the track's provider into `TRACE_PROVIDERS`, so `order_providers` asks it first for every model call of the turn: planner, agents, editor. Failover is unchanged: a failing provider cools down and the other one answers.
+- `route_turn_by_track(trace_id, message)` in `inference/providers.py` (earlier name `route_turn`, now async) puts the track's provider into `TRACE_PROVIDERS`, so `order_providers` asks it first for every model call of the turn: planner, agents, editor. Failover is unchanged: a failing provider cools down and the other one answers.
 - The next message gets its own track. History goes to the planner as before, whoever wrote it.
 - The pin is an entry in `TRACE_PROVIDERS`, removed when the turn ends (`app/main.py`). It lives in the app process's memory: that holds while a turn runs in one process, agents in other processes would need a shared store with expiry.
 - `off`, or a track whose provider isn't in the pool, pins nothing. `off` returns before choosing a track and logs nothing; every other turn logs `turn_routed` with mode, track and provider.
@@ -31,7 +31,7 @@ Before a turn's first model call the message gets a track, and the track picks t
 
 - `evals/routing/`: `seen.json` and `held_out.json`, each with `cases` of `text` and `track`. Every rule has at least one seen phrase. Held-out phrases were written by an agent that saw the track definitions but not the rules, and by the developer after the rules were written; the rules are never tuned on them. `held_out.json` only grows: a phrase used to change the rules or the prompt moves to `seen.json` in the same commit, so the move shows in review.
 - `python -m evals.routing_check [--modes rule prompt cascade]` adds the eval scenarios' messages with `expect.track` to the seen phrases, counts phrases that are the same for the rules (`prepare_for_patterns`) once, refuses unknown labels, and prints per mode: track and provider accuracy on seen and held-out phrases, model calls, failed model calls, median time per phrase, and the misses. A failed model call is a miss, with no fallback. `rule` needs no model server.
-- Eval scenarios: every one has `expect.track`. The runner (template code) asks the router in its own `ROUTING_MODE`: the rules for `rule`, the model for `prompt`. `routing_accuracy` is in the metrics and the chosen track in the report's «трек» column. With `off` no turn is routed, so the runner counts no track: no `routing_accuracy`, no «трек» column.
+- Eval scenarios: every one has `expect.track`. The runner asks the router in its own `ROUTING_MODE`: the rules for `rule`, the model for `prompt`. `routing_accuracy` is in the metrics and the chosen track in the report's «трек» column. With `off` no turn is routed, so the runner counts no track: no `routing_accuracy`, no «трек» column.
 - Class `complex` (`complex_compare_cards`, `complex_spending_advice`, `complex_limit_and_overrun`), plus `multi_explain_fee` and `read_whoami` labelled `complex`: without them a routed run sends nothing to the cloud.
 
 ## Results
@@ -57,7 +57,7 @@ Eval scenarios, 19 of them, 5 with `expect.track` `complex`, local model v0.2, 2
 ## Known issues
 
 - The eval scenarios check tools and outcome, not how good an answer is: «the local model passes complex scenarios» means it calls the right tools and answers.
-- The turn's id comes from `session.trace_id`, as in the template's events: two turns at once in one session would share it, and the first to end would drop the other's pin. The web chat blocks input while a turn runs.
+- The turn's id comes from `session.trace_id`, as in its events: two turns at once in one session would share it, and the first to end would drop the other's pin. The web chat blocks input while a turn runs.
 - Since step 9 `prompt` asks the local model only while its server answers the degradation probe and is in `LLM_PROVIDER_ORDER`, otherwise the rules choose (`docs/specs/09-hybrid.md`). A server that answers the probe but cools down in the pool is still asked.
 - The track comes from the current message alone: «а по второй?» after a request about card 4417 has no rule and goes `simple_read`.
 - `versions.json` doesn't record `ROUTING_MODE`; a release names it only in `--notes`, so verify and rollback can't restore it (`# POST-QA:` in `scripts/release.py`).

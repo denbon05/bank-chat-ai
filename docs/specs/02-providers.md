@@ -1,6 +1,6 @@
 # Model providers
 
-`inference/providers.py`. The rest of the app calls `setup_model_providers` (exported as `setup_pool`, the name Hexlet's tests import), `resolve` and `run` and never learns which provider answers.
+`inference/providers.py`. The rest of the app calls `setup_model_providers` (exported as `setup_pool`, the name the smoke script imports), `resolve` and `run` and never learns which provider answers.
 
 - The app uses the providers of `LLM_PROVIDER_ORDER` that have a base URL and a model in `.env`. With none of them it doesn't start.
 - Failover is per model request, not per agent run: a rerun would repeat tool calls and could create a second confirmation card.

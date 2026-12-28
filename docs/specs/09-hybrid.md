@@ -18,7 +18,7 @@ The local model serves the usual turns, the cloud gets the complex ones masked, 
 ## The turn
 
 - `run_turn` order: input guardrail → live card (code only, works in every mode) → mode → routing → plan, agents, editor → output guardrail → reply with the notice before the answer.
-- Mode `none` from the probe goes straight to the template's hook `_degrade_turn`: audit `escalated` with `mode=none; no model provider answers the probe`, `create_ticket` through the action MCP, the reply `NONE_NOTICE` plus «Тикет t_…». No model is asked, so it takes milliseconds even with hung servers. The hook also catches a model error that escapes the turn, as before.
+- Mode `none` from the probe goes straight to the hook `_degrade_turn`: audit `escalated` with `mode=none; no model provider answers the probe`, `create_ticket` through the action MCP, the reply `NONE_NOTICE` plus «Тикет t_…». No model is asked, so it takes milliseconds even with hung servers. The hook also catches a model error that escapes the turn, as before.
 - Before the hook, a card created in the failed turn is settled `denied`: the client sees a card only after the editor, and a later «да» must not carry out an action they never saw.
 - `route_turn_by_track(trace_id, message, *, live_provider_names)`: with `ROUTING_MODE=prompt` and no live local server the rules choose the track (the routing model runs on the local server). When the track's provider doesn't answer, the turn is pinned to the first live one: a hung server would hold the first request for the full 60 s request timeout before failover.
 - `build_client_notice(mode, track)` adds a note only to tracks the mode moves off their usual provider: `local_only` + `complex` → `LOCAL_ONLY_COMPLEX_NOTICE` (the local model answers as usual; the note says the answer is simpler); `cloud_only` + any other track, or no track → `CLOUD_ONLY_NOTICE`; `none` → `NONE_NOTICE`; otherwise `""`.
@@ -28,7 +28,7 @@ The local model serves the usual turns, the cloud gets the complex ones masked, 
 
 ## Names
 
-- `check` and `notice_for` are the template's names, which smoke 11 imports: aliases under `# POST-QA:` at the bottom of `inference/degrade.py`.
+- `check` and `notice_for` are the earlier names, which smoke 11 imports: aliases under `# POST-QA:` at the bottom of `inference/degrade.py`.
 
 ## Measuring
 
@@ -48,7 +48,7 @@ The local model serves the usual turns, the cloud gets the complex ones masked, 
 
 - The probe checks that a server answers, not that it serves: a revoked cloud key or an exhausted quota answers the probe, the 401 doesn't fail over, and the turn ends in the hook's ticket although the local model works.
 - The cooldown and the probe may disagree for up to a minute: during a burst of 429s the cloud cools down but answers the probe, so the mode stays `ok` and a complex turn answered locally gets no note.
-- The probe runs per provider one after another: with both servers hung a turn waits up to 6 s every 20 s. The hook's own `degrade.check` (template code) runs on the event loop and probes again when a long turn outlived the cache.
+- The probe runs per provider one after another: with both servers hung a turn waits up to 6 s every 20 s. The hook's own `degrade.check` runs on the event loop and probes again when a long turn outlived the cache.
 - The hook says «модели чата недоступны» and opens «авария: оба провайдера недоступны» for any error that escapes the turn, a bug or a rejected request too.
 - With `ROUTING_MODE=off` a turn has no track, so `local_only` adds no note to complex questions.
 - `CLOUD_ONLY_NOTICE` says the data is hidden; with `ANONYMIZE_CLOUD=0` it isn't.
