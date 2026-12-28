@@ -18,7 +18,7 @@ from api.inference.providers import TRACE_PROVIDERS
 from api.repositories import cards
 from api.sessions import Session
 from api.turn.card_answers import CANCELED_REPLY, NO_CARD_REPLY
-from api.turn.results import REFUSAL_GUARDRAIL_DOWN_ACTION, REFUSAL_UNSAFE
+from api.turn.results import FAILURE_NOTICE, REFUSAL_GUARDRAIL_DOWN_ACTION, REFUSAL_UNSAFE
 from core import config, db
 from evals import stack_client
 from scripts import show_trace
@@ -302,14 +302,25 @@ def test_turn_that_shows_no_card_leaves_the_older_one_open(
 
 
 def test_card_of_a_failed_turn_takes_no_answer(session: Session, stub_model: StubModel) -> None:
-    """The editor fails after the card is made, so the client gets a ticket instead of the card."""
+    """The editor fails after the card is made: the client gets a ticket, and the models aren't blamed."""
     older_card = show_card(session)
     plan_card(stub_model)
     del stub_model.answer_by_prompt[EDITOR_PROMPT]
     events = asyncio.run(send_message(session, "block card 4417"))
 
-    assert stack_client.reply_text(events).startswith(degrade.NONE_NOTICE)
+    assert stack_client.reply_text(events).startswith(FAILURE_NOTICE)
     assert cards.find_live_card(session.session_id) == older_card
+
+
+@pytest.mark.usefixtures("stub_model")
+def test_client_hears_that_no_model_answers(session: Session) -> None:
+    """The model's server passes the probe and then drops every request."""
+    def drop_connection(request_body: dict) -> dict:
+        raise httpx2.ConnectError("connection refused")
+
+    PROVIDERS[:] = [build_stub_provider(drop_connection)]
+    events = asyncio.run(send_message(session, "a message"))
+    assert stack_client.reply_text(events).startswith(degrade.NONE_NOTICE)
 
 
 def test_card_made_for_a_closed_page_takes_no_answer(

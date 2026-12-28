@@ -10,7 +10,7 @@ from api.agents.editor import build_editor, editor_task
 from api.agents.llm import run_agent
 from api.agents.planner import Plan, Step
 from api.agents.workers import build_step_task, build_workers
-from api.inference import PROVIDERS, degrade, route_turn_by_track
+from api.inference import PROVIDERS, NoProviderAvailableError, degrade, route_turn_by_track
 from api.inference.router import Track
 from api.repositories import cards
 from api.repositories.cards import Card
@@ -18,6 +18,7 @@ from api.turn.answers import classify_answer
 from api.turn.card_answers import apply_card_answer
 from api.turn.guardrail_checks import check_input
 from api.turn.results import (
+    FAILURE_NOTICE,
     REFUSAL_UNSAFE,
     collect_kb_sources,
     send_outage_ticket,
@@ -69,7 +70,9 @@ async def answer_with_agents(turn: Turn, message: str, emit: Emit) -> None:
     # runs in a thread while the other sessions' turns go on.
     degradation = await asyncio.to_thread(degrade.find_degradation_mode, PROVIDERS)
     if degradation["mode"] == degrade.Mode.NONE:
-        await send_outage_ticket(turn, message, reason="no model provider answers the probe", emit=emit)
+        await send_outage_ticket(
+            turn, message, notice=degrade.NONE_NOTICE, reason="no model provider answers the probe", emit=emit
+        )
         return
     track = await route_turn(
         turn, message, live_provider_names=degradation["live_provider_names"], emit=emit
@@ -88,7 +91,9 @@ async def answer_with_agents(turn: Turn, message: str, emit: Emit) -> None:
         sources = collect_kb_sources(runs)
     except Exception as error:
         logger.exception("turn_degraded", error=repr(error))
-        await send_outage_ticket(turn, message, reason=repr(error)[:160], emit=emit)
+        # Only the first is an outage of the models; anything else is a fault of the chat.
+        notice = degrade.NONE_NOTICE if isinstance(error, NoProviderAvailableError) else FAILURE_NOTICE
+        await send_outage_ticket(turn, message, notice=notice, reason=repr(error)[:160], emit=emit)
         return
     await send_reply(
         turn, editor_run["report"], sources=sources,

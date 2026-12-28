@@ -20,8 +20,8 @@ def _load_env() -> None:
 _load_env()
 
 # Our HTTP clients are created with trust_env=False: a system proxy must not
-# intercept calls to these addresses.
-# POST-QA: LiteLLM's client, which asks the local model for JSON, still uses the proxy.
+# intercept calls to these addresses. LiteLLM's client, which asks the local
+# model for the track, still uses the proxy.
 MOCK_BANK_PORT = int(os.environ.get("MOCK_BANK_PORT", "8100"))
 MOCK_BANK_URL = f"http://127.0.0.1:{MOCK_BANK_PORT}"
 ISSUER_URL = MOCK_BANK_URL  # the mock bank's process also issues the tokens

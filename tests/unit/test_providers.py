@@ -63,9 +63,9 @@ def get_answering_provider(trace_id: str) -> str:
     return provider.name
 
 
-@pytest.mark.parametrize("status", [429, 503, None])
+@pytest.mark.parametrize("status", [401, 402, 403, 429, 503, None])
 def test_failed_provider_hands_over(local_server: StubServer, status: int | None) -> None:
-    """A rate limit, an overload or a dead server passes the request to the next provider."""
+    """A refused key, spent credits, a rate limit, an overload or a dead server passes the request on."""
     local_server.status = status
     assert get_answering_provider("turn") == "cloud"
 
@@ -80,8 +80,8 @@ def test_gemini_gets_a_signature_on_unsigned_tool_calls() -> None:
 
 
 def test_rejected_request_is_not_repeated_elsewhere(local_server: StubServer) -> None:
-    """A request the provider refuses as wrong, such as a bad key, fails instead of moving on."""
-    local_server.status = 401
+    """A request the provider refuses as wrong fails instead of moving on."""
+    local_server.status = 400
     with pytest.raises(APIStatusError):
         get_answering_provider("turn")
 

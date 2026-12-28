@@ -17,7 +17,8 @@ write the answer from the tool's result. Each request goes its own way:
     the first provider
       answers            -> it also gets the turn's next requests
       429, 5xx, timeout  -> it cools down, the next provider gets the request
-      any other error    -> the error is raised: the request or the key is wrong
+      401, 402, 403      -> the same: its key or its credits ran out
+      any other error    -> the error is raised: the request is wrong
 
 A turn is all the work on one client message, and trace_id is its id. Cooling
 down means getting no requests for LLM_FAILOVER_COOLDOWN_SEC, so that a broken
@@ -53,7 +54,7 @@ from openai import APIConnectionError, APIError, APIStatusError, AsyncOpenAI
 from openai.types.responses.response_prompt_param import ResponsePromptParam
 
 from api.inference import router
-from api.inference.anonymizer import MaskedAsyncOpenAI
+from api.inference.anonymizer import MaskedAsyncOpenAI, is_masking_on
 from core import config
 from core.config import ROOT
 from core.logging import get_logger
@@ -94,6 +95,9 @@ class Provider:
 class NoProviderAvailableError(Exception):
     """Every provider failed the request."""
 
+
+# The key is wrong or revoked, the credits ran out, the key has no right to the model.
+ACCOUNT_ERROR_STATUSES = (401, 402, 403)
 
 # In order of preference. Filled in place: other modules import the list itself.
 PROVIDERS: list[Provider] = []
@@ -140,7 +144,7 @@ def setup_model_providers() -> list[Provider]:
             api_key = os.environ.get(f"{prefix}_API_KEY", "")
             provider = build_provider(name=name, base_url=base_url, model=model, api_key=api_key)
             # Only the cloud is outside the perimeter: the local model sees the data as is.
-            if name == "cloud" and os.environ.get("ANONYMIZE_CLOUD", "1") != "0":
+            if name == "cloud" and is_masking_on():
                 provider.client = MaskedAsyncOpenAI(provider.client)
             configured_providers.append(provider)
     if not configured_providers:
@@ -231,10 +235,10 @@ def is_worth_switching(error: APIError) -> bool:
     """Return whether another provider may answer the request this one failed.
 
     It may when the provider is overloaded (429), broken (5xx), too slow or out
-    of reach. A bad request or a wrong key would fail there too, or stay hidden.
+    of reach, or refuses our account. A bad request would fail there too.
     """
     if isinstance(error, APIStatusError):
-        return error.status_code == 429 or error.status_code >= 500
+        return error.status_code in (*ACCOUNT_ERROR_STATUSES, 429) or error.status_code >= 500
     # A timeout is an APIConnectionError too.
     return isinstance(error, APIConnectionError)
 

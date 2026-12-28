@@ -17,6 +17,7 @@ from typing import Any, TypedDict
 
 import httpx2
 
+from api.inference.anonymizer import is_masking_on
 from api.inference.router import Track
 from core.logging import get_logger
 
@@ -53,7 +54,8 @@ LOCAL_ONLY_COMPLEX_NOTICE = (
     "I'm working without the cloud model right now, so my answer to a complex question will be simpler "
     "than usual. If you need a detailed one, I can call an operator."
 )
-CLOUD_ONLY_NOTICE = "The backup cloud model is answering right now: your personal data is hidden before sending."
+CLOUD_ONLY_NOTICE = "The backup cloud model is answering right now."
+CLOUD_ONLY_MASKED_NOTICE = "The backup cloud model is answering right now: your personal data is hidden before sending."
 
 
 def is_answering(provider: Any) -> bool:
@@ -77,8 +79,6 @@ def is_answering(provider: Any) -> bool:
 
 def find_degradation_mode(providers: Sequence[Any]) -> DegradationMode:
     """Return the mode and the names of the providers whose servers answer a probe."""
-    # POST-QA: take liveness from LiteLLM's cooldowns and health checks: the pool's
-    # cooldown and this probe are two states that may disagree for up to a minute.
     live_provider_names = [provider.name for provider in providers if is_answering(provider)]
     if not live_provider_names:
         mode = Mode.NONE
@@ -103,5 +103,5 @@ def build_client_notice(mode: str, track: str = "") -> str:
     if mode == Mode.LOCAL_ONLY and track == Track.COMPLEX:
         return LOCAL_ONLY_COMPLEX_NOTICE
     if mode == Mode.CLOUD_ONLY and track != Track.COMPLEX:
-        return CLOUD_ONLY_NOTICE
+        return CLOUD_ONLY_MASKED_NOTICE if is_masking_on() else CLOUD_ONLY_NOTICE
     return ""
