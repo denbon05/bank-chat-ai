@@ -1,12 +1,16 @@
 """The client's "yes" to a card with a real database: the card's state, the key and the audit."""
 import asyncio
+from collections.abc import Callable
 
 import pytest
 
-from api import main, sessions
 from api.adapters import guardrail_client
 from api.adapters.pep import Decision
-from api.turn import cards, orchestrator
+from api.repositories import cards
+from api.sessions import Session
+from api.turn.card_answers import confirm_and_execute, escalate_card
+from api.turn.run import run_turn
+from api.turn.state import Turn
 from core import db
 from tests.integration.stubs import TOOL_FAILED, StubMcpPool, StubPep, build_session
 
@@ -24,8 +28,8 @@ def test_card_executed_twice_reaches_the_action_server_once() -> None:
     session = build_session(mcp_pool=mcp_pool)
     card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
 
-    first_reply = asyncio.run(orchestrator.execute_pending(session, card))
-    second_reply = asyncio.run(orchestrator.execute_pending(session, card))
+    first_reply = asyncio.run(confirm_and_execute(Turn(session), card))
+    second_reply = asyncio.run(confirm_and_execute(Turn(session), card))
 
     assert first_reply.startswith("Done")
     assert "already" in second_reply
@@ -41,19 +45,19 @@ def test_card_executed_twice_reaches_the_action_server_once() -> None:
     ]
 
 
-def test_failed_action_and_ticket_are_not_reported_as_done(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_failed_action_and_ticket_are_not_reported_as_done() -> None:
     """When the bank is down behind the action server, the client and the audit learn about every failure."""
     session = build_session(mcp_pool=StubMcpPool(TOOL_FAILED))
     card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
-    monkeypatch.setattr(orchestrator, "PROVIDERS", [])
     outage_events = []
 
     async def fail_three_times() -> list[str]:
         async def collect(event: dict) -> None:
             outage_events.append(event)
 
-        await orchestrator.run_turn(session, "What is my balance?", collect)
-        return [await orchestrator.execute_pending(session, card), await orchestrator.escalate(session, card, "test")]
+        # No provider is set up here, so this turn ends with a ticket.
+        await run_turn(Turn(session), "What is my balance?", collect)
+        return [await confirm_and_execute(Turn(session), card), await escalate_card(Turn(session), card)]
 
     action_reply, ticket_reply = asyncio.run(fail_three_times())
     assert "didn't go through" in action_reply
@@ -75,7 +79,7 @@ def test_only_a_missing_text_check_leaves_the_card_open(reason: str, state: str)
     """A "yes" the policy refused closes the card, unless the guardrail was down."""
     session = build_session(pep=StubPep(Decision(allowed=False, reason=reason)))
     card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
-    asyncio.run(orchestrator.execute_pending(session, card))
+    asyncio.run(confirm_and_execute(Turn(session), card))
     assert read_card_state(card.pending_id) == state
 
 
@@ -102,37 +106,46 @@ def test_answer_to_a_card_is_checked_by_its_meaning(
     monkeypatch.setattr(guardrail_client, "check", refuse_all_but_answers)
     session = build_session()
     card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
-    asyncio.run(orchestrator.run_turn(session, message, ignore_event))
+    asyncio.run(run_turn(Turn(session), message, ignore_event))
     assert checked_texts == [checked_text]
     assert read_card_state(card.pending_id) == state
 
 
-@pytest.mark.parametrize("is_typed", [True, False])
-def test_yes_does_not_execute_a_card_cancelled_meanwhile(
-    monkeypatch: pytest.MonkeyPatch, is_typed: bool
+def open_card(session: Session, mask: str = "4417") -> cards.Card:
+    """Open a card to block the bank card with this mask."""
+    return cards.create(session, action="block_card", details={"mask": mask}, view={"card": f"card •{mask}"})
+
+
+def cancel_card(session: Session) -> None:
+    """Close the open card, as a press of "no" does."""
+    card = cards.find_active(session)
+    assert card is not None
+    cards.settle(session, card, state="rejected")
+
+
+@pytest.mark.parametrize(("has_card", "change_cards"), [
+    pytest.param(True, cancel_card, id="canceled"),
+    pytest.param(True, open_card, id="replaced"),
+    pytest.param(False, open_card, id="first_card"),
+])
+def test_waiting_yes_executes_no_card_it_was_not_sent_for(
+    has_card: bool, change_cards: Callable[[Session], object]
 ) -> None:
-    """The card is read after the "yes" is checked: the client may cancel it during the check."""
+    """A "yes" sent during another turn can't confirm what that turn left open: the client hasn't seen it."""
     mcp_pool = StubMcpPool()
     session = build_session(mcp_pool=mcp_pool)
-    monkeypatch.setitem(sessions.SESSIONS, session.session_id, session)
-    card = cards.create(session, action="block_card", details={"mask": "4417"}, view={"card": "card •4417"})
+    if has_card:
+        open_card(session)
 
-    async def cancel_during_the_check(text: str, mode: str) -> guardrail_client.Verdict:
-        """Cancel the card, as a "no" given in the meantime does, and call the "yes" safe."""
-        cards.settle(session, card, "rejected")
-        return guardrail_client.Verdict(safe=True)
+    async def ignore_event(event: dict) -> None:
+        pass
 
-    monkeypatch.setattr(guardrail_client, "check", cancel_during_the_check)
-    replies = []
+    async def say_yes_during_another_turn() -> None:
+        async with session.turn_lock:
+            waiting_yes = asyncio.create_task(run_turn(Turn(session), "yes", ignore_event))
+            await asyncio.sleep(0)  # the "yes" arrives and waits for the lock
+            change_cards(session)
+        await waiting_yes
 
-    async def collect_reply(event: dict) -> None:
-        replies.append(event["text"])
-
-    if is_typed:
-        asyncio.run(orchestrator.run_turn(session, "yes", collect_reply))
-    else:
-        press = {"session_id": session.session_id, "answer": "yes"}
-        replies.append(asyncio.run(main.decide_card(card.pending_id, press))["text"])
-
-    assert replies == [cards.NO_CARD_REPLY]
-    assert mcp_pool.called_tool_names == []
+    asyncio.run(say_yes_during_another_turn())
+    assert "execute_action" not in mcp_pool.called_tool_names

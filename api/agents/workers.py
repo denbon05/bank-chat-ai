@@ -1,10 +1,12 @@
 """The agents that carry out a plan, each with only the tools of its own field."""
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from api.agents import llm
 from api.agents.planner import Step
-from api.agents.wrap import wrap_tools
-from api.sessions import Session
+from api.agents.wrap import build_agent_tools
+from api.turn.state import Turn
 
 # agent id → its title in the editor's prompt and in llm_calls, and its tools
 CATALOG: dict[str, dict] = {
@@ -131,24 +133,22 @@ PROMPTS = {
     "actions": ACTIONS_PROMPT, "tickets": TICKETS_PROMPT,
 }
 
-READ_DEFAULT = ("data", "ops", "kb")
 
-
-def build_workers(session: Session, agent_ids: tuple[str, ...] = READ_DEFAULT) -> dict:
+def build_workers(turn: Turn, agent_ids: Iterable[str]) -> dict:
     """Return the agents with these ids, each with those of its tools that the session may use."""
     workers = {}
     for agent_id in agent_ids:
         spec = CATALOG.get(agent_id)
         if spec is None:
             continue
-        tools = wrap_tools(session, spec["tools"])
+        tools = build_agent_tools(turn, spec["tools"])
         prompt = PROMPTS[agent_id]
         if agent_id == "actions" and "prepare_block_card" not in {t.name for t in tools}:
             # The usual prompt orders the model to call the prepare tools. The demo's
             # users have all of them or none, so one tool tells which.
             prompt = ACTIONS_NO_WRITE_PROMPT
         workers[agent_id] = llm.build_agent(
-            f"{spec['title']} ({session.login})", prompt, tools=tools,
+            f"{spec['title']} ({turn.session.login})", prompt, tools=tools,
         )
     return workers
 

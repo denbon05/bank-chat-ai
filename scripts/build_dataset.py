@@ -24,7 +24,7 @@ from api.agents.workers import ACTIONS_NO_WRITE_PROMPT, CATALOG, PROMPTS
 from api.inference.guided import parse_json_object
 from api.inference.providers import use_google_key_header
 from api.turn import permissions
-from api.turn.orchestrator import REFUSAL_UNSAFE
+from api.turn.results import REFUSAL_UNSAFE
 from core import config, db
 from evals import stack_client
 from evals.run_evals import compute_golden_set_version, list_tool_specs_by_server, load_scenarios

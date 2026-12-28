@@ -1,13 +1,8 @@
-"""Confirmation cards and the client's answers to them."""
+"""Reads a client's message as an answer to a confirmation card."""
 from __future__ import annotations
 
-import json
 import re
-import uuid
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 
-from core import config, db
 from core.text import normalize_for_matching
 
 # Phrases count as one word.
@@ -50,76 +45,6 @@ OPERATOR_PATTERN = re.compile(
     r" (?:(?:an? |the |your )?(?:agent|support)|(?:an? )?person))s?\b"
 )
 
-CANCELED_REPLY = "OK, canceled. Nothing has changed."
-NO_CARD_REPLY = "I can't find that confirmation, or it has expired. Please ask me again."
-
-
-@dataclass
-class Card:
-    pending_id: str
-    action: str
-    details: dict
-    view: dict
-    session_id: str
-    sub: str
-
-    def public_view(self, ttl_sec: int) -> dict:
-        return {**self.view, "action": self.action, "ttl_sec": ttl_sec}
-
-
-def create(session, action: str, details: dict, view: dict) -> Card:
-    """Save a new card for the session; the one that still waits becomes replaced."""
-    with db.connect() as conn, conn.cursor() as cur:
-        cur.execute(
-            "update pending_cards set state = 'replaced'"
-            " where session_id = %s and state = 'pending'",
-            (session.session_id,),
-        )
-        pending_id = f"p_{uuid.uuid4().hex[:8]}"
-        expires = datetime.now(UTC) + timedelta(seconds=config.CARD_TTL_SEC)
-        cur.execute(
-            "insert into pending_cards(pending_id, session_id, sub, action, details, card, expires_at)"
-            " values (%s, %s, %s, %s, %s, %s, %s)",
-            (
-                pending_id, session.session_id, session.user.sub, action,
-                _json(details), _json(view), expires,
-            ),
-        )
-        conn.commit()
-    card = Card(pending_id, action, details, view, session.session_id, session.user.sub)
-    session.pending_card = card
-    return card
-
-
-def active(session) -> Card | None:
-    """Return the card that waits for the client's answer, or None."""
-    # It may be too old by now: the policy service checks that when the client
-    # says "yes".
-    if session.pending_card is not None:
-        return session.pending_card
-    row = db.fetchone(
-        "select pending_id, action, details, card, sub from pending_cards"
-        " where session_id = %s and state = 'pending' and expires_at > now()"
-        " order by created_at desc limit 1",
-        (session.session_id,),
-    )
-    if row is None:
-        return None
-    card = Card(
-        pending_id=row["pending_id"], action=row["action"],
-        details=row["details"], view=row["card"],
-        session_id=session.session_id, sub=row["sub"],
-    )
-    session.pending_card = card
-    return card
-
-
-def settle(session, card: Card, state: str) -> None:
-    """Close the card as confirmed, rejected, expired or denied."""
-    db.execute("update pending_cards set state = %s where pending_id = %s", (state, card.pending_id))
-    if session.pending_card is card or session.pending_card is None:
-        session.pending_card = None
-
 
 def classify_answer(message: str, *, action: str) -> str:
     """Return what a message says about the live card of an action: yes, no, operator or topic."""
@@ -144,7 +69,3 @@ def classify_answer(message: str, *, action: str) -> str:
     if word_set & YES_WORDS and word_set <= YES_WORDS | YES_FILLER_WORDS | command_words:
         return "yes"
     return "topic"
-
-
-def _json(value) -> str:
-    return json.dumps(value, ensure_ascii=False)

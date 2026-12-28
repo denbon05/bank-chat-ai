@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from api.turn.cards import Card
+from api.repositories.cards import Card
 from core import config, db
 from tests.e2e.clients import (
     ANNA,

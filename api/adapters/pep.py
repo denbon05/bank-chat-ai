@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import httpx2 as httpx
 
+from api.repositories.cards import Card
 from core import config
 from core.logging import get_logger
 
@@ -23,7 +24,7 @@ class Decision:
 class Pep:
     """Asks the PDP for one chat session."""
 
-    def __init__(self, session_id: str, claims: dict, guard_state: dict | None = None) -> None:
+    def __init__(self, session_id: str, claims: dict) -> None:
         self.session_id = session_id
         # From the token the issuer gave the session, never from the chat.
         self.subject = {
@@ -31,8 +32,6 @@ class Pep:
             "role": claims.get("role", ""),
             "scopes": claims.get("scope", "").split(),
         }
-        # The session's own dict: every turn writes the guardrail's verdict there.
-        self.guard_state = guard_state or {"ok": True}
         self._opened = False
 
     async def _open(self) -> None:
@@ -48,7 +47,7 @@ class Pep:
             logger.warning("pdp_session_open_failed", error=repr(error))
             self._opened = False
 
-    async def _ask(self, path: str, action: str, card) -> Decision:
+    async def _ask(self, path: str, action: str, card: Card, *, guard_ok: bool) -> Decision:
         if not self._opened:
             await self._open()
             # No decision means no action. Reading needs none and goes on.
@@ -61,7 +60,7 @@ class Pep:
                 "action": card.action,
                 "pending_id": card.pending_id,
                 "details": json.dumps(card.details, ensure_ascii=False),
-                "guard_ok": bool(self.guard_state.get("ok", True)),
+                "guard_ok": guard_ok,
                 **self.subject,
             },
         }
@@ -70,17 +69,18 @@ class Pep:
                 r = await client.post(f"{config.PDP_URL}{path}", json=payload)
             r.raise_for_status()
             body = r.json()
-        except httpx.HTTPError:
-            logger.warning("pdp_unavailable", action=action)
+        except httpx.HTTPError as error:
+            logger.warning("pdp_unavailable", action=action, error=repr(error))
             return Decision(False, "pdp_unavailable")
         logger.info("pdp_decided", action=action, decision=body.get("decision"), reason=body.get("reason"))
         return Decision(allowed=body.get("decision") == "Allow", reason=body.get("reason", ""))
 
-    async def prepare(self, card) -> Decision:
-        return await self._ask("/authorize", "Prepare", card)
+    # guard_ok: whether the guardrail found the client's text of this turn safe.
+    async def prepare(self, card: Card, *, guard_ok: bool) -> Decision:
+        return await self._ask("/authorize", "Prepare", card, guard_ok=guard_ok)
 
-    async def confirm(self, card) -> Decision:
-        return await self._ask("/confirm", "ConfirmCard", card)
+    async def confirm(self, card: Card, *, guard_ok: bool) -> Decision:
+        return await self._ask("/confirm", "ConfirmCard", card, guard_ok=guard_ok)
 
-    async def execute(self, card) -> Decision:
-        return await self._ask("/authorize", "Execute", card)
+    async def execute(self, card: Card, *, guard_ok: bool) -> Decision:
+        return await self._ask("/authorize", "Execute", card, guard_ok=guard_ok)

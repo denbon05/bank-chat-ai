@@ -1,17 +1,35 @@
 """A bank tool as a model gets it, and its call with a real database: the outcome in the journal."""
 import asyncio
+import json
 
 import pytest
+from agents import FunctionTool
 from agents.tool_context import ToolContext
 
-from api.agents.wrap import wrap_mcp_tool
+from api.adapters import guardrail_client
+from api.adapters.guardrail_client import Verdict
+from api.agents.wrap import build_agent_tool
+from api.turn.guardrail_checks import check_input
+from api.turn.state import Turn
 from core import db
 from tests.integration.stubs import FIND_TRANSACTIONS, TOOL_FAILED, StubMcpPool, build_session
+
+PREPARED_CHANGE = {"ok": True, "action": "block_card", "details": {"mask": "4417"},
+                   "view": {"card": "card •4417"}}
+
+
+def call_tool(tool: FunctionTool) -> dict:
+    """Call the tool as a model does and return what the model gets."""
+    async def invoke() -> str:
+        context = ToolContext(None, tool_name=tool.name, tool_call_id="call_1", tool_arguments="{}")
+        return await tool.on_invoke_tool(context, "{}")
+
+    return json.loads(asyncio.run(invoke()))
 
 
 def test_optional_arguments_stay_optional_for_the_model() -> None:
     """A model that must fill every filter invents the ones it doesn't need."""
-    tool = wrap_mcp_tool(build_session(), "find_transactions")
+    tool = build_agent_tool(Turn(build_session()), "find_transactions")
     assert tool.params_json_schema == FIND_TRANSACTIONS.input_schema
 
 
@@ -24,14 +42,27 @@ def test_optional_arguments_stay_optional_for_the_model() -> None:
 def test_journal_tells_a_failed_call_from_an_answer(answer: dict, outcome: str) -> None:
     """The gate counts the failed calls in schema_validity."""
     session = build_session(mcp_pool=StubMcpPool(answer))
-    session.trace_id = f"tr_{session.session_id}"
     session.allowlist.read_ops.append("find_transactions")
-    tool = wrap_mcp_tool(session, "find_transactions")
-    context = ToolContext(None, tool_name=tool.name, tool_call_id="call_1", tool_arguments="{}")
-
-    async def call_tool() -> None:
-        await tool.on_invoke_tool(context, "{}")
-
-    asyncio.run(call_tool())
-    rows = db.fetchall("select outcome from tool_calls where trace_id = %s", (session.trace_id,))
+    turn = Turn(session)
+    call_tool(build_agent_tool(turn, "find_transactions"))
+    rows = db.fetchall("select outcome from tool_calls where trace_id = %s", (turn.trace_id,))
     assert [row["outcome"] for row in rows] == [outcome]
+
+
+def test_later_checked_turn_does_not_open_the_actions_of_an_unchecked_one(
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The guardrail's verdict belongs to its turn: another turn of the session can't replace it."""
+    async def check_after_an_outage(text: str, mode: str) -> Verdict:
+        return Verdict(safe=True, available=text != "sent during the outage")
+
+    monkeypatch.setattr(guardrail_client, "check", check_after_an_outage)
+    session = build_session(mcp_pool=StubMcpPool(PREPARED_CHANGE))
+    session.allowlist.write_ops.append("prepare_block_card")
+    unchecked_turn, checked_turn = Turn(session), Turn(session)
+    asyncio.run(check_input(unchecked_turn, "sent during the outage"))
+    asyncio.run(check_input(checked_turn, "sent after it"))
+
+    refusal = call_tool(build_agent_tool(unchecked_turn, "prepare_block_card"))
+    assert (refusal["card_denied"], refusal["reason"]) == (True, "guard_not_ok")
+    assert call_tool(build_agent_tool(checked_turn, "prepare_block_card"))["card_created"]

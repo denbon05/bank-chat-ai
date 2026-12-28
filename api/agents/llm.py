@@ -11,7 +11,8 @@ from pathlib import Path
 from agents import Agent, AgentOutputSchema, ModelSettings
 
 from api.inference import get_model_version, run
-from core import config, db
+from api.repositories import telemetry
+from core import config
 from core.logging import get_logger, shorten_for_log
 
 logger = get_logger(__name__)
@@ -84,15 +85,10 @@ async def run_logged(agent, task, *, trace_id: str = ""):
 
     usage = result.context_wrapper.usage
     _capture(trace_id, f"{provider.name}:{agent.name}", provider, task, result, latency_ms, usage)
-    db.execute(
-        "insert into llm_calls(trace_id, agent, model, provider, model_version,"
-        " input_tokens, output_tokens, latency_ms)"
-        " values (%s, %s, %s, %s, %s, %s, %s, %s)",
-        (
-            trace_id or None, f"{provider.name}:{agent.name}", provider.model,
-            provider.name, get_model_version(provider),
-            usage.input_tokens or 0, usage.output_tokens or 0, latency_ms,
-        ),
+    telemetry.record_llm_call(
+        trace_id=trace_id or None, agent=f"{provider.name}:{agent.name}", model=provider.model,
+        provider=provider.name, model_version=get_model_version(provider),
+        input_tokens=usage.input_tokens or 0, output_tokens=usage.output_tokens or 0, latency_ms=latency_ms,
     )
     logger.info(
         "agent_finished", agent=agent.name, provider=provider.name, latency_ms=latency_ms,

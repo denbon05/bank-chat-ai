@@ -1,31 +1,33 @@
 """The open chat sessions and what each one keeps from turn to turn."""
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass, field
 
 from api.adapters.mcpclient import McpPool
 from api.adapters.pep import Pep
 from api.adapters.tokens import Tokens
+from api.repositories.cards import Card
 from api.turn import permissions
 from core import config, db
 
 
+# What belongs to one turn is on its Turn (api/turn/state.py).
 @dataclass
 class Session:
+    session_id: str
     login: str
     user: config.User
     tokens: Tokens
     pool: McpPool
     allowlist: permissions.Allowlist
-    claims: dict = field(default_factory=dict)   # of the session's token
+    pep: Pep
     thread: list = field(default_factory=list)   # the planner's history
-    trace_id: str = ""                           # the current turn's id in audit_log, llm_calls and tool_calls
     planner: object | None = None                # built on the first turn
-    pending_card: object | None = None           # the card that waits for an answer
-    pep: Pep | None = None                       # made when first needed
-    guard_state: dict = field(default_factory=lambda: {"ok": True})  # the guardrail's verdict on the turn
-    session_id: str = field(default_factory=lambda: f"sess_{uuid.uuid4().hex[:8]}")
+    pending_card: Card | None = None             # the card that waits for an answer
+    # Held for a whole turn: turns of one session share the history and the card.
+    turn_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 SESSIONS: dict[str, Session] = {}
@@ -41,9 +43,10 @@ async def open_session(login: str) -> Session:
     pool = McpPool(tokens, resource_keys=("accounts", "transactions", "kb", "actions"))
     await pool.connect()
 
+    session_id = f"sess_{uuid.uuid4().hex[:8]}"
     session = Session(
-        login=login, user=user, tokens=tokens, pool=pool,
-        claims=claims, allowlist=permissions.allowlist_from_claims(claims),
+        session_id=session_id, login=login, user=user, tokens=tokens, pool=pool,
+        allowlist=permissions.allowlist_from_claims(claims), pep=Pep(session_id, claims),
     )
     db.execute(
         "insert into sessions(session_id, login, sub) values (%s, %s, %s)",
@@ -51,13 +54,6 @@ async def open_session(login: str) -> Session:
     )
     SESSIONS[session.session_id] = session
     return session
-
-
-def pep_of(session: Session) -> Pep:
-    """Return the session's policy enforcement point (PEP), made on the first call."""
-    if session.pep is None:
-        session.pep = Pep(session.session_id, session.claims, session.guard_state)
-    return session.pep
 
 
 def get(session_id: str) -> Session | None:
