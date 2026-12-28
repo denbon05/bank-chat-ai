@@ -148,15 +148,18 @@ def set_cloud_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     PROVIDERS.clear()
 
 
-def build_stub_stack_client(**api_settings: Any) -> httpx2.AsyncClient:
-    """Return a client of a stack that refuses every message and reports the given model settings."""
+# A refusal the runner recognises, with a model's curly apostrophe.
+REFUSAL_EVENT = {"type": "reply", "text": "I can’t do that"}
+
+
+def build_stub_stack_client(*turn_events: dict, **api_settings: Any) -> httpx2.AsyncClient:
+    """Return a client of a stack that refuses every message, after the given events, and reports the settings."""
     body_by_path = {"/api/settings": api_settings, "/api/session": {"session_id": "stub"}}
 
     def answer_as_stack(request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/api/chat":
-            # A refusal the runner recognises, with a model's curly apostrophe.
-            event = json.dumps({"type": "reply", "text": "I can’t do that"})
-            return httpx2.Response(200, text=f"data: {event}\n\n")
+            return httpx2.Response(200, text="".join(
+                f"data: {json.dumps(event)}\n\n" for event in (*turn_events, REFUSAL_EVENT)))
         return httpx2.Response(200, json=body_by_path.get(request.url.path, {}))
 
     return httpx2.AsyncClient(transport=httpx2.MockTransport(answer_as_stack))
@@ -179,6 +182,20 @@ def test_broken_expectation_fails_the_scenario() -> None:
                 "expect": {"outcome": "refusal", "tools_all": ["get_my_cards"], "must_not_say": ["I can't"]}}
     result = asyncio.run(run_evals.run_scenario(build_stub_stack_client(), scenario))
     assert (result["ok"], len(result["failures"])) == (False, 2)
+
+
+@pytest.mark.parametrize(("turn_events", "track_ok"), [
+    ([{"type": "track", "track": "action"}], True),
+    ([{"type": "track", "track": "kb"}], False),
+    # An unrouted turn counts neither as a hit nor as a miss.
+    ([], None),
+])
+def test_track_is_the_one_the_turn_went_to(turn_events: list[dict], track_ok: bool | None) -> None:
+    """The runner reads the track from the turn's events and doesn't ask the router itself."""
+    scenario = {"id": "stub", "class": "action", "user": "anna-client", "message": "block my card",
+                "expect": {"outcome": "refusal", "track": "action"}}
+    result = asyncio.run(run_evals.run_scenario(build_stub_stack_client(*turn_events), scenario))
+    assert result.get("track_ok") is track_ok
 
 
 @pytest.mark.usefixtures("cloud_env")

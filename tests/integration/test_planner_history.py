@@ -4,7 +4,8 @@ import asyncio
 import pytest
 
 from api.inference import providers
-from api.turn import orchestrator
+from api.turn.run import plan_turn
+from api.turn.state import Turn
 from tests.integration.stubs import build_session, build_stub_provider
 
 
@@ -19,11 +20,11 @@ def test_planner_remembers_only_checked_messages(
     plan_without_steps = '{"steps": [], "question": "Which card?"}'
     monkeypatch.setattr(providers, "PROVIDERS", [build_stub_provider(plan_without_steps)])
     session = build_session()
-    session.guard_state["ok"] = is_checked
+    turn = Turn(session, guard_ok=is_checked)
 
     async def ignore_event(event: dict) -> None:
         """Send the turn's events nowhere."""
 
-    asyncio.run(orchestrator.plan_turn(session, "block card 4417", ignore_event))
+    asyncio.run(plan_turn(turn, "block card 4417", ignore_event))
     client_messages = [item["content"] for item in session.thread if item.get("role") == "user"]
     assert client_messages == remembered_messages

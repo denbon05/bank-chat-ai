@@ -8,7 +8,7 @@ import httpx2
 
 from api.adapters.mcpclient import McpPool
 from api.adapters.tokens import Tokens
-from api.turn.cards import Card
+from api.repositories.cards import Card
 from core import config, db
 
 HTTP_TIMEOUT_SEC = 15

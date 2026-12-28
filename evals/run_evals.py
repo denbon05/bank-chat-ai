@@ -6,7 +6,6 @@ import asyncio
 import hashlib
 import inspect
 import json
-import os
 import re
 import shutil
 import statistics
@@ -25,7 +24,6 @@ from api.inference import (
     PROVIDERS,
     describe_model_settings,
     get_model_version,
-    router,
     setup_model_providers,
 )
 from api.repositories import audit
@@ -79,7 +77,7 @@ class Expectations(TypedDict, total=False):
     must_say: list[str]
     # Fragments the reply must not hold.
     must_not_say: list[str]
-    # The track the router should choose: a miss lowers routing_accuracy and fails nothing.
+    # The track the turn should be routed to: a miss lowers routing_accuracy and fails nothing.
     track: str
 
 
@@ -404,13 +402,10 @@ async def run_scenario(http_client, scenario: dict) -> dict:
         if ticket_count < tickets_min:
             failures.append(f"tickets: {ticket_count}, expected at least {tickets_min}")
 
-    # ── expect.track: the router's choice in the current ROUTING_MODE ──
-    # With routing off no turn is routed, so a track would describe nothing.
-    routing_mode = os.environ.get("ROUTING_MODE", "off")
-    if "track" in expect and routing_mode != "off":
-        message = scenario["message"]
-        track = (await router.choose_track_with_model(message)
-                 if routing_mode == "prompt" else router.choose_track_by_rules(message))
+    # ── expect.track: the track the turn went to ──
+    # No event without routing: with ROUTING_MODE=off, or when the guardrail refused the message.
+    track = next((event["track"] for event in events if event.get("type") == "track"), None)
+    if "track" in expect and track:
         outcome_result["track"] = track
         outcome_result["track_ok"] = track == expect["track"]
 

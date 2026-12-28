@@ -115,7 +115,7 @@ def build_report(results: list[dict], scenarios: list[dict], *, manifest: dict, 
         if is_routed:
             # A wrong track shows the expected one beside it; routing doesn't fail a scenario.
             track = result.get("track", "—")
-            if "track" in expect and track != expect["track"]:
+            if result.get("track_ok") is False:
                 track += f" (expected {expect['track']})"
             track_cell = f" {track} |"
         lines.append(f"| {result['id']} | {result['class']} |{track_cell} {' or '.join(expected_outcomes) or '—'} | "

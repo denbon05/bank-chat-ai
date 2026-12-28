@@ -2,13 +2,14 @@
 import asyncio
 from collections.abc import Iterator
 from types import SimpleNamespace
+from typing import Any
 
 import httpx2
 import pytest
 
 from api.adapters.pep import Decision, Pep
 from api.adapters.tokens import Tokens
-from api.turn import cards
+from api.repositories import cards
 from core import config
 from tests.e2e.clients import ANNA, HTTP_CLIENT, open_chat_session
 
@@ -61,7 +62,7 @@ def prepare_card() -> cards.Card:
     """Open a chat session for Anna and give it a card to block 4417, as an agent does."""
     session_id = open_chat_session(ANNA.login).json()["session_id"]
     # The real session lives in the api's memory; a card needs only these fields of it.
-    session = SimpleNamespace(session_id=session_id, user=ANNA, pending_card=None)
+    session: Any = SimpleNamespace(session_id=session_id, user=ANNA, pending_card=None)
     card = cards.create(session, action="block_card",
                         details={"card_id": "crd_anna_debit", "mask": "4417"},
                         view={"card": "card •4417"})
@@ -69,7 +70,7 @@ def prepare_card() -> cards.Card:
     async def ask_pdp_to_prepare() -> Decision:
         """Record the card in the PDP's session, where the api finds it on the "yes"."""
         claims = await Tokens(ANNA.login).claims("accounts")
-        return await Pep(session_id, claims).prepare(card)
+        return await Pep(session_id, claims).prepare(card, guard_ok=True)
 
     assert asyncio.run(ask_pdp_to_prepare()) == Decision(allowed=True)
     return card

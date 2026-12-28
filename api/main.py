@@ -11,7 +11,10 @@ from fastapi.responses import StreamingResponse
 
 from api import sessions
 from api.inference import describe_model_settings, forget_turn_provider, setup_model_providers
-from api.turn import cards, orchestrator, permissions
+from api.turn import permissions
+from api.turn.card_answers import decide_card
+from api.turn.run import run_turn
+from api.turn.state import Turn
 from core import config
 from core.logging import get_logger
 
@@ -67,7 +70,7 @@ async def create_session(body: dict) -> dict:
 
 
 @app.post("/api/cards/{pending_id}/decision")
-async def decide_card(pending_id: str, body: dict) -> dict:
+async def press_card_button(pending_id: str, body: dict) -> dict:
     """Carry out the waiting card on "yes", cancel it on "no"."""
     session = sessions.get(body.get("session_id", ""))
     if session is None:
@@ -75,21 +78,12 @@ async def decide_card(pending_id: str, body: dict) -> dict:
     answer = body.get("answer")
     if answer not in ("yes", "no"):
         raise HTTPException(status_code=400, detail="answer: yes|no")
-    # Checked like a typed answer: the word is safe, but while the guardrail is down no action
-    # passes. Before the card is read: the client may cancel it while the check runs.
-    await orchestrator.check_input(session, answer)
-    card = cards.active(session)
-    if card is None or card.pending_id != pending_id:
-        return {"outcome": "no_card", "text": cards.NO_CARD_REPLY}
-    if answer == "yes":
-        return {"outcome": "confirmed", "text": await orchestrator.execute_pending(session, card)}
-    cards.settle(session, card, "rejected")
-    return {"outcome": "rejected", "text": cards.CANCELED_REPLY}
+    return await decide_card(Turn(session), pending_id, answer=answer)
 
 
 @app.post("/api/chat")
 async def chat(request: Request) -> StreamingResponse:
-    """Run a turn and stream its events: plan, card, reply or error, then done."""
+    """Run a turn and stream its events: track, plan, card, reply or error, then done."""
     body = await request.json()
     session = sessions.get(body.get("session_id", ""))
     if session is None:
@@ -98,24 +92,25 @@ async def chat(request: Request) -> StreamingResponse:
     if not 0 < len(message) <= MAX_MESSAGE_LENGTH:
         raise HTTPException(status_code=400, detail=f"a message has 1 to {MAX_MESSAGE_LENGTH} characters")
 
+    turn = Turn(session)
     queue: asyncio.Queue = asyncio.Queue()
 
     async def emit(event: dict) -> None:
         # Every event names its turn, so that the turn's rows in tool_calls and
         # audit_log can be found.
-        event["trace_id"] = session.trace_id
+        event["trace_id"] = turn.trace_id
         logger.debug("event_sent", **event)
         await queue.put(event)
 
     async def run() -> None:
         try:
-            await orchestrator.run_turn(session, message, emit)
+            await run_turn(turn, message, emit)
         except Exception as e:  # the client gets an event, not a broken stream
             logger.exception("turn_failed")
             await emit({"type": "error", "detail": str(e)[:200]})
         finally:
             # The turn is over: its sticky provider would otherwise stay in memory.
-            forget_turn_provider(session.trace_id)
+            forget_turn_provider(turn.trace_id)
             await queue.put(None)
 
     task = asyncio.create_task(run())

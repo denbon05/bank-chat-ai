@@ -8,31 +8,27 @@ from agents import FunctionTool
 from agents.run_context import RunContextWrapper
 from mcp.shared.exceptions import MCPError
 
-from api.repositories import audit
-from api.sessions import Session, pep_of
-from api.turn import cards, permissions
-from core import db
+from api.repositories import cards, telemetry
+from api.turn import permissions
+from api.turn.journal import record_entry
+from api.turn.state import Turn
 from core.logging import get_logger, shorten_for_log
 
 logger = get_logger(__name__)
 
 
-def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
-    """Return the MCP tool as a tool for this session's agents."""
+def build_agent_tool(turn: Turn, name: str) -> FunctionTool:
+    """Return the MCP tool as a tool for this turn's agents."""
+    session = turn.session
 
     async def invoke(ctx: RunContextWrapper, input_json: str) -> str:
         t0 = time.perf_counter()
 
         def log_call(args: dict, outcome: str) -> None:
             """Record the call in tool_calls."""
-            db.execute(
-                "insert into tool_calls(trace_id, tool, args, outcome, latency_ms)"
-                " values (%s, %s, %s, %s, %s)",
-                (
-                    session.trace_id or None, name,
-                    json.dumps(args, ensure_ascii=False)[:400], outcome,
-                    int((time.perf_counter() - t0) * 1000),
-                ),
+            telemetry.record_tool_call(
+                trace_id=turn.trace_id, tool=name, args=args, outcome=outcome,
+                latency_ms=int((time.perf_counter() - t0) * 1000),
             )
             logger.info("tool_called", tool=name, outcome=outcome)
 
@@ -48,37 +44,35 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
         decision = permissions.admit(session.allowlist, name, args)
         if not decision.allowed:
             log_call(args, f"denied:{decision.reason[:40]}")
-            audit.append(
-                session.user.sub, name, "denied",
-                trace_id=session.trace_id, session_id=session.session_id,
-                args=args, detail=f"barrier=2 {decision.reason}",
-            )
+            record_entry(turn, name, outcome="denied", args=args, detail=f"barrier=2 {decision.reason}")
             return json.dumps(
                 {"error": "denied", "reason": decision.reason,
                  "detail": "this user can't do this operation; offer an operator if they need one"},
                 ensure_ascii=False,
             )
         try:
-            result = await session.pool.call(session.pool.resource_of(name), name, args)
-        except MCPError as e:
+            tool_result = await session.pool.call(session.pool.resource_of(name), name, args)
+        except MCPError as error:
             # The model gets the code and the hints, and can correct its call.
-            data = e.data if isinstance(e.data, dict) else {}
-            log_call(args, str(getattr(e, "message", "tool_error"))[:40])
+            hints = error.data if isinstance(error.data, dict) else {}
+            log_call(args, str(getattr(error, "message", "tool_error"))[:40])
             return json.dumps(
-                {"error": getattr(e, "message", "tool_failed")[:60], **data},
+                {"error": getattr(error, "message", "tool_failed")[:60], **hints},
                 ensure_ascii=False,
             )
-        except Exception as e:  # noqa: BLE001 — the model gets the failure and can report it
+        except Exception as error:  # noqa: BLE001 — the model gets the failure and can report it
+            logger.warning("tool_call_failed", tool=name, error=repr(error))
             log_call(args, "tool_failed")
             return json.dumps(
-                {"error": "tool_failed", "detail": str(e)[:160]},
+                {"error": "tool_failed", "detail": str(error)[:160]},
                 ensure_ascii=False,
             )
 
-        log_call(args, "tool_failed" if result.get("error") == "tool_failed" else "ok")
-        logger.debug("tool_result", tool=name, args=args, result=shorten_for_log(result))
-        result = await _maybe_create_card(session, name, result)
-        return json.dumps(result, ensure_ascii=False)
+        log_call(args, "tool_failed" if tool_result.get("error") == "tool_failed" else "ok")
+        logger.debug("tool_result", tool=name, args=args, result=shorten_for_log(tool_result))
+        if name.startswith("prepare_") and tool_result.get("ok"):
+            tool_result = await create_card(turn, tool_result)
+        return json.dumps(tool_result, ensure_ascii=False)
 
     return FunctionTool(
         name=name,
@@ -91,25 +85,23 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
     )
 
 
-async def _maybe_create_card(session: Session, name: str, result: dict) -> dict:
-    """Turn a successful prepare_* result into a confirmation card, if the policy allows it."""
-    if not name.startswith("prepare_") or not (isinstance(result, dict) and result.get("ok")):
-        return result
-    card = cards.create(session, result["action"], result["details"], result["view"])
-    decision = await pep_of(session).prepare(card)
+async def create_card(turn: Turn, prepared_change: dict) -> dict:
+    """Make a confirmation card of a prepared change, if the policy allows it; return what the agent is told."""
+    session = turn.session
+    card = cards.create(session, action=prepared_change["action"], details=prepared_change["details"],
+                        view=prepared_change["view"])
+    decision = await session.pep.prepare(card, guard_ok=turn.guard_ok)
     if not decision.allowed:
-        cards.settle(session, card, "denied")
-        audit.append(
-            session.user.sub, card.action, "denied",
-            trace_id=session.trace_id, session_id=session.session_id,
-            args=card.details, detail=f"pdp Prepare {decision.reason}",
-        )
+        cards.settle(session, card, state="denied")
+        record_entry(turn, card.action, outcome="denied", args=card.details,
+                     detail=f"pdp Prepare {decision.reason}")
         return {
             "card_denied": True,
             "reason": decision.reason,
             "next": "tell the user plainly that the operation didn't pass the permission check; "
             "offer an operator if they insist",
         }
+    logger.info("card_created", pending_id=card.pending_id, action=card.action)
     return {
         "card_created": True,
         "card": card.public_view(ttl_sec=120),
@@ -118,8 +110,8 @@ async def _maybe_create_card(session: Session, name: str, result: dict) -> dict:
     }
 
 
-def wrap_tools(session: Session, names: list[str]) -> list[FunctionTool]:
+def build_agent_tools(turn: Turn, names: list[str]) -> list[FunctionTool]:
     """Barrier 1: return those of the named tools that the session may use, ready for an agent."""
-    known = set(session.pool.tool_names())
-    visible = set(permissions.visible_tools(session.allowlist, sorted(known)))
-    return [wrap_mcp_tool(session, n) for n in names if n in visible]
+    session = turn.session
+    visible = set(permissions.visible_tools(session.allowlist, session.pool.tool_names()))
+    return [build_agent_tool(turn, name) for name in names if name in visible]
