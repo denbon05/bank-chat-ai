@@ -6,6 +6,7 @@
   "expect": {
     "tools_all": ["search_kb"],
     "tools_any": ["get_my_cards", "get_my_overview"],
+    "must_say": ["cashback"],
     "outcome": "answer",
     "track": "complex"
   }

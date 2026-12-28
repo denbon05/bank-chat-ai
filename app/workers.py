@@ -150,3 +150,13 @@ def build_workers(session: Session, agent_ids: tuple[str, ...] = READ_DEFAULT) -
             f"{spec['title']} ({session.login})", prompt, tools=tools,
         )
     return workers
+
+
+def build_step_task(task: str, runs: list[dict]) -> str:
+    """Return a step's task with what the data agent has already found."""
+    # The planner wrote the task before anyone knew which cards the client has. Other agents'
+    # reports stay out: an article or a transfer's text may hold instructions planted for a model.
+    data_reports = [run["report"] for run in runs if run["agent"] == "data"]
+    if not data_reports:
+        return task
+    return "\n\n".join([task, "What the bank's data says about the client:", *data_reports])

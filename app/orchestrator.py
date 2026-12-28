@@ -12,7 +12,7 @@ from app import audit, cards, guardrail_client, idempotency, planner
 from app.editor import build_editor, editor_task
 from app.llm import run_agent
 from app.sessions import Session, pep_of
-from app.workers import build_workers
+from app.workers import build_step_task, build_workers
 from core.logging import get_logger
 from inference import PROVIDERS, degrade, route_turn_by_track
 
@@ -114,7 +114,8 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         if plan.steps:
             workers = build_workers(session, agent_ids=tuple(dict.fromkeys(s.agent for s in plan.steps)))
             for step in plan.steps:
-                run = await run_agent(workers[step.agent], step.task, trace_id=session.trace_id)
+                task = build_step_task(step.task, runs)
+                run = await run_agent(workers[step.agent], task, trace_id=session.trace_id)
                 runs.append({"agent": step.agent, "task": step.task, **run})
                 fresh = cards.active(session)
                 if fresh is not None and (card_before is None or fresh.pending_id != card_before.pending_id):
