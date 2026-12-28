@@ -16,7 +16,7 @@ from inference import describe_model_settings, forget_turn_provider, setup_model
 
 logger = get_logger(__name__)
 
-# The guardrail's classifier reads up to 8,192 tokens, and in a rare script a character takes four.
+# A question to the bank is much shorter, and every character costs tokens.
 MAX_MESSAGE_LENGTH = 2000
 
 
@@ -81,7 +81,7 @@ async def decide_card(pending_id: str, body: dict) -> dict:
     await orchestrator.check_input(session, answer)
     card = cards.active(session)
     if card is None or card.pending_id != pending_id:
-        return {"outcome": "no_card", "text": "I can't find that confirmation, or it has expired. Please ask me again."}
+        return {"outcome": "no_card", "text": cards.NO_CARD_REPLY}
     if answer == "yes":
         return {"outcome": "confirmed", "text": await orchestrator.execute_pending(session, card)}
     cards.settle(session, card, "rejected")

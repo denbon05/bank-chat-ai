@@ -1,11 +1,15 @@
-"""The guardrail service's verdicts and its imitated outage, called without a server or a model."""
+"""The guardrail's verdicts, its outages and what the chat makes of them, without a server or a model."""
 import asyncio
 from collections.abc import Callable
+from types import SimpleNamespace
+from typing import Any, cast
 
 import httpx2
 import pytest
 
+from app import guardrail_client as chat_side
 from guardrail import service
+from guardrail.classifier import ATTACK_THRESHOLD, MAX_TOKENS, AttackClassifier
 
 
 def open_guardrail_client(find_attack_probability: Callable[[str], float] | None = None) -> httpx2.AsyncClient:
@@ -86,14 +90,41 @@ def test_model_judges_messages_the_rules_let_through(
     assert (answer["verdict"], answer["category"], answer["engine"]) == expected_answer
 
 
+@pytest.mark.parametrize(("token_count", "logits", "is_attack"), [
+    pytest.param(5, (2.0, -2.0), False, id="safe_scores_higher"),
+    pytest.param(5, (-2.0, 2.0), True, id="attack_scores_higher"),
+    pytest.param(MAX_TOKENS + 1, (2.0, -2.0), True, id="too_long_to_read"),
+])
+def test_classifier_reads_the_model_scores(
+    token_count: int, logits: tuple[float, float], is_attack: bool
+) -> None:
+    """The model gives a score for "safe" and then one for "attack"."""
+    tokenizer = SimpleNamespace(encode=lambda message: SimpleNamespace(ids=[1] * token_count))
+    session = SimpleNamespace(run=lambda output_names, inputs: [[list(logits)]])
+    classifier = AttackClassifier(tokenizer=cast(Any, tokenizer), session=cast(Any, session))
+    assert (classifier.find_attack_probability("hi") > ATTACK_THRESHOLD) is is_attack
+
+
 def test_failed_model_gives_no_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The chat takes an error for an outage of the guardrail, so the message doesn't pass as safe."""
+    """The service answers with an error instead of a verdict."""
     def fail(message: str) -> float:
         raise RuntimeError("the model ran out of memory")
 
     monkeypatch.setattr(service, "_available", True)
     response = asyncio.run(open_guardrail_client(fail).post("/check", json={"text": "hi", "mode": "input"}))
     assert response.status_code == httpx2.codes.INTERNAL_SERVER_ERROR
+
+
+@pytest.mark.parametrize("status", [500, 503, None])
+def test_chat_takes_a_failed_check_for_an_outage(status: int | None) -> None:
+    """Without a verdict in time the text counts as unchecked, so the policy allows it no action."""
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if status is None:
+            raise httpx2.ReadTimeout("the check took too long")
+        return httpx2.Response(status)
+
+    verdict = asyncio.run(chat_side.check("hi", transport=httpx2.MockTransport(answer)))
+    assert verdict == chat_side.Verdict(safe=True, available=False)
 
 
 def test_outage_answers_503_until_it_ends(guardrail_client: httpx2.AsyncClient) -> None:

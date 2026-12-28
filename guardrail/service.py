@@ -14,7 +14,7 @@ from starlette.routing import Route
 from core import config
 from core.logging import get_logger
 from core.text import normalize_for_matching
-from guardrail.classifier import ATTACK_THRESHOLD, AttackClassifier
+from guardrail.classifier import ATTACK_THRESHOLD, load_attack_classifier
 
 logger = get_logger(__name__)
 
@@ -133,6 +133,6 @@ def build_app(find_attack_probability: Callable[[str], float] | None = None) -> 
 if __name__ == "__main__":
     # A model that can't be loaded stops the service: the rules alone check less than the settings
     # promise.
-    classifier = AttackClassifier() if config.GUARDRAIL_MODEL else None
+    classifier = load_attack_classifier() if config.GUARDRAIL_MODEL else None
     uvicorn.run(build_app(classifier and classifier.find_attack_probability),
                 host="127.0.0.1", port=config.GUARDRAIL_PORT, log_level="warning")

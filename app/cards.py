@@ -50,6 +50,7 @@ OPERATOR_PATTERN = re.compile(
 )
 
 CANCELED_REPLY = "OK, canceled. Nothing has changed."
+NO_CARD_REPLY = "I can't find that confirmation, or it has expired. Please ask me again."
 
 
 @dataclass
