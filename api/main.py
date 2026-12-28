@@ -25,6 +25,8 @@ MAX_MESSAGE_LENGTH = 2000
 
 # The event loop keeps no strong reference to a task, and a turn may outlive its request.
 RUNNING_TURNS: set[asyncio.Task[None]] = set()
+# How long a stopping api waits for them: a hung model must not hold it forever.
+SHUTDOWN_WAIT_SEC = 30
 
 
 @asynccontextmanager
@@ -34,6 +36,9 @@ async def lifespan(app: FastAPI):
     # so the model, for every request.
     config.MODEL_NAME = providers[0].model
     yield
+    # The server waits only for open pages, and a turn without one may still have an action to record.
+    if RUNNING_TURNS:
+        await asyncio.wait(RUNNING_TURNS, timeout=SHUTDOWN_WAIT_SEC)
 
 
 app = FastAPI(title="bank-chat-ai", lifespan=lifespan)

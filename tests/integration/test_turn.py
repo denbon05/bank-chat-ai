@@ -186,6 +186,25 @@ def test_closed_page_does_not_stop_the_action(monkeypatch: pytest.MonkeyPatch, s
     assert [audit_row["outcome"] for audit_row in audit_rows] == ["executed"]
 
 
+@pytest.mark.usefixtures("stub_model")
+def test_stopping_api_waits_for_a_turn_without_a_page(
+    monkeypatch: pytest.MonkeyPatch, session: Session, checked_texts: list[str]
+) -> None:
+    """The turn is finished when the api stops, although nobody reads its answer."""
+    monkeypatch.setattr(main, "setup_model_providers", lambda: PROVIDERS)
+    monkeypatch.setattr(config, "MODEL_NAME", "")
+
+    async def close_page_and_stop_api() -> None:
+        async with main.lifespan(main.app):
+            page = asyncio.create_task(send_message(session, "first"))
+            await wait_for_check(checked_texts, "first")
+            page.cancel()
+
+    asyncio.run(close_page_and_stop_api())
+    # The answer is checked last.
+    assert checked_texts == ["first", "Hello!"]
+
+
 def test_button_press_has_its_own_trace_id(
     monkeypatch: pytest.MonkeyPatch, session: Session, stub_model: StubModel
 ) -> None:
