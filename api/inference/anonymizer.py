@@ -25,7 +25,6 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
 
 from core.logging import get_logger, shorten_for_log
-from mock_bank import store
 
 logger = get_logger(__name__)
 
@@ -104,8 +103,8 @@ class Pseudonymizer:
         text = CARD_NUMBER.sub(lambda match: "•" + match.group()[-4:], text)
         for phone_pattern in (PHONE_WITH_COUNTRY_CODE, POLISH_PHONE):
             text = phone_pattern.sub(self.build_placeholder_replacer("PHONE"), text)
-        # POST-QA: other people's names without an initial ("Jan Kowalski", a bare "John")
-        # leak; add a NER model (Presidio with spaCy en_core_web_sm).
+        # Other people's names without an initial ("Jan Kowalski", a bare "John") stay in the
+        # text: to find those takes a model for named entity recognition (NER).
         for name_pattern in (NAME_WITH_INITIAL, self.client_name_pattern):
             if name_pattern:
                 text = name_pattern.sub(self.build_placeholder_replacer("NAME"), text)
@@ -160,15 +159,9 @@ class Pseudonymizer:
 class MaskedAsyncOpenAI:
     """An AsyncOpenAI client whose chat completions send placeholders and answer with values."""
 
-    def __init__(
-        self,
-        client: AsyncOpenAI,
-        *,
-        # POST-QA: mask the session client's own values instead: the api shouldn't read the bank's tables.
-        load_client_names: Callable[[], list[str]] = store.clients_all_names,
-    ) -> None:
+    def __init__(self, client: AsyncOpenAI, *, client_names: list[str]) -> None:
         self.wrapped_client = client
-        self.load_client_names = load_client_names
+        self.client_names = client_names
         # The Agents SDK sends every request through client.chat.completions.create.
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create_masked_completion))
 
@@ -182,13 +175,12 @@ class MaskedAsyncOpenAI:
     def with_options(self, **options: Any) -> MaskedAsyncOpenAI:
         """Return a masked client with other options; the SDK uses it to turn off retries."""
         return MaskedAsyncOpenAI(
-            self.wrapped_client.with_options(**options), load_client_names=self.load_client_names
+            self.wrapped_client.with_options(**options), client_names=self.client_names
         )
 
     async def create_masked_completion(self, **request: Any) -> ChatCompletion:
         """Send the request with placeholders; return the answer with the values back."""
-        # Names are read for every request, so a new client is masked at once.
-        pseudonymizer = Pseudonymizer(self.load_client_names())
+        pseudonymizer = Pseudonymizer(self.client_names)
         request["messages"] = pseudonymizer.mask_messages(request["messages"])
         logger.info("cloud_request_masked", placeholders=list(pseudonymizer.value_by_placeholder))
         if os.environ.get("ANONYMIZE_LOG") == "1":
