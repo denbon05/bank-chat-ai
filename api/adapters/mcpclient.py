@@ -6,14 +6,17 @@ import json
 import httpx2 as httpx
 from agents.mcp import MCPServerStreamableHttp
 from mcp.shared.exceptions import MCPError
-from mcp.types import TextContent, Tool
+from mcp.types import REQUEST_TIMEOUT, TextContent, Tool
 
 from core import config
 from core.logging import get_logger
+from core.mcp_errors import FORBIDDEN_CODE, REFUSED_CODE
 
 logger = get_logger(__name__)
 
-FORBIDDEN_CODE = -32003
+# A refusal stays the same with a new token, and a call that timed out may have been carried out:
+# asked again, create_ticket would open a second ticket.
+FINAL_ERROR_CODES = (FORBIDDEN_CODE, REFUSED_CODE, REQUEST_TIMEOUT)
 
 
 def _client_factory(headers=None, timeout=None, auth=None, **kwargs):
@@ -73,24 +76,20 @@ class McpPool:
         return self._tools[name][1].description or name
 
     async def call(self, resource_key: str, tool_name: str, args: dict | None = None) -> dict:
-        """Call a tool; after an error, reconnect with a new token and try once more."""
+        """Call a tool; after an expired token or a lost connection, reconnect and try once more."""
         try:
             return await self._call_once(resource_key, tool_name, args)
-        except MCPError as e:
-            if getattr(e, "code", None) == FORBIDDEN_CODE:
-                raise  # the user's role is refused; a new token has the same role
-            return await self._recover_and_retry(resource_key, tool_name, args)
-        except Exception:  # noqa: BLE001 — whatever failed, one reconnect may help
+        except Exception as error:
+            if isinstance(error, MCPError) and error.code in FINAL_ERROR_CODES:
+                raise
+            logger.warning("mcp_call_repeated", tool=tool_name, error=repr(error))
             return await self._recover_and_retry(resource_key, tool_name, args)
 
     async def _recover_and_retry(self, resource_key: str, tool_name: str, args: dict | None) -> dict:
         await self.tokens.refresh(resource_key)
         old = self._servers.pop(resource_key, None)
         if old is not None:
-            try:
-                await old.__aexit__(None, None, None)
-            except Exception:  # noqa: BLE001, S110 — a failed close must not break the session
-                pass
+            await self._close_server(old)
         await self._connect(resource_key)
         return await self._call_once(resource_key, tool_name, args)
 
@@ -113,8 +112,11 @@ class McpPool:
 
     async def close(self) -> None:
         for server in self._servers.values():
-            try:
-                await server.__aexit__(None, None, None)
-            except Exception:  # noqa: BLE001, S110 — a failed close must not break the session
-                pass
+            await self._close_server(server)
         self._servers.clear()
+
+    async def _close_server(self, server: MCPServerStreamableHttp) -> None:
+        try:
+            await server.__aexit__(None, None, None)
+        except Exception as error:  # noqa: BLE001 — a failed close must not break the session
+            logger.warning("mcp_close_failed", error=repr(error))

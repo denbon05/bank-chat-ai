@@ -5,11 +5,10 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.shared.exceptions import MCPError
 
 from core.config import RESOURCES
+from core.mcp_errors import FORBIDDEN_CODE
 from core.money import convert_cents_to_dollars
 from core.server_auth import make_mcp_server
 from mock_bank import store
-
-FORBIDDEN_CODE = -32003  # our own JSON-RPC error code: the role isn't allowed
 
 accounts = make_mcp_server(
     "accounts",

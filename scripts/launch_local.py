@@ -24,15 +24,18 @@ VERSIONS_FILE = ROOT / "versions.json"
 def wait_models(base_url: str, timeout_s: int = 120) -> bool:
     """Wait until the server answers on /v1/models; return False when the time runs out."""
     deadline = time.monotonic() + timeout_s
+    last_answer = ""
     while time.monotonic() < deadline:
         try:
             with httpx.Client(trust_env=False, timeout=3) as client:
                 r = client.get(f"{base_url.rstrip('/')}/models")
             if r.status_code == 200:
                 return True
-        except Exception:  # noqa: BLE001, S110 — the server isn't up yet
-            pass
+            last_answer = f"HTTP {r.status_code}"
+        except httpx.HTTPError as error:
+            last_answer = repr(error)
         time.sleep(2)
+    print(f"the last answer of {base_url}: {last_answer}")
     return False
 
 

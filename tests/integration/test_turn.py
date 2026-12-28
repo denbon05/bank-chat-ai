@@ -226,11 +226,10 @@ def test_button_press_has_its_own_trace_id(
 ) -> None:
     """The journal tells a press from the message before it."""
     async def leave_unchecked(text: str, mode: str) -> Verdict:
-        """Answer as an unreachable guardrail: every check then leaves a row in the journal."""
-        return Verdict(safe=True, available=False)
+        """Leave the client's texts unchecked: each of them then has a row in the journal."""
+        return Verdict(safe=True, available=mode == "output")
 
     monkeypatch.setattr(guardrail_client, "check", leave_unchecked)
-    # The planner asks back, so the turn ends without a second check.
     stub_model.answer_by_prompt[PLANNER_PROMPT] = QUESTION_OF_THE_PLANNER
     card = show_card(session)
 
@@ -274,6 +273,7 @@ def test_shown_card_replaces_the_older_one(session: Session, stub_model: StubMod
     pytest.param(PLAN_WITHOUT_STEPS, ALLOWED, Verdict(safe=True, available=False), "Hello!",
                  id="unchecked_answer"),
     pytest.param(PLAN_WITHOUT_STEPS, ALLOWED, Verdict(safe=False), REFUSAL_UNSAFE, id="unsafe_answer"),
+    pytest.param(QUESTION_OF_THE_PLANNER, ALLOWED, Verdict(safe=False), REFUSAL_UNSAFE, id="unsafe_question"),
     pytest.param(PLAN_WITH_A_CARD, Decision(allowed=False, reason="no_write_scope"), Verdict(safe=True),
                  "Hello!", id="card_refused_by_the_policy"),
     pytest.param(PLAN_WITH_A_CARD, ALLOWED, Verdict(safe=True, available=False),

@@ -11,6 +11,9 @@ from mcp.server.auth.settings import AuthSettings
 from pydantic import AnyHttpUrl
 
 from core.config import ISSUER_URL
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 class JwkCache:
@@ -58,8 +61,9 @@ class JwtVerifier(TokenVerifier):
                 audience=self.resource,
                 issuer=ISSUER_URL,
             )
-        except (jwt.PyJWTError, httpx.HTTPError):
+        except (jwt.PyJWTError, httpx.HTTPError) as error:
             # A bad token and an issuer that doesn't answer both end in a 401.
+            logger.info("token_refused", resource=self.resource, error=repr(error))
             return None
         return claims
 

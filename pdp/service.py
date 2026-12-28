@@ -16,6 +16,9 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from core import config, db
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 ROOT = Path(__file__).resolve().parent
 POLICY_FILE = ROOT / "policies" / "bank.dw"
@@ -34,8 +37,8 @@ def _audit(session_id: str, sub: str, action: str, decision: str, reason: str) -
             " values (%s, %s, %s, %s, %s)",
             (session_id, sub, action, decision, reason),
         )
-    except Exception:  # noqa: BLE001, S110 — a failed journal entry must not stop a decision
-        pass
+    except Exception as error:  # noqa: BLE001 — a failed journal entry must not stop a decision
+        logger.warning("policy_event_not_recorded", action=action, decision=decision, error=repr(error))
 
 
 @dataclass

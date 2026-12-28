@@ -18,7 +18,7 @@ kb = make_mcp_server(
 )
 
 
-def _lexical_fallback(query: str) -> list[dict]:
+def search_by_words(query: str, *, limit: int) -> list[dict]:
     """Return the articles that share the most words with the query."""
     rows = db.fetchall("SELECT source, title, body FROM kb_chunks")
     tokens = set(query.lower().split())
@@ -27,7 +27,7 @@ def _lexical_fallback(query: str) -> list[dict]:
         key=lambda r: sum(w in (r["title"] + " " + r["body"]).lower() for w in tokens),
         reverse=True,
     )
-    return scored[:3]
+    return scored[:limit]
 
 
 @kb.tool()
@@ -42,7 +42,7 @@ def search_kb(query: str, limit: int = 2) -> dict:
     limit = max(1, min(limit, 5))
     query_vector = embed_query(query)
     if query_vector is None:
-        hits = _lexical_fallback(query)
+        hits = search_by_words(query, limit=limit)
     else:
         hits = db.fetchall(
             "SELECT source, title, body FROM kb_chunks"
