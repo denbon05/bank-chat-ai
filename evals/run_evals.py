@@ -142,7 +142,7 @@ async def list_tool_specs_by_server() -> dict[str, list[dict]]:
 
 async def hash_layer_components() -> dict[str, str]:
     """Short sha256 of each prompt, output schema and tool the model works with,
-    and of the code that judges the planner's output."""
+    and of the code that judges the planner's output and writes a step's task."""
     from app import editor, planner, workers
 
     prompts = {
@@ -161,6 +161,7 @@ async def hash_layer_components() -> dict[str, str]:
     components["code:plan_check"] = planner.TOOL_CALL.pattern + inspect.getsource(planner.describe_plan_problems)
     components["code:plan_repair"] = inspect.getsource(planner.next_plan)
     components["code:plan_gate"] = inspect.getsource(planner.gate)
+    components["code:step_task"] = inspect.getsource(workers.build_step_task)
     return {name: short_sha256(text) for name, text in sorted(components.items())}
 
 

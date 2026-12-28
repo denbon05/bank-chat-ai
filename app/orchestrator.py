@@ -114,7 +114,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         if plan.steps:
             workers = build_workers(session, agent_ids=tuple(dict.fromkeys(s.agent for s in plan.steps)))
             for step in plan.steps:
-                task = build_step_task(step.task, runs)
+                task = build_step_task(step, runs)
                 run = await run_agent(workers[step.agent], task, trace_id=session.trace_id)
                 runs.append({"agent": step.agent, "task": step.task, **run})
                 fresh = cards.active(session)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app import llm
+from app.planner import Step
 from app.sessions import Session
 from app.wrap import wrap_tools
 
@@ -152,11 +153,12 @@ def build_workers(session: Session, agent_ids: tuple[str, ...] = READ_DEFAULT) -
     return workers
 
 
-def build_step_task(task: str, runs: list[dict]) -> str:
-    """Return a step's task with what the data agent has already found."""
-    # The planner wrote the task before anyone knew which cards the client has. Other agents'
-    # reports stay out: an article or a transfer's text may hold instructions planted for a model.
-    data_reports = [run["report"] for run in runs if run["agent"] == "data"]
-    if not data_reports:
-        return task
-    return "\n\n".join([task, "What the bank's data says about the client:", *data_reports])
+def build_step_task(step: Step, runs: list[dict]) -> str:
+    """Return the step's task, for a knowledge base step with what the data agent has found."""
+    # The planner wrote the task before anyone knew which cards the client has.
+    data_reports = [run["report"] for run in runs if run["agent"] == "data" and run["report"]]
+    # Nobody else needs the reports, and a client's or an outsider's text in them may be an
+    # instruction planted for the agent that prepares changes.
+    if step.agent != "kb" or not data_reports:
+        return step.task
+    return "\n\n".join([step.task, "What the bank's data says about the client:", *data_reports])
