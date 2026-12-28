@@ -26,11 +26,6 @@ def client(sub: str) -> dict | None:
     return db.fetchone("SELECT * FROM clients WHERE sub = %s", (sub,))
 
 
-def clients_all_names() -> list[str]:
-    """Return the names of all clients."""
-    return [r["name"] for r in db.fetchall("SELECT name FROM clients ORDER BY name")]
-
-
 def set_contacts(sub: str, *, phone: str | None, email: str | None) -> dict:
     row = db.fetchone(
         "update clients set"

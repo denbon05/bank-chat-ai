@@ -52,6 +52,8 @@ In `.env`, fill in the providers:
 
 `.env.example` already has `LLM_PROVIDER_ORDER=local,cloud`, `ROUTING_MODE=prompt` and `ANONYMIZE_CLOUD=1`, the settings [v0.6 was accepted with](docs/acceptance.md).
 
+With `ANONYMIZE_CLOUD=1` the cloud gets placeholders instead of the clients' names, phones, emails and account numbers, and only the last four digits of a card. Known limits: another person's name is hidden only with an initial ("John K."), so "Jan Kowalski" or a bare "John" goes to the cloud as written; and the demo's account ids hold a first name (`acc_anna_main`).
+
 ## Run
 
 ```bash

@@ -145,7 +145,8 @@ def setup_model_providers() -> list[Provider]:
             provider = build_provider(name=name, base_url=base_url, model=model, api_key=api_key)
             # Only the cloud is outside the perimeter: the local model sees the data as is.
             if name == "cloud" and is_masking_on():
-                provider.client = MaskedAsyncOpenAI(provider.client)
+                client_names = [user.name for user in config.USERS.values() if user.role == "client"]
+                provider.client = MaskedAsyncOpenAI(provider.client, client_names=client_names)
             configured_providers.append(provider)
     if not configured_providers:
         raise SystemExit("no model provider in .env: set LLM_CLOUD_* or LLM_LOCAL_*")

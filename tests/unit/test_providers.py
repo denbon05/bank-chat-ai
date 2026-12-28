@@ -5,12 +5,14 @@ from typing import Any
 
 import httpx2
 import pytest
+import yaml
 from agents import Agent
 from openai import APIStatusError, AsyncOpenAI
 
 from api.inference import providers, router
 from api.inference.anonymizer import MaskedAsyncOpenAI
 from core import config
+from mock_bank.seed import DEMO_FILE
 
 ANSWER = {
     "id": "1", "object": "chat.completion", "created": 0, "model": "stub",
@@ -191,6 +193,15 @@ def test_only_the_cloud_gets_masked_requests(
     model_providers = providers.setup_model_providers()
     assert [provider.name for provider in model_providers
             if isinstance(provider.client, MaskedAsyncOpenAI)] == masked_provider_names
+
+
+@pytest.mark.usefixtures("provider_settings")
+def test_masked_cloud_knows_the_banks_clients(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The api takes the names from its own list of users, and the bank's data has to hold the same ones."""
+    monkeypatch.setenv("ANONYMIZE_CLOUD", "1")
+    cloud_client = providers.setup_model_providers()[1].client
+    demo = yaml.safe_load(DEMO_FILE.read_text(encoding="utf-8"))
+    assert cloud_client.client_names == [client["name"] for client in demo["clients"]]
 
 
 @pytest.mark.usefixtures("provider_settings")

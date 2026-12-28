@@ -52,7 +52,7 @@ def create_masked_client(echo_server: EchoServer) -> MaskedAsyncOpenAI:
         base_url="http://stub/v1", api_key="none", max_retries=0,
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(echo_server.respond)),
     )
-    return MaskedAsyncOpenAI(client, load_client_names=lambda: ["Anna"])
+    return MaskedAsyncOpenAI(client, client_names=["Anna"])
 
 
 @pytest.fixture(name="masked_cloud_providers", autouse=True)
