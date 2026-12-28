@@ -79,6 +79,12 @@ def test_call_with_wrong_arguments_is_an_error() -> None:
     assert "period" in result["detail"]
 
 
+def test_overview_names_the_client() -> None:
+    """The model learns from it who it talks to."""
+    overview = call_tool(login=ANNA.login, resource_key="accounts", tool_name="get_my_overview", arguments={})
+    assert overview["name"] == ANNA.name
+
+
 @pytest.mark.parametrize(("login", "resource_key", "tool_name", "arguments"), [
     (ANNA.login, "accounts", "get_my_overview", {}),
     (ANNA.login, "accounts", "get_card_limits", {"mask": "4417"}),

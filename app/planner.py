@@ -56,7 +56,8 @@ The plan's fields:
   card and the details themselves: don't ask about those.
 
 The agents:
-- data (client data): accounts, balances, cards, limits, contact details.
+- data (client data): the client's name, accounts, balances, cards, limits,
+  contact details.
 - ops (transactions): the transaction history, finding a transaction, the
   fee rules.
 - kb (knowledge base): product terms, the rules of fees and limits, FAQ,
@@ -79,6 +80,9 @@ Planning rules:
   rule) and kb (the rules);
 - a question about rules, terms or any product of the bank is a kb step. You
   don't know the products, so don't ask about them: the agent looks them up;
+- a comparison of the client's own cards or accounts ("which of my cards is
+  better abroad?") is two steps: data (which ones they have) and kb (their
+  terms). Don't ask what matters to the client;
 - a request to block a card, change a limit, or update the phone or email is
   an actions step with action=true, and its task is the command with its
   details ("block card •4417", "set the monthly limit on •4417 to $2,000");
