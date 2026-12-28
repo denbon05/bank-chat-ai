@@ -84,12 +84,12 @@ async def wait_for_check(guardrail: StubGuardrail, text: str) -> None:
             await asyncio.sleep(0)
 
 
-async def press_button(card: cards.Card, answer: str) -> str:
-    """Press the card's button and return the reply."""
+async def press_button(card: cards.Card, answer: str) -> dict:
+    """Press the card's button and return the api's answer."""
     async with build_api_client() as http_client:
         response = await http_client.post(f"{config.API_URL}/api/cards/{card.pending_id}/decision",
                                           json={"session_id": card.session_id, "answer": answer})
-    return response.json()["text"]
+    return response.json()
 
 
 def list_audit_outcomes(session: Session) -> list[str]:
@@ -168,14 +168,14 @@ def test_button_waits_for_the_running_turn(session: Session, guardrail: StubGuar
     """A "yes" pressed while a typed "no" is checked finds the card canceled and changes nothing."""
     card = show_card(session)
 
-    async def type_no_and_press_yes() -> str:
+    async def type_no_and_press_yes() -> dict:
         typed_no = asyncio.create_task(send_message(session, "no"))
         await wait_for_check(guardrail, "no")
-        press_reply = await press_button(card, "yes")
+        press_answer = await press_button(card, "yes")
         await typed_no
-        return press_reply
+        return press_answer
 
-    assert asyncio.run(type_no_and_press_yes()) == NO_CARD_REPLY
+    assert asyncio.run(type_no_and_press_yes())["text"] == NO_CARD_REPLY
     assert list_audit_outcomes(session) == ["rejected_by_user"]
 
 
@@ -266,7 +266,7 @@ def test_shown_card_replaces_the_older_one(session: Session, stub_model: StubMod
     # The client answers the card before the plan's next step may run.
     assert PROMPTS["kb"] not in stub_model.task_by_prompt
     # The page keeps the buttons of the older card.
-    assert asyncio.run(press_button(older_card, "yes")) == NO_CARD_REPLY
+    assert asyncio.run(press_button(older_card, "yes"))["text"] == NO_CARD_REPLY
 
 
 @pytest.mark.parametrize(("planner_answer", "prepare_decision", "output_verdict", "reply"), [
@@ -354,7 +354,8 @@ def test_expired_card_takes_no_answer(monkeypatch: pytest.MonkeyPatch, session: 
 
     async def type_and_press_yes() -> tuple[str, str]:
         events = await send_message(session, "yes")
-        return stack_client.reply_text(events), await press_button(expired_card, "yes")
+        press_answer = await press_button(expired_card, "yes")
+        return stack_client.reply_text(events), press_answer["text"]
 
     assert asyncio.run(type_and_press_yes()) == ("Hello!", NO_CARD_REPLY)
 
@@ -362,8 +363,20 @@ def test_expired_card_takes_no_answer(monkeypatch: pytest.MonkeyPatch, session: 
 def test_card_canceled_by_its_button_is_recorded(session: Session) -> None:
     """The journal gets the same entry as after a typed "no"."""
     card = show_card(session)
-    assert asyncio.run(press_button(card, "no")) == CANCELED_REPLY
+    assert asyncio.run(press_button(card, "no")) == {"outcome": "rejected", "text": CANCELED_REPLY}
     assert list_audit_outcomes(session) == ["rejected_by_user"]
+
+
+@pytest.mark.parametrize(("confirm_decision", "outcome"), [
+    (ALLOWED, "confirmed"),
+    (Decision(allowed=False, reason="no_write_scope"), "denied"),
+])
+def test_button_returns_what_became_of_the_card(
+    session: Session, confirm_decision: Decision, outcome: str
+) -> None:
+    """A "yes" the policy refused is no confirmation."""
+    session.pep = StubPep(confirm_decision=confirm_decision)
+    assert asyncio.run(press_button(show_card(session), "yes"))["outcome"] == outcome
 
 
 def test_trace_follows_the_card_through_its_turns(

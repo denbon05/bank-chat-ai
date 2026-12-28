@@ -8,11 +8,18 @@ from api.adapters import guardrail_client
 from api.adapters.pep import Decision
 from api.repositories import cards
 from api.sessions import Session
-from api.turn.card_answers import confirm_and_execute, escalate_card
+from api.turn.card_answers import ACTION_FAILED_REPLY, confirm_and_execute, escalate_card
 from api.turn.run import run_turn
 from api.turn.state import Turn
 from core import db
-from tests.integration.stubs import TOOL_FAILED, StubMcpPool, StubPep, build_session, show_card
+from tests.integration.stubs import (
+    CARD_BLOCKED,
+    TOOL_FAILED,
+    StubMcpPool,
+    StubPep,
+    build_session,
+    show_card,
+)
 
 
 def read_card_state(pending_id: str) -> str:
@@ -59,7 +66,7 @@ def test_failed_action_and_ticket_are_not_reported_as_done() -> None:
         return [await confirm_and_execute(Turn(session), card), await escalate_card(Turn(session), card)]
 
     action_reply, ticket_reply = asyncio.run(fail_three_times())
-    assert "didn't go through" in action_reply
+    assert action_reply == ACTION_FAILED_REPLY
     assert "couldn't open a support ticket" in ticket_reply
     assert "couldn't open a support ticket" in outage_events[-1]["text"]
     audit_rows = db.fetchall(
@@ -69,15 +76,44 @@ def test_failed_action_and_ticket_are_not_reported_as_done() -> None:
         ("degrade", None), ("block_card", card.idempotency_key), ("escalation", card.idempotency_key)]
 
 
-@pytest.mark.parametrize(("reason", "state"), [
-    ("guard_not_ok", "pending"),
-    # A restarted PDP has forgotten the card, so it would wait forever.
-    ("pdp_unavailable", "denied"),
-    ("confirmation_expired", "expired"),
+@pytest.mark.parametrize(("answer", "reason"), [
+    (TOOL_FAILED, "Error executing tool"),
+    (TimeoutError("no answer in 5 s"), "no answer in 5 s"),
 ])
-def test_only_a_missing_text_check_leaves_the_card_open(reason: str, state: str) -> None:
-    """A "yes" the policy refused closes the card, unless the guardrail was down."""
-    session = build_session(pep=StubPep(confirm_decision=Decision(allowed=False, reason=reason)))
+def test_failed_card_waits_for_another_yes(answer: dict | Exception, reason: str) -> None:
+    """No ticket can be opened either; the second "yes" learns from the bank that the first made the change."""
+    mcp_pool = StubMcpPool(answer)
+    session = build_session(mcp_pool=mcp_pool)
+    card = show_card(session)
+
+    first_reply = asyncio.run(confirm_and_execute(Turn(session), card))
+    operator_reply = asyncio.run(escalate_card(Turn(session), card))
+    assert first_reply == ACTION_FAILED_REPLY
+    assert "couldn't open a support ticket" in operator_reply
+    assert cards.find_live_card(session.session_id) == card
+
+    mcp_pool.answer = {**CARD_BLOCKED, "outcome": "duplicate"}
+    second_reply = asyncio.run(confirm_and_execute(Turn(session), card))
+    assert second_reply.startswith("Done")
+    assert read_card_state(card.pending_id) == "confirmed"
+    error_row, escalation_row, executed_row = db.fetchall(
+        "select outcome, idempotency_key, detail from audit_log where session_id = %s order by id",
+        (session.session_id,))
+    assert (error_row["outcome"], error_row["idempotency_key"]) == ("error", card.idempotency_key)
+    assert reason in error_row["detail"]
+    assert escalation_row["outcome"] == "error"
+    assert executed_row["outcome"] == "executed"
+
+
+@pytest.mark.parametrize(("step", "reason", "state"), [
+    ("confirm_decision", "guard_not_ok", "pending"),
+    ("confirm_decision", "pdp_unavailable", "pending"),
+    ("execute_decision", "pdp_unavailable", "pending"),
+    ("confirm_decision", "confirmation_expired", "expired"),
+])
+def test_only_an_outage_leaves_a_refused_card_open(step: str, reason: str, state: str) -> None:
+    """A "yes" the policy refused closes the card, unless the guardrail or the PDP was down."""
+    session = build_session(pep=StubPep(**{step: Decision(allowed=False, reason=reason)}))
     card = show_card(session)
     asyncio.run(confirm_and_execute(Turn(session), card))
     assert read_card_state(card.pending_id) == state
@@ -104,7 +140,8 @@ def test_answer_to_a_card_is_checked_by_its_meaning(
         pass
 
     monkeypatch.setattr(guardrail_client, "check", refuse_all_but_answers)
-    session = build_session()
+    # One answer for both the block and the ticket.
+    session = build_session(mcp_pool=StubMcpPool({**CARD_BLOCKED, "ticket_id": "t_1"}))
     card = show_card(session)
     asyncio.run(run_turn(Turn(session), message, ignore_event))
     assert checked_texts == [checked_text]

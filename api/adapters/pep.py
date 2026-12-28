@@ -24,35 +24,19 @@ class Decision:
 class Pep:
     """Asks the PDP for one chat session."""
 
-    def __init__(self, session_id: str, claims: dict) -> None:
+    def __init__(
+        self, session_id: str, claims: dict, *, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
         self.session_id = session_id
+        self.transport = transport
         # From the token the issuer gave the session, never from the chat.
         self.subject = {
             "sub": claims.get("sub", ""),
             "role": claims.get("role", ""),
             "scopes": claims.get("scope", "").split(),
         }
-        self._opened = False
-
-    async def _open(self) -> None:
-        try:
-            async with httpx.AsyncClient(trust_env=False, timeout=TIMEOUT) as client:
-                r = await client.post(
-                    f"{config.PDP_URL}/session",
-                    json={"session_id": self.session_id, "subject": self.subject},
-                )
-            r.raise_for_status()
-            self._opened = True
-        except httpx.HTTPError as error:
-            logger.warning("pdp_session_open_failed", error=repr(error))
-            self._opened = False
 
     async def _ask(self, path: str, action: str, card: Card, *, guard_ok: bool) -> Decision:
-        if not self._opened:
-            await self._open()
-            # No decision means no action. Reading needs none and goes on.
-            if not self._opened:
-                return Decision(False, "pdp_unavailable")
         payload = {
             "session_id": self.session_id,
             "action": action,
@@ -65,11 +49,21 @@ class Pep:
             },
         }
         try:
-            async with httpx.AsyncClient(trust_env=False, timeout=TIMEOUT) as client:
-                r = await client.post(f"{config.PDP_URL}{path}", json=payload)
-            r.raise_for_status()
-            body = r.json()
+            async with httpx.AsyncClient(
+                base_url=config.PDP_URL, transport=self.transport, trust_env=False, timeout=TIMEOUT
+            ) as client:
+                response = await client.post(path, json=payload)
+                # The PDP doesn't know the session yet, or has forgotten it in a restart.
+                if response.status_code == httpx.codes.NOT_FOUND:
+                    session_response = await client.post(
+                        "/session", json={"session_id": self.session_id, "subject": self.subject})
+                    session_response.raise_for_status()
+                    logger.info("pdp_session_opened")
+                    response = await client.post(path, json=payload)
+            response.raise_for_status()
+            body = response.json()
         except httpx.HTTPError as error:
+            # No decision means no action. Reading needs none and goes on.
             logger.warning("pdp_unavailable", action=action, error=repr(error))
             return Decision(False, "pdp_unavailable")
         logger.info("pdp_decided", action=action, decision=body.get("decision"), reason=body.get("reason"))

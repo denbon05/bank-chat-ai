@@ -14,16 +14,23 @@ from core.logging import get_logger
 
 logger = get_logger(__name__)
 
-CANCELED_REPLY = "OK, canceled. Nothing has changed."
+# Not "nothing has changed": an earlier "yes" that got no answer may have gone through.
+CANCELED_REPLY = "OK, canceled. I won't make this change."
 NO_CARD_REPLY = "I can't find that confirmation, or it has expired. Please ask me again."
 CARD_WAITS_REPLY = (
     "I can't make changes right now. Your confirmation is still open: "
     "answer \"yes\" a little later, or ask for an operator."
 )
+ACTION_FAILED_REPLY = (
+    "I can't tell whether the change went through. Answer \"yes\" and I'll try again: "
+    "it won't be made twice. Or ask for an operator."
+)
+# A check gave no verdict, so nobody refused the card: it waits for the next "yes".
+OUTAGE_REASONS = ("guard_not_ok", "pdp_unavailable")
 
 
 async def decide_card(turn: Turn, pending_id: str, *, answer: str) -> dict[str, str]:
-    """Carry out the card on a press of "yes", cancel it on "no"; return how it ended and the reply."""
+    """Carry out the card on a press of "yes", cancel it on "no"; return its state and the reply."""
     session = turn.session
     # A press never runs in the middle of another turn.
     async with session.turn_lock:
@@ -35,9 +42,8 @@ async def decide_card(turn: Turn, pending_id: str, *, answer: str) -> dict[str, 
         card = cards.find_live_card(session.session_id)
         if card is None or card.pending_id != pending_id:
             return {"outcome": "no_card", "text": NO_CARD_REPLY}
-        if answer == "yes":
-            return {"outcome": "confirmed", "text": await confirm_and_execute(turn, card)}
-        return {"outcome": "rejected", "text": cancel_card(turn, card)}
+        text = await confirm_and_execute(turn, card) if answer == "yes" else cancel_card(turn, card)
+        return {"outcome": card.state, "text": text}
 
 
 async def apply_card_answer(turn: Turn, card: Card, *, answer: str, emit: Emit) -> str:
@@ -47,7 +53,6 @@ async def apply_card_answer(turn: Turn, card: Card, *, answer: str, emit: Emit) 
         await emit({"type": "plan", "agents": [f"carrying out what you confirmed: {card.action}"], "dropped": []})
         return await confirm_and_execute(turn, card)
     if answer == "operator":
-        cards.settle_card(card, state="rejected")
         return await escalate_card(turn, card)
     return cancel_card(turn, card)
 
@@ -68,15 +73,13 @@ async def confirm_and_execute(turn: Turn, card: Card) -> str:
     execute_decision = await pep.execute(card, guard_ok=turn.guard_ok)
     if not execute_decision.allowed:
         return refuse_execution(turn, card, reason=execute_decision.reason)
-    cards.settle_card(card, state="confirmed")
     return await execute_confirmed_card(turn, card)
 
 
 def refuse_confirmation(turn: Turn, card: Card, *, reason: str) -> str:
-    """Record that the policy refused the "yes", close the card and return the reply to the client."""
+    """Record that the "yes" wasn't allowed, close a refused card and return the reply to the client."""
     record_card_entry(turn, card, outcome="denied", detail=f"pdp ConfirmCard {reason}")
-    # The guardrail gave no verdict, so nobody refused the card: it waits for the next "yes".
-    if reason == "guard_not_ok":
+    if reason in OUTAGE_REASONS:
         return CARD_WAITS_REPLY
     state = "expired" if reason in ("confirmation_expired", "card_not_prepared") else "denied"
     cards.settle_card(card, state=state)
@@ -84,45 +87,59 @@ def refuse_confirmation(turn: Turn, card: Card, *, reason: str) -> str:
         return "The confirmation has expired. Ask me again and I'll prepare a new one."
     if reason == "card_not_prepared":
         return "I can't find that confirmation. Please ask me again."
-    if reason == "pdp_unavailable":
-        return ("I can't make changes right now: the permission check isn't working. "
-                "I can answer questions or call an operator.")
     return f"The confirmation wasn't accepted: {reason}."
 
 
 def refuse_execution(turn: Turn, card: Card, *, reason: str) -> str:
-    """Record that the policy refused the confirmed card, close it and return the reply to the client."""
-    cards.settle_card(card, state="denied")
+    """Record that the execution wasn't allowed, close a refused card and return the reply to the client."""
     record_card_entry(turn, card, outcome="denied", detail=f"pdp Execute {reason}")
+    if reason in OUTAGE_REASONS:
+        return CARD_WAITS_REPLY
+    cards.settle_card(card, state="denied")
     if reason == "session_limit":
         return ("The limit is reached: no more than two changes per session. "
                 "I can call an operator if you need one.")
     return f"The action didn't pass the permission check: {reason}."
 
 
-async def execute_confirmed_card(turn: Turn, card: Card) -> str:
-    """Have the action server carry out the card, once at most, and return the reply to the client."""
-    stored = await idempotency.execute(
-        card.idempotency_key, card.sub, card.action,
-        lambda: turn.session.pool.call(
-            "actions",
-            "execute_action",
-            {
-                "sub": card.sub,
-                "action": card.action,
-                "details_json": json.dumps(card.details, ensure_ascii=False),
-                "pending_id": card.pending_id,
-                "idempotency_key": card.idempotency_key,
-            },
-        ),
+async def request_execution(turn: Turn, card: Card) -> dict:
+    """Return what the action server did with the card; raise when its answer doesn't say."""
+    execution = await turn.session.pool.call(
+        "actions",
+        "execute_action",
+        {
+            "sub": card.sub,
+            "action": card.action,
+            "details_json": json.dumps(card.details, ensure_ascii=False),
+            "pending_id": card.pending_id,
+            "idempotency_key": card.idempotency_key,
+        },
     )
+    if "outcome" not in execution:
+        raise RuntimeError(f"the action server gave no outcome: {execution}")
+    return execution
+
+
+async def execute_confirmed_card(turn: Turn, card: Card) -> str:
+    """Have the action server carry out the card, close it and return the reply; after a failure it stays open."""
+    try:
+        stored = await idempotency.execute(
+            card.idempotency_key, card.sub, card.action, lambda: request_execution(turn, card))
+    except Exception as error:
+        # Whatever failed, the bank may have made the change.
+        logger.exception("action_failed", pending_id=card.pending_id, error=repr(error))
+        record_card_entry(turn, card, outcome="error", detail=repr(error))
+        return ACTION_FAILED_REPLY
+    cards.settle_card(card, state="confirmed")
     execution = stored.result
-    outcome = execution.get("outcome") or execution.get("error") or "error"
+    outcome = execution.get("outcome")
+    logger.info("action_answered", pending_id=card.pending_id, outcome=outcome, is_repeat=stored.duplicate)
 
     if stored.duplicate:
         record_card_entry(turn, card, outcome="duplicate_suppressed")
         return "This has already been done, so I didn't repeat it."
-    if outcome in ("executed", "toggled", "updated"):
+    # The bank says "duplicate" when the first answer was lost and the pool has asked again.
+    if outcome in ("executed", "updated", "duplicate"):
         record_card_entry(turn, card, outcome="executed",
                           before=execution.get("before"), after=execution.get("after"))
         return describe_done(card)
@@ -132,12 +149,8 @@ async def execute_confirmed_card(turn: Turn, card: Card) -> str:
         state_text = ("the card is already blocked." if outcome == "card_already_blocked"
                       else "the limit is already set to this amount.")
         return f"Something changed while I was waiting for your answer: {state_text}"
-    if outcome == "unknown_sub":
-        record_card_entry(turn, card, outcome="denied", detail="unknown_sub")
-        return "Nothing was changed: the client wasn't found."
-    record_card_entry(turn, card, outcome="error" if outcome == "tool_failed" else "rejected_by_contract",
-                      detail=execution.get("detail") or outcome)
-    return "The operation didn't go through. Please try again, or ask for an operator."
+    record_card_entry(turn, card, outcome="rejected_by_contract", detail=outcome)
+    return "The bank refused this change, so nothing was changed. I can call an operator if you need one."
 
 
 def describe_done(card: Card) -> str:
@@ -151,18 +164,23 @@ def describe_done(card: Card) -> str:
 
 
 async def escalate_card(turn: Turn, card: Card) -> str:
-    """Create a ticket about the card for the operators, and return the reply to the client."""
+    """Hand the card over to the operators with a ticket, and return the reply; without a ticket it stays open."""
     reason = "user_asked_operator"
-    ticket = await turn.session.pool.call(
-        "actions",
-        "create_ticket",
-        {"sub": turn.session.user.sub, "subject": f"escalation: {card.action}",
-         "note": f"reason: {reason}; card: {json.dumps(card.view, ensure_ascii=False)}"},
-    )
+    try:
+        ticket = await turn.session.pool.call(
+            "actions",
+            "create_ticket",
+            {"sub": turn.session.user.sub, "subject": f"escalation: {card.action}",
+             "note": f"reason: {reason}; card: {json.dumps(card.view, ensure_ascii=False)}"},
+        )
+    except Exception as error:  # noqa: BLE001 — the reply and the journal say that there is no ticket
+        logger.warning("ticket_failed", error=repr(error))
+        ticket = {"detail": repr(error)}
     ticket_id = ticket.get("ticket_id")
     record_entry(turn, "escalation", outcome="escalated" if ticket_id else "error",
                  args={"action": card.action, "reason": reason}, idempotency_key=card.idempotency_key,
                  detail=ticket_id or ticket.get("detail", ""))
     if not ticket_id:
         return "I couldn't open a support ticket. Please visit a branch."
+    cards.settle_card(card, state="rejected")
     return f"I'm handing you over to an operator, ticket {ticket_id}. They can see what you asked for."

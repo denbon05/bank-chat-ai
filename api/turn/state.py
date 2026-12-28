@@ -1,6 +1,7 @@
 """One turn's own state, so that it can't leak into another turn of the session."""
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -27,5 +28,7 @@ class Turn:
     guard_ok: bool = False
     # The card an agent has made in this turn. Nothing can answer it until send_reply shows and saves it.
     new_card: Card | None = None
+    # Held while a card is made: a model's calls run in parallel, and only the first may leave one.
+    card_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Whether the client still gets the events of the turn.
     is_page_open: bool = True

@@ -36,7 +36,7 @@ PREPARE_BLOCK_CARD = Tool(name="prepare_block_card", input_schema={
 class StubMcpPool(McpPool):
     """Servers that prepare a block of card 4417, give one answer to every other call and remember the calls."""
 
-    def __init__(self, answer: dict = CARD_BLOCKED) -> None:
+    def __init__(self, answer: dict | Exception = CARD_BLOCKED) -> None:
         super().__init__(Tokens(ANNA.login), resource_keys=())
         self._tools["find_transactions"] = ("transactions", FIND_TRANSACTIONS)
         self._tools["prepare_block_card"] = ("actions", PREPARE_BLOCK_CARD)
@@ -44,23 +44,30 @@ class StubMcpPool(McpPool):
         self.called_tool_names: list[str] = []
 
     async def call(self, resource_key: str, tool_name: str, args: dict | None = None) -> dict:
-        """Return the prepared change or the answer."""
+        """Return the prepared change or the answer; raise an answer that is an error."""
         self.called_tool_names.append(tool_name)
-        return PREPARED_CHANGE if tool_name == "prepare_block_card" else self.answer
+        if tool_name == "prepare_block_card":
+            return PREPARED_CHANGE
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
 
 
 class StubPep(Pep):
-    """Gives one decision about a checked turn's card and one about the "yes", and allows the execution."""
+    """Gives one decision about a checked turn's card, one about the "yes" and one about the execution."""
 
-    def __init__(self, *, prepare_decision: Decision = ALLOWED, confirm_decision: Decision = ALLOWED) -> None:
+    def __init__(self, *, prepare_decision: Decision = ALLOWED, confirm_decision: Decision = ALLOWED,
+                 execute_decision: Decision = ALLOWED) -> None:
         super().__init__(session_id="", claims={})
         self.prepare_decision = prepare_decision
         self.confirm_decision = confirm_decision
+        self.execute_decision = execute_decision
         self.deadline_by_pending_id: dict[str, datetime] = {}
 
     async def prepare(self, card: Card, *, guard_ok: bool) -> Decision:
         """Refuse an unchecked turn and count the card's lifetime from now, as the PDP does."""
         self.deadline_by_pending_id[card.pending_id] = datetime.now(UTC) + timedelta(seconds=config.CARD_TTL_SEC)
+        await asyncio.sleep(0)  # another call of the model may run while the PDP answers
         return self.prepare_decision if guard_ok else Decision(allowed=False, reason="guard_not_ok")
 
     async def confirm(self, card: Card, *, guard_ok: bool) -> Decision:
@@ -68,8 +75,8 @@ class StubPep(Pep):
         return self.confirm_decision
 
     async def execute(self, card: Card, *, guard_ok: bool) -> Decision:
-        """Allow the execution."""
-        return ALLOWED
+        """Return the given decision about the execution."""
+        return self.execute_decision
 
 
 def build_session(*, mcp_pool: McpPool | None = None, pep: Pep | None = None) -> Session:

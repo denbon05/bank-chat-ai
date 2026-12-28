@@ -77,7 +77,8 @@ def build_agent_tool(turn: Turn, name: str) -> FunctionTool:
         log_call(args, "tool_failed" if tool_result.get("error") == "tool_failed" else "ok")
         logger.debug("tool_result", tool=name, args=args, result=shorten_for_log(tool_result))
         if name.startswith("prepare_") and tool_result.get("ok"):
-            tool_result = await create_card(turn, tool_result)
+            async with turn.card_lock:
+                tool_result = await create_card(turn, tool_result)
         return json.dumps(tool_result, ensure_ascii=False)
 
     return FunctionTool(
@@ -94,6 +95,16 @@ def build_agent_tool(turn: Turn, name: str) -> FunctionTool:
 async def create_card(turn: Turn, prepared_change: dict) -> dict:
     """Make a confirmation card of a prepared change, if the policy allows it; return what the agent is told."""
     session = turn.session
+    if turn.new_card:
+        # The page shows one card, so a "yes" would confirm only one of two.
+        record_entry(turn, prepared_change["action"], outcome="denied", args=prepared_change["details"],
+                     detail="a second card in one turn")
+        return {
+            "card_denied": True,
+            "reason": "one_change_at_a_time",
+            "next": "tell the user that changes are confirmed one at a time: they answer the first card, "
+            "then ask for this change again",
+        }
     # Built before the policy is asked: the PDP counts the same lifetime from its own decision, so a
     # card that is live here is live there too.
     card = cards.build_new_card(

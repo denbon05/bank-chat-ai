@@ -82,15 +82,14 @@ def card_limits(sub: str) -> list[dict]:
     )
 
 
-def _execute_idempotent(
-    cur, *, key: str, sub: str, action: str, view: dict
-) -> dict:
-    """Store the result under its key; for a known key return the stored one as a duplicate."""
-    known = cur.execute(
-        "SELECT result FROM idempotency WHERE key = %s", (key,)
-    ).fetchone()
-    if known:
-        return {**known[0], "outcome": "duplicate"}
+def find_duplicate(cur, key: str) -> dict | None:
+    """Return the result stored under the key as a duplicate, or None for a new key."""
+    known = cur.execute("SELECT result FROM idempotency WHERE key = %s", (key,)).fetchone()
+    return {**known[0], "outcome": "duplicate"} if known else None
+
+
+def store_execution(cur, *, key: str, sub: str, action: str, view: dict) -> dict:
+    """Store the result of an executed action under its key and return it."""
     cur.execute(
         "INSERT INTO idempotency(key, sub, action, result) VALUES (%s, %s, %s, %s)",
         (key, sub, action, json.dumps(view, ensure_ascii=False)),
@@ -101,6 +100,9 @@ def _execute_idempotent(
 def block_card(*, sub: str, card_id: str, idempotency_key: str) -> dict:
     """Block a card; the outcome is executed, duplicate, card_already_blocked or not_found."""
     with db.borrow_connection() as conn, conn.cursor() as cur:
+        # Before anything else: a late repeat must not undo what happened since the first attempt.
+        if duplicate := find_duplicate(cur, idempotency_key):
+            return duplicate
         cur.execute(
             "SELECT mask, product, status FROM cards WHERE card_id = %s AND sub = %s",
             (card_id, sub),
@@ -109,16 +111,9 @@ def block_card(*, sub: str, card_id: str, idempotency_key: str) -> dict:
         if card is None:
             return {"outcome": "not_found"}
         if card["status"] == "blocked":
-            # Perhaps this request's own first attempt blocked it: then this is a
-            # repeat, not a refusal.
-            known = cur.execute(
-                "SELECT result FROM idempotency WHERE key = %s", (idempotency_key,)
-            ).fetchone()
-            if known:
-                return {**known[0], "outcome": "duplicate"}
             return {"outcome": "card_already_blocked", "mask": card["mask"]}
         cur.execute("UPDATE cards SET status = 'blocked' WHERE card_id = %s", (card_id,))
-        result = _execute_idempotent(
+        result = store_execution(
             cur, key=idempotency_key, sub=sub, action="block_card",
             view={"before": "active", "after": "blocked", "mask": card["mask"],
                   "product": card["product"]},
@@ -135,6 +130,9 @@ def set_card_limit(
     if column is None:
         return {"outcome": "unknown_period", "available": ["daily", "monthly"]}
     with db.borrow_connection() as conn, conn.cursor() as cur:
+        # As in block_card.
+        if duplicate := find_duplicate(cur, idempotency_key):
+            return duplicate
         cur.execute(
             "SELECT c.card_id, c.mask, c.product, l." + column + " AS current_cents"
             " FROM cards c JOIN card_limits l ON l.card_id = c.card_id"
@@ -145,18 +143,12 @@ def set_card_limit(
         if card is None:
             return {"outcome": "not_found"}
         if card["current_cents"] == amount_cents:
-            # As in block_card: the first attempt may have set it.
-            known = cur.execute(
-                "SELECT result FROM idempotency WHERE key = %s", (idempotency_key,)
-            ).fetchone()
-            if known:
-                return {**known[0], "outcome": "duplicate"}
             return {"outcome": "same_limit", "mask": card["mask"], "current_cents": card["current_cents"]}
         cur.execute(
             f"UPDATE card_limits SET {column} = %s WHERE card_id = %s",
             (amount_cents, card_id),
         )
-        result = _execute_idempotent(
+        result = store_execution(
             cur, key=idempotency_key, sub=sub, action="set_transfer_limit",
             view={"before": {column: card["current_cents"]}, "after": {column: amount_cents},
                   "mask": card["mask"], "period": period},
