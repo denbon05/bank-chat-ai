@@ -20,6 +20,7 @@ class Card:
     session_id: str
     sub: str
     expires_at: datetime
+    state: str = "pending"
 
     @property
     def idempotency_key(self) -> str:
@@ -78,3 +79,4 @@ def find_live_card(session_id: str) -> Card | None:
 def settle_card(card: Card, *, state: str) -> None:
     """Close the card as confirmed, rejected, expired or denied."""
     db.execute("update pending_cards set state = %s where pending_id = %s", (state, card.pending_id))
+    card.state = state

@@ -22,14 +22,16 @@ from tests.integration.stubs import (
 )
 
 
-def call_tool(tool: FunctionTool, **args: str) -> dict:
+async def invoke_tool(tool: FunctionTool, args: dict[str, str]) -> dict:
     """Call the tool as a model does and return what the model gets."""
-    async def invoke() -> str:
-        tool_arguments = json.dumps(args)
-        context = ToolContext(None, tool_name=tool.name, tool_call_id="call_1", tool_arguments=tool_arguments)
-        return await tool.on_invoke_tool(context, tool_arguments)
+    tool_arguments = json.dumps(args)
+    context = ToolContext(None, tool_name=tool.name, tool_call_id="call_1", tool_arguments=tool_arguments)
+    return json.loads(await tool.on_invoke_tool(context, tool_arguments))
 
-    return json.loads(asyncio.run(invoke()))
+
+def call_tool(tool: FunctionTool, **args: str) -> dict:
+    """Call the tool alone and return what the model gets."""
+    return asyncio.run(invoke_tool(tool, args))
 
 
 def test_optional_arguments_stay_optional_for_the_model() -> None:
@@ -90,3 +92,16 @@ def test_agent_learns_why_the_card_was_refused(reason: str, explanation: str) ->
     turn = Turn(build_session(pep=pep), guard_ok=True)
     refusal = call_tool(build_agent_tool(turn, "prepare_block_card"), mask="4417")
     assert explanation in refusal["next"]
+
+
+def test_turn_makes_one_card_of_two_parallel_calls() -> None:
+    """The page shows one card, so the agent must not ask the client to confirm two."""
+    turn = Turn(build_session(), guard_ok=True)
+    tool = build_agent_tool(turn, "prepare_block_card")
+
+    async def call_twice() -> tuple[dict, dict]:
+        return await asyncio.gather(invoke_tool(tool, {"mask": "4417"}), invoke_tool(tool, {"mask": "8902"}))
+
+    first_answer, second_answer = asyncio.run(call_twice())
+    assert first_answer["card_created"]
+    assert (second_answer["card_denied"], second_answer["reason"]) == (True, "one_change_at_a_time")

@@ -37,9 +37,12 @@ function addCard(pendingId, card) {
       <button>Cancel</button>
     </div>`;
   const [yes, no] = div.querySelectorAll('button');
+  const setDone = isDone => {
+    [yes, no].forEach(b => b.disabled = isDone);
+    div.classList.toggle('done', isDone);
+  };
   const decide = async answer => {
-    [yes, no].forEach(b => b.disabled = true);
-    div.classList.add('done');
+    setDone(true);
     const r = await fetch(`${API_URL}/api/cards/${pendingId}/decision`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -47,6 +50,8 @@ function addCard(pendingId, card) {
     });
     const data = await r.json();
     addMsg('bot', data.text || `outcome: ${data.outcome || data.detail || '?'}`);
+    // After a failure the card is still open, and the client may press again.
+    if (data.outcome === 'pending') setDone(false);
   };
   yes.onclick = () => decide('yes');
   no.onclick = () => decide('no');
