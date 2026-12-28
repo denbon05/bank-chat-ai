@@ -1,4 +1,4 @@
-"""Checks that the version named current in versions.json is the one that answers."""
+"""Checks that what runs is the released version, the current one in versions.json."""
 from __future__ import annotations
 
 import argparse
@@ -71,7 +71,7 @@ def main() -> None:
     release = versions["releases"][current]
     model_name = release["model"]
     model = versions["models"][model_name]
-    print(f"current: {current} ({model_name}, rev {release['git_rev']})\n")
+    print(f"released version: {current} ({model_name}, rev {release['git_rev']})\n")
 
     model_path = resolve_from_root(model["path"])
     if model_path.exists():
@@ -112,9 +112,9 @@ def main() -> None:
 
     print()
     if FAILED_CHECK_NAMES:
-        print(f"check_version: failed checks: {len(FAILED_CHECK_NAMES)}, the version is not confirmed")
+        print(f"{len(FAILED_CHECK_NAMES)} checks failed: what runs is not the released {current}")
         raise SystemExit(1)
-    print(f"check_version: released {current} = running {current}")
+    print(f"the running version is {current}, as released")
     raise SystemExit(0)
 
 

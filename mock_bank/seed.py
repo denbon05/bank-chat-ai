@@ -9,7 +9,7 @@ from core import db
 from core.config import ROOT, USERS
 
 DEMO_FILE = ROOT / "data" / "demo.yaml"
-SNAPSHOT_FILE = ROOT / "data" / "kb" / "vectors.json"
+KB_VECTORS_FILE = ROOT / "data" / "kb" / "vectors.json"
 
 
 def _vector_literal(v: list[float]) -> str:
@@ -92,8 +92,8 @@ def seed() -> dict:
                 (tk["id"], tk["sub"], tk["subject"], tk["note"], tk["status"]),
             )
 
-        # The texts come from the snapshot too: an edited article needs a new snapshot first.
-        articles = json.loads(SNAPSHOT_FILE.read_text(encoding="utf-8"))
+        # The texts come from the vectors' file too: an edited article needs make kb-vectors first.
+        articles = json.loads(KB_VECTORS_FILE.read_text(encoding="utf-8"))
         for a in articles:
             cur.execute(
                 "insert into kb_chunks(source, title, body, embedding)"

@@ -30,7 +30,7 @@ from api.repositories import audit
 from core import db
 from core.text import normalize_for_matching
 from evals import stack_client
-from evals.check_run import check_thresholds
+from evals.check_recorded_run import check_thresholds
 from evals.run_report import (
     RecordedRun,
     build_report,

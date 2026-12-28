@@ -1,6 +1,6 @@
 # Cost
 
-`make tco` computes this page; its defaults are the inputs below.
+`make compare-costs` computes this page; its defaults are the inputs below.
 
 | Input | Value |
 | --- | --- |

@@ -183,7 +183,7 @@ class MaskedAsyncOpenAI:
         pseudonymizer = Pseudonymizer(self.client_names)
         request["messages"] = pseudonymizer.mask_messages(request["messages"])
         logger.info("cloud_request_masked", placeholders=list(pseudonymizer.value_by_placeholder))
-        if os.environ.get("ANONYMIZE_LOG") == "1":
+        if os.environ.get("LOG_MASKED_MESSAGES") == "1":
             for masked_message in request["messages"]:
                 logger.info("cloud_message_masked", message=shorten_for_log(masked_message))
         # The app never streams (FailoverModel), so the answer is a whole completion.

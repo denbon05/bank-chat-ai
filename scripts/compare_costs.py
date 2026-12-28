@@ -1,4 +1,4 @@
-"""Total cost of ownership (TCO) of the chat in the cloud, on local hardware and as a hybrid of both."""
+"""Compares what the chat costs in the cloud, on local hardware and with both."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from scripts.markdown_table import format_markdown_table
-from scripts.metrics_report import calculate_tokens_cost
+from scripts.model_usage import calculate_tokens_cost
 
 HOURS_PER_MONTH = 24 * 30
 
@@ -24,12 +24,12 @@ def calculate_local_fixed_monthly(*, hardware_cost: float, amort_years: float, p
 def calculate_cost_by_setup(*, dialogs_per_month: float, local_fixed_monthly: float,
                             cloud_cost_per_dialog: float, local_cost_per_dialog: float,
                             local_share: float) -> dict[str, dict[str, float]]:
-    """Fixed, variable and total cost a month and the cost of one dialog for cloud, local and hybrid."""
-    hybrid_cost_per_dialog = local_share * local_cost_per_dialog + (1 - local_share) * cloud_cost_per_dialog
+    """Fixed, variable and total cost a month and the cost of one dialog for cloud, local and both."""
+    both_cost_per_dialog = local_share * local_cost_per_dialog + (1 - local_share) * cloud_cost_per_dialog
     fixed_and_variable_by_setup = {
         "cloud": (0.0, dialogs_per_month * cloud_cost_per_dialog),
         "local": (local_fixed_monthly, dialogs_per_month * local_cost_per_dialog),
-        "hybrid": (local_fixed_monthly, dialogs_per_month * hybrid_cost_per_dialog),
+        "both": (local_fixed_monthly, dialogs_per_month * both_cost_per_dialog),
     }
     return {setup: {"fixed": fixed, "variable": variable, "total": fixed + variable,
                     "per_dialog": (fixed + variable) / dialogs_per_month}
@@ -72,7 +72,7 @@ def main() -> None:
     parser.add_argument("--input-tokens", type=float, default=8440, help="input tokens of a dialog")
     parser.add_argument("--output-tokens", type=float, default=840, help="output tokens of a dialog")
     parser.add_argument("--local-share", type=float, default=0.64,
-                        help="share of the hybrid's tokens that the local model handles, 0 to 1")
+                        help="share of the tokens that the local model handles when both work, 0 to 1")
     args = parser.parse_args()
 
     cost_per_dialog_by_provider = {

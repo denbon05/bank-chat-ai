@@ -101,7 +101,7 @@ def build_report(results: list[dict], scenarios: list[dict], *, manifest: dict, 
         # when the totals stay the same.
         f"compared with the run: {compared_run.name}",
         *([routing_warning] if routing_warning else []),
-        f"changed in the layer: {describe_layer_changes(compared=compared_run.manifest, current=manifest)}",
+        f"changed since that run: {describe_layer_changes(compared=compared_run.manifest, current=manifest)}",
         f"scenarios with a new status: {describe_status_changes(compared_results=compared_run.results, results=results)}",
         "",
         "| scenario | class |" + (" track |" if is_routed else "") + " expected outcome | outcome | passed | failures |",

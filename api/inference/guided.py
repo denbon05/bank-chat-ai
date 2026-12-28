@@ -23,16 +23,16 @@ logger = get_logger(__name__)
 # Without it LiteLLM prints its feedback and debug links on every failed request.
 litellm.suppress_debug_info = True
 
-# The stack is the software that serves the model. Each one takes its own
+# The server type is the software that serves the model. Each one takes its own
 # request format, and LiteLLM picks the format by the prefix of the model name.
-LITELLM_PREFIX_BY_STACK = {
+LITELLM_PREFIX_BY_SERVER_TYPE = {
     "llama.cpp": "openai",
     "lmstudio": "lm_studio",
     "ollama": "ollama_chat",
     "vllm": "hosted_vllm",
 }
-# The stack whose server listens on this port by default; any other port means llama.cpp.
-STACK_BY_DEFAULT_PORT = {11434: "ollama", 1234: "lmstudio", 8000: "vllm"}
+# The server that listens on this port by default; any other port means llama.cpp.
+SERVER_TYPE_BY_DEFAULT_PORT = {11434: "ollama", 1234: "lmstudio", 8000: "vllm"}
 REQUEST_TIMEOUT_SEC = 60
 # A fenced answer: ```json\n{...}\n``` or ```\n{...}\n```.
 FENCED_JSON = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
@@ -47,7 +47,7 @@ class ModelEndpoint(NamedTuple):
 
     base_url: str
     api_key: str
-    stack: str
+    server_type: str
 
 
 def read_model_endpoint() -> ModelEndpoint:
@@ -55,11 +55,11 @@ def read_model_endpoint() -> ModelEndpoint:
     # Read on every call, so a changed environment counts without a reload.
     base_url = os.environ.get("LLM_LOCAL_BASE_URL", "")
     api_key = os.environ.get("LLM_LOCAL_API_KEY", "") or "none"
-    stack = os.environ.get("LLM_LOCAL_STACK", "") or STACK_BY_DEFAULT_PORT.get(
+    server_type = os.environ.get("LLM_LOCAL_SERVER_TYPE", "") or SERVER_TYPE_BY_DEFAULT_PORT.get(
         urlsplit(base_url).port or 0, "llama.cpp")
-    if stack not in LITELLM_PREFIX_BY_STACK:
-        raise ValueError(f"LLM_LOCAL_STACK={stack!r}, expected one of {sorted(LITELLM_PREFIX_BY_STACK)}")
-    return ModelEndpoint(base_url=base_url, api_key=api_key, stack=stack)
+    if server_type not in LITELLM_PREFIX_BY_SERVER_TYPE:
+        raise ValueError(f"LLM_LOCAL_SERVER_TYPE={server_type!r}, expected one of {sorted(LITELLM_PREFIX_BY_SERVER_TYPE)}")
+    return ModelEndpoint(base_url=base_url, api_key=api_key, server_type=server_type)
 
 
 def parse_json_object(content: str) -> dict:
@@ -86,9 +86,9 @@ async def ask_model_for_json(messages: list[dict], schema: dict, *, max_tokens: 
     endpoint = read_model_endpoint()
     request = {
         "max_tokens": max_tokens,
-        "model": f"{LITELLM_PREFIX_BY_STACK[endpoint.stack]}/{os.environ.get('LLM_LOCAL_MODEL', '')}",
+        "model": f"{LITELLM_PREFIX_BY_SERVER_TYPE[endpoint.server_type]}/{os.environ.get('LLM_LOCAL_MODEL', '')}",
         # LiteLLM calls Ollama's own API, which has no /v1 in its paths.
-        "api_base": endpoint.base_url.removesuffix("/v1") if endpoint.stack == "ollama" else endpoint.base_url,
+        "api_base": endpoint.base_url.removesuffix("/v1") if endpoint.server_type == "ollama" else endpoint.base_url,
         "api_key": endpoint.api_key,
         "temperature": config.LLM_TEMPERATURE,
         "timeout": REQUEST_TIMEOUT_SEC,
@@ -109,7 +109,7 @@ async def ask_model_for_json(messages: list[dict], schema: dict, *, max_tokens: 
     except BadRequestError as error:
         # The server didn't take the schema: the schema goes into the prompt, and
         # nothing constrains this answer, it is only parsed.
-        logger.warning("guided_schema_rejected", stack=endpoint.stack, error=repr(error))
+        logger.warning("guided_schema_rejected", server_type=endpoint.server_type, error=repr(error))
         schema_prompt = (
             "Answer with one JSON object that follows this JSON schema, and nothing else:\n"
             + json.dumps(schema, ensure_ascii=False)
