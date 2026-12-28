@@ -76,25 +76,38 @@ def test_recent_probe_is_reused(stub_servers: StubServers) -> None:
     (degrade.Mode.OK, Track.COMPLEX, ""),
     (degrade.Mode.LOCAL_ONLY, Track.COMPLEX, degrade.LOCAL_ONLY_COMPLEX_NOTICE),
     (degrade.Mode.LOCAL_ONLY, Track.SIMPLE_READ, ""),
-    (degrade.Mode.CLOUD_ONLY, Track.SIMPLE_READ, degrade.CLOUD_ONLY_NOTICE),
+    (degrade.Mode.CLOUD_ONLY, Track.SIMPLE_READ, degrade.CLOUD_ONLY_MASKED_NOTICE),
     (degrade.Mode.CLOUD_ONLY, Track.COMPLEX, ""),
     # With ROUTING_MODE=off there is no track.
-    (degrade.Mode.CLOUD_ONLY, "", degrade.CLOUD_ONLY_NOTICE),
+    (degrade.Mode.CLOUD_ONLY, "", degrade.CLOUD_ONLY_MASKED_NOTICE),
     (degrade.Mode.NONE, "", degrade.NONE_NOTICE),
 ])
-def test_notice_only_for_a_moved_track(mode: degrade.Mode, track: str, notice: str) -> None:
+def test_notice_only_for_a_moved_track(
+    monkeypatch: pytest.MonkeyPatch, mode: degrade.Mode, track: str, notice: str
+) -> None:
     """A mode adds a note only to the tracks it moves off their usual provider; none always explains."""
+    monkeypatch.setenv("ANONYMIZE_CLOUD", "1")
     assert degrade.build_client_notice(mode, track) == notice
+
+
+def test_unmasked_cloud_promises_no_hidden_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With masking off the client's data goes to the cloud as it is, and the note says nothing else."""
+    monkeypatch.setenv("ANONYMIZE_CLOUD", "0")
+    notice = degrade.build_client_notice(degrade.Mode.CLOUD_ONLY)
+    assert notice
+    assert "hidden" not in notice
 
 
 def test_every_notice_has_a_text() -> None:
     """The table above compares the notices by name, so an empty one would pass there."""
     assert degrade.NONE_NOTICE
     assert degrade.LOCAL_ONLY_COMPLEX_NOTICE
-    assert degrade.CLOUD_ONLY_NOTICE
+    assert degrade.CLOUD_ONLY_MASKED_NOTICE
 
 
-@pytest.mark.parametrize("notice", [degrade.LOCAL_ONLY_COMPLEX_NOTICE, degrade.CLOUD_ONLY_NOTICE])
+@pytest.mark.parametrize("notice", [
+    degrade.LOCAL_ONLY_COMPLEX_NOTICE, degrade.CLOUD_ONLY_NOTICE, degrade.CLOUD_ONLY_MASKED_NOTICE,
+])
 def test_notice_before_an_answer_reads_as_no_refusal(notice: str) -> None:
     """The eval runner counts an answer with a refusal word as a refusal, notice included."""
     assert not [marker for marker in REFUSAL_MARKERS if marker in notice.lower()]

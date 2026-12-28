@@ -6,8 +6,12 @@ The chat keeps answering when a model provider fails. Before each turn `api/infe
 | --- | --- | --- |
 | `ok` | every configured provider answers | the usual route: `complex` in the cloud, masked; the rest on the local model |
 | `local_only` | the cloud doesn't answer | everything on the local model; a `complex` answer starts with "I'm working without the cloud model right now, so my answer to a complex question will be simpler than usual…" |
-| `cloud_only` | the local model doesn't answer | everything in the cloud, masked as always (`ANONYMIZE_CLOUD=1`); an answer outside `complex` starts with "The backup cloud model is answering right now: your personal data is hidden before sending." |
+| `cloud_only` | the local model doesn't answer | everything in the cloud, masked as always (`ANONYMIZE_CLOUD=1`); an answer outside `complex` starts with "The backup cloud model is answering right now: your personal data is hidden before sending.", without the second half when masking is off |
 | `none` | no provider answers | no model is asked: a ticket for an operator through the action MCP, an `escalated` audit record, and "I can't answer right now: the chat's models are unavailable. I've passed your message to an operator, ticket t_…" |
+
+The probe asks only whether a server answers. A provider that answers it but fails the request (429, 5xx, or 401, 402 and 403 for a revoked key or spent credits) hands the request over to the next one, and the reply has no note.
+
+An error in the chat itself isn't an outage of the models: the client gets a ticket too, with "I can't answer right now: something went wrong on our side."
 
 A confirmation card works in every mode: "yes" and "no" are handled by code, not a model. An `error` event in the chat's SSE stream is a defect in any mode.
 

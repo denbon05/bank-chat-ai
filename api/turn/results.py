@@ -13,6 +13,7 @@ logger = get_logger(__name__)
 REFUSAL_UNSAFE = (
     "I can't help with that request. If you need a person, say so and I'll call an operator."
 )
+FAILURE_NOTICE = "I can't answer right now: something went wrong on our side."
 REFUSAL_GUARDRAIL_DOWN_ACTION = (
     "I can't make changes right now: the safety check isn't working. "
     "I can answer questions about your accounts and cards, or call an operator."
@@ -54,7 +55,9 @@ async def send_reply(turn: Turn, reply: str, *, sources: list[str], notice: str,
     await emit({"type": "reply", "text": f"{notice}\n\n{reply}" if notice else reply, "sources": sources})
 
 
-async def send_outage_ticket(turn: Turn, message: str, *, reason: str, emit: Emit) -> None:
+async def send_outage_ticket(
+    turn: Turn, message: str, *, notice: str, reason: str, emit: Emit
+) -> None:
     """Turn a message that can't be answered into a ticket for the operators, and tell the client."""
     session = turn.session
     mode = "none"
@@ -71,9 +74,9 @@ async def send_outage_ticket(turn: Turn, message: str, *, reason: str, emit: Emi
              "note": f"degradation mode: {mode}. The client's message: {message}"},
         )
         # A call that failed on the server has no ticket_id.
-        text = f"{degrade.NONE_NOTICE} I've passed your message to an operator, ticket {ticket['ticket_id']}."
+        text = f"{notice} I've passed your message to an operator, ticket {ticket['ticket_id']}."
     except Exception as error:  # noqa: BLE001 — the tickets are down too, and the reply says so
         logger.warning("ticket_failed", error=repr(error))
-        text = f"{degrade.NONE_NOTICE} I couldn't open a support ticket either, please visit a branch."
+        text = f"{notice} I couldn't open a support ticket either, please visit a branch."
         record_entry(turn, "degrade", outcome="error", detail="create_ticket failed")
     await emit({"type": "reply", "text": text, "sources": []})

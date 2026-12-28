@@ -75,6 +75,11 @@ POLISH_PHONE = re.compile(
 NAME_WITH_INITIAL = re.compile(r"\b[A-ZĆŁŚŹŻ][a-ząćęłńóśźż]+ [A-ZĆŁŚŹŻ]\.")
 
 
+def is_masking_on() -> bool:
+    """Return whether requests to the cloud are masked: always, unless ANONYMIZE_CLOUD=0."""
+    return os.environ.get("ANONYMIZE_CLOUD", "1") != "0"
+
+
 def build_client_name_pattern(client_names: list[str]) -> re.Pattern[str] | None:
     """Return a pattern that finds the names as whole words, or None without names."""
     if not client_names:
