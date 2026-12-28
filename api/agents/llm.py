@@ -73,8 +73,8 @@ def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -
         name = f"{_CAPTURE_SEQ:04d}_{trace_id or 'notrace'}_{_slug(agent_label)}.json"
         (capture_dir / name).write_text(
             json.dumps(payload, ensure_ascii=False, default=str), encoding="utf-8")
-    except Exception:  # noqa: BLE001, S110 — a failed capture must not break the turn
-        pass
+    except Exception as error:  # noqa: BLE001 — a failed capture must not break the turn
+        logger.warning("capture_failed", agent=agent_label, error=repr(error))
 
 
 async def run_logged(agent, task, *, trace_id: str = ""):
