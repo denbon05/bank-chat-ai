@@ -1,6 +1,6 @@
 {
   "_comment": "Written by scripts/release.py. current: the released version. models: the GGUF files, kept outside git, with their sha256. releases: a version is a git tag with its code and prompts, a model file and the run that proves them. Going back to a version is a checkout of its tag.",
-  "current": "v0.6",
+  "current": "v1.0",
   "models": {
     "gemma-4-e4b-it-q4_k_m": {
       "file": "gemma-4-E4B-it-Q4_K_M.gguf",
@@ -20,6 +20,16 @@
       "provider": {
         "name": "local",
         "model": "gemma-4-e4b-it-q4_k_m"
+      }
+    },
+    "v1.0": {
+      "date": "2026-12-28T12:19:09",
+      "git_rev": "88a4fea",
+      "run": "runs/2026-12-28_1218_v1.0",
+      "notes": "the first English release: US dollars, new structure, rollback by tag",
+      "model": "gemma-4-e4b-it-q4_k_m",
+      "provider": {
+        "name": "local"
       }
     }
   }
