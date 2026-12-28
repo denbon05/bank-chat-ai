@@ -61,11 +61,17 @@ function addCard(pendingId, card) {
 
 async function openSession() {
   const user = $('user').value;
-  const r = await fetch(`${API_URL}/api/session`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user }),
-  });
+  let r;
+  try {
+    r = await fetch(`${API_URL}/api/session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user }),
+    });
+  } catch (e) {
+    addMsg('sys', `the session didn't open: ${e}`);
+    return;
+  }
   const data = await r.json();
   if (!r.ok) { addMsg('sys', `the session didn't open: ${data.detail}`); return; }
   sessionId = data.session_id;

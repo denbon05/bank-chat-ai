@@ -67,7 +67,12 @@ async def create_session(body: dict) -> dict:
     user = config.USERS.get(login)
     if user is None:
         raise HTTPException(status_code=400, detail=f"unknown user: {login}")
-    session = await sessions.open_session(login)
+    try:
+        session = await sessions.open_session(login)
+    except Exception as error:
+        logger.exception("session_not_opened", login=login, error=repr(error))
+        # An unhandled error leaves without the CORS headers, and the page can't read it.
+        raise HTTPException(status_code=503, detail="one of the bank's services isn't answering") from error
     visible = permissions.visible_tools(session.allowlist, session.pool.tool_names())
     return {
         "session_id": session.session_id,
